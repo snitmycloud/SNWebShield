@@ -14,6 +14,7 @@ import ChangesPanel from "./ChangesPanel.jsx";
 import TrendChart from "./TrendChart.jsx";
 import AuditHistory from "./AuditHistory.jsx";
 import AlertSettings from "./AlertSettings.jsx";
+import BillingPanel, { BillingBanner, SubscriptionsPanel } from "./BillingPanel.jsx";
 import WorkersPanel, { SitePricesPanel } from "./WorkersPanel.jsx";
 import Logo from "./Logo.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
@@ -306,6 +307,7 @@ function ScanPanel({ site, scans, onScanNow, busy, limitNote, onUpgrade, plan, i
   const scanNow = site.scan_now;
   const showButton = site.verification_status === "verified" && scanNow;
   const limitReached = scanNow?.reason === "limit_reached";
+  const readOnly = site.read_only || scanNow?.reason === "read_only";
   return <section className="panel sw-scan" aria-label="Scans">
     <div className="sw-scan-head"><h2>Scans</h2>
       {showButton && <div className="sw-scan-action">
@@ -313,7 +315,9 @@ function ScanPanel({ site, scans, onScanNow, busy, limitNote, onUpgrade, plan, i
         <button className="primary-button" onClick={onScanNow} disabled={busy || !scanNow.allowed}>
           {busy ? <LoaderCircle className="spin" size={15} /> : <RefreshCw size={15} />}Scan now</button></div>}
     </div>
-    {(limitNote || (limitReached && scanNow.message)) && <div className="sw-limit" role="status" data-testid="scan-limit-message">
+    {readOnly && <div className="sw-limit" role="status" data-testid="read-only-message"><ArrowUpRight size={16} /><span>{scanNow?.message || "This website is read-only: it is above the limit of your plan. Its history is kept, but no new scans run."}</span>
+      <button className="secondary-button" onClick={onUpgrade}>See plans</button></div>}
+    {!readOnly && (limitNote || (limitReached && scanNow.message)) && <div className="sw-limit" role="status" data-testid="scan-limit-message">
       <ArrowUpRight size={16} /><span>{limitNote || scanNow.message}</span>
       {!site.test_target && <button className="secondary-button" onClick={onUpgrade}>Upgrade</button>}</div>}
     <div className="sw-scan-now"><Badge tone={view.tone}>{view.label}</Badge>
@@ -390,7 +394,7 @@ function WebsitesView({ websites, plan, loading, openId, openTab, openPrint, onO
         : websites.length ? websites.map(site => {
           const v = verificationView(site), s = scanView(site.latest_scan);
           return <tr key={site.id}><td data-label="Website"><div className="website-cell"><div className="site-icon"><Globe2 size={16} /></div><strong>{site.domain || site.name}</strong>
-              {site.test_target && <Badge tone="info">Test target</Badge>}</div></td>
+              {site.test_target && <Badge tone="info">Test target</Badge>}{site.read_only && <Badge tone="warn">Read-only</Badge>}</div></td>
             <td data-label="Ownership"><Badge tone={v.tone}>{v.label}</Badge></td><td data-label="Last scan"><Badge tone={s.tone}>{s.label}</Badge></td><td data-label="Added">{when(site.created_at)}</td>
             <td className="sw-row-actions"><button className="secondary-button" onClick={() => onOpen(site.id)}>{site.verification_status === "verified" ? "Open" : "Verify"}</button>
               <button className="secondary-button sw-remove-button" aria-label={`Remove ${site.domain || site.name}`} onClick={() => setRemoving(site)}>Remove</button></td></tr>;
@@ -402,7 +406,7 @@ function WebsitesView({ websites, plan, loading, openId, openTab, openPrint, onO
 
 // ---- Settings ------------------------------------------------------------------------------------
 
-function SettingsView({ account, plan, alertFocus }) {
+function SettingsView({ account, plan, alertFocus, onBillingChanged }) {
   const [current, setCurrent] = useState(""), [next, setNext] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [done, setDone] = useState("");
   const submit = async e => {
@@ -424,8 +428,8 @@ function SettingsView({ account, plan, alertFocus }) {
           <li>Automatic scan: <b>{plan.automatic_scan}</b></li>
           <li>Scan history kept for <b>{plan.history_days} days</b></li>
         </ul>}
-        <div className="sw-upgrade-note"><ArrowUpRight size={16} /><span>Pro (25 websites, daily scans, PDF reports) and Business plans are coming soon.
-          Until then, contact us and we will upgrade your account.</span></div></section>
+      </section>
+      <BillingPanel onChanged={onBillingChanged} />
       <AlertSettings focus={alertFocus} />
       <form className="panel sw-box" onSubmit={submit} aria-label="Change password"><h2>Change password</h2>
         <label className="form-field"><span>Current password</span><input type="password" value={current} onChange={e => setCurrent(e.target.value)} autoComplete="current-password" required /></label>
@@ -448,6 +452,7 @@ function AdminView({ account }) {
   return <>
     <Heading eyebrow="ADMIN" title="Users" text="Change plans and disable accounts. Every change is recorded in the audit log." />
     <SitePricesPanel />
+    <SubscriptionsPanel />
     <WorkersPanel />
     {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
     <section className="panel table-panel"><div className="table-scroll"><table>
@@ -474,13 +479,14 @@ export default function Console({ account, onLogout }) {
   const [openTab, setOpenTab] = useState(linked?.tab || null), [openPrint, setOpenPrint] = useState(Boolean(linked?.print)), [menuOpen, setMenuOpen] = useState(false);
   const openSite = (id, tab = null, print = false) => { setPage("websites"); setOpenId(id); setOpenTab(tab); setOpenPrint(print); setMenuOpen(false); };
   const [alertFocus] = useState(linked?.alert || null);
-  const [websites, setWebsites] = useState([]), [plan, setPlan] = useState(null), [loading, setLoading] = useState(true);
+  const [websites, setWebsites] = useState([]), [plan, setPlan] = useState(null), [loading, setLoading] = useState(true), [billing, setBilling] = useState(null);
   const [error, setError] = useState(""), [limit, setLimit] = useState(null), [notice, setNotice] = useState("");
   const load = useCallback(async () => {
     setError("");
     try {
       const [rows, myPlan] = await Promise.all([api.myWebsites(), api.myPlan()]);
       setWebsites(rows); setPlan(myPlan);
+      api.billing().then(setBilling).catch(() => {});   // the banner is a convenience; a failure here is not an error page
     } catch (e) { setError(e.message); } finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, [load]);
@@ -523,13 +529,14 @@ export default function Console({ account, onLogout }) {
           <button className="alert-action" onClick={load}>Try again</button></div>}
         {notice && <div className="sw-notice" role="status" data-testid="notice"><CheckCircle2 size={16} />{notice}
           <button className="icon-button" aria-label="Dismiss" onClick={() => setNotice("")}><X size={14} /></button></div>}
+        <BillingBanner billing={billing} onOpen={() => { go("settings"); setTimeout(() => document.getElementById("billing")?.scrollIntoView(), 50); }} />
         <UpgradeNotice detail={limit} onClose={() => setLimit(null)} onUpgrade={() => { setLimit(null); go("settings"); }} />
         {page === "dashboard" && <DashboardView account={account} websites={websites} plan={plan} loading={loading}
           onOpen={openSite} onAdd={() => go("websites")} />}
         {page === "reports" && <ReportsOverview websites={websites} plan={plan} loading={loading} onOpen={openSite} onAdd={() => go("websites")} />}
         {page === "websites" && <WebsitesView websites={websites} plan={plan} loading={loading} openId={openId} openTab={openTab} openPrint={openPrint} onOpen={id => { setOpenId(id); setOpenTab(null); setOpenPrint(false); }}
           onAdded={site => { setWebsites(rows => [site, ...rows]); load(); }} onLimit={setLimit} onChanged={load} onRemoved={removed} onUpgrade={() => go("settings")} />}
-        {page === "settings" && <SettingsView account={account} plan={plan} alertFocus={alertFocus} />}
+        {page === "settings" && <SettingsView account={account} plan={plan} alertFocus={alertFocus} onBillingChanged={load} />}
         {page === "admin" && account.role === "admin" && <AdminView account={account} />}
         </ErrorBoundary>
         <footer className="content-footer"><span>SNwebshield</span><span><Shield size={13} /> We only scan websites whose ownership you have verified.</span></footer>

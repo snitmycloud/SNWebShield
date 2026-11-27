@@ -198,6 +198,15 @@ export const api = {
   sendTestAlert: () => jsonPost("/alerts/test", {}),
   adminWorkers: () => request("/admin/workers"),
   adminSiteCheck: () => request("/admin/site-check"),
+  billing: () => request("/billing"),
+  billingInvoices: () => request("/billing/invoices"),
+  billingCheckout: (plan, interval) => jsonPost("/billing/checkout", { plan, interval }),
+  billingRefresh: () => jsonPost("/billing/refresh", {}),
+  billingCancel: () => jsonPost("/billing/cancel", {}),
+  billingChange: (plan, interval) => jsonPost("/billing/change", { plan, interval }),
+  billingActiveWebsites: ids => jsonPost("/billing/active-websites", { website_ids: ids }),
+  adminSubscriptions: () => request("/admin/subscriptions"),
+  adminRefreshSubscription: id => jsonPost(`/admin/subscriptions/${encodeURIComponent(id)}/refresh`, {}),
   removeWebsite: (id, confirmDomain) => jsonPost(`/websites/${encodeURIComponent(id)}/remove`, { confirm_domain: confirmDomain }),
 
   // Admin

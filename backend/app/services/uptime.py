@@ -154,7 +154,7 @@ def _apply(db, website: Website, result: dict, now) -> dict:
 def due_websites(db, now) -> list[Website]:
     due = []
     states = {s.website_id: s for s in db.scalars(select(UptimeState))}
-    for website in db.scalars(select(Website).where(Website.verification_status == "verified", Website.removed_at.is_(None), Website.domain.is_not(None))):
+    for website in db.scalars(select(Website).where(Website.verification_status == "verified", Website.removed_at.is_(None), Website.read_only.is_(False), Website.domain.is_not(None))):
         if not settings.monitor_may_touch(website.domain) or not ownership.has_valid_verification(db, website, now):
             continue
         state = states.get(website.id)

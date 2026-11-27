@@ -112,6 +112,19 @@ class Settings(BaseSettings):
     alert_repeat_hours: int = Field(default=24, ge=1, le=720)
     site_domain: str = "snwebshield.com"   # placeholder until the domain is bought; the landing page build reads the same SITE_DOMAIN
     public_app_url: str = "http://127.0.0.1:5173/app/"   # used in the links inside alert emails
+    # --- Phase 7 (payments, Razorpay). Keys come ONLY from backend/.env; they are never logged, returned or stored in the database. ---
+    razorpay_key_id: str = ""                          # RAZORPAY_KEY_ID      rzp_test_...
+    razorpay_key_secret: SecretStr = SecretStr("")     # RAZORPAY_KEY_SECRET
+    razorpay_webhook_secret: SecretStr = SecretStr("")  # RAZORPAY_WEBHOOK_SECRET (you choose it when you add the webhook in the Razorpay dashboard)
+    razorpay_allow_live: bool = False                  # live keys (rzp_live_...) are refused unless this is true
+    gst_mode: Literal["none", "exclusive", "inclusive"] = "none"   # none: no GST; exclusive: GST is added at checkout; inclusive: prices already include it
+    gst_percent: float = Field(default=18.0, ge=0, le=40)
+    billing_grace_days: int = Field(default=7, ge=0, le=30)          # after a failed payment: reminders on day 1, 4 and 7, then back to Free
+    plan_choice_days: int = Field(default=7, ge=1, le=60)            # time to choose which websites stay active after the plan drops
+    billing_reconcile_seconds: int = Field(default=300, ge=60, le=3600)
+    billing_seller_name: str = "SNIT"
+    billing_seller_address: str = "Dilsukhnagar, Hyderabad, Telangana, India"
+    billing_seller_gstin: str = ""                     # empty until the company is GST-registered; then it appears on invoices
     # Development safety: when set (comma-separated domains), the monitor schedules scans and runs uptime checks ONLY for these domains.
     # Empty (the default, and what production uses) means every verified website.
     monitor_domain_allowlist: str = ""

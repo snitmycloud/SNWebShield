@@ -34,6 +34,8 @@ from app.services.scan_guard import ScanGuard, ScanStopped, stop_latency_seconds
 WORKER_NAME = "scan-worker"
 
 MESSAGES = {
+    "read_only": "This website is above the limit of your plan, so it is read-only: its history is kept, but no new scans run. "
+                 "Upgrade, or choose it as one of the websites that stay active (Billing).",
     "not_verified": "This website's ownership is not verified, so it was not scanned.",
     "verification_lost": "We could no longer find your ownership verification, so scans are paused. "
                          "Put the verification back (or verify again) and the next scan will run.",
@@ -144,6 +146,8 @@ def request_scan(db, website: Website, trigger: str, scan_type: str = "standard"
     ownership.expire_manual(website)   # a manual verification that ran out no longer counts
     if website.removed_at is not None or website.verification_status != "verified" or not website.owner_id:
         raise HTTPException(409, MESSAGES["not_verified"])
+    if website.read_only:   # above the plan limit: history is kept, nothing new runs
+        raise HTTPException(409, MESSAGES["read_only"])
     if not ownership.has_valid_verification(db, website):   # owner disabled, fake test target, ... : never even queued
         raise HTTPException(409, MESSAGES["not_verified"])
     existing = active_scan(db, website.id)
@@ -191,7 +195,9 @@ def scan_now_status(db, website: Website, account: Admin) -> dict:
     status = {"limit": limit, "scope": scope, "remaining": remaining, "plan_label": plan["label"],
               "resets_at": _next_reset(now), "test_target_remaining": test_remaining,
               "allowed": True, "reason": None, "message": None}
-    if website.verification_status != "verified":
+    if website.read_only:
+        status.update(allowed=False, reason="read_only", message=MESSAGES["read_only"])
+    elif website.verification_status != "verified":
         status.update(allowed=False, reason="not_verified", message="Verify ownership of this website first.")
     elif active_scan(db, website.id) is not None:
         status.update(allowed=False, reason="scan_running", message="A scan is already running for this website.")
@@ -539,6 +545,9 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
                 return "refused"
             if website is None or owner is None or not owner.is_active or website.owner_id != scan.owner_id:
                 _finish(db, scan_id, token, "refused", "owner_mismatch")
+                return "refused"
+            if website.read_only:   # became read-only (plan limit) while the scan was queued
+                _finish(db, scan_id, token, "refused", "read_only")
                 return "refused"
 
             _progress(db, scan_id, token, "ownership", "Checking ownership verification…")

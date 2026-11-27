@@ -85,7 +85,7 @@ def read_website(db: Session, website: Website, *, with_instructions=False, acco
         "verification_status": website.verification_status, "verification_method": website.verification_method,
         "verified_at": _iso(website.verified_at), "verification_checked_at": _iso(website.verification_checked_at),
         "verification_result": website.verification_result, "created_at": _iso(website.created_at),
-        "removed_at": _iso(website.removed_at), "test_target": scans.is_test_target(website),
+        "removed_at": _iso(website.removed_at), "read_only": bool(website.read_only), "test_target": scans.is_test_target(website),
         "scans_paused": website.verification_status == "lost",
         "manual_verification": ({"label": ownership.MANUAL_LABEL, "reason": (website.verification_result or {}).get("reason"),
                                  "granted_by": (website.verification_result or {}).get("granted_by"),

@@ -6,7 +6,7 @@ must not stop the others"). The role writes its own heartbeat (name `monitor`), 
 import time
 
 from app.db.session import SessionLocal
-from app.services import alerts, finding_states, scheduling, uptime
+from app.services import alerts, billing, finding_states, scheduling, uptime
 from app.services import job_engine as engine
 
 NAME = "monitor"
@@ -29,6 +29,7 @@ JOBS = (
     ("scheduled_scans", 60, lambda db: scheduling.run_due(db)),
     ("accepted_risk_expiry", 60, _expire),
     ("alert_sweeps", 300, _sweeps),
+    ("billing", 60, lambda db: billing.tick(db)),
 )
 
 

@@ -49,6 +49,8 @@ def change_plan(user_id: int, payload: PlanChange, request: Request, admin: Admi
         raise HTTPException(422, "Unknown plan")
     account = _target(db, user_id)
     previous, account.plan = account.plan, payload.plan
+    from app.services import billing
+    billing.apply_limits(db, account)   # a lower plan starts the 7-day choice of which websites stay active; nothing is deleted
     auth_audit.record(db, "plan_changed", account.email, auth_audit.client_ip(request), admin_id=account.id,
                       reason="admin_change", detail={"by_admin_id": admin.id, "from": previous, "to": payload.plan})
     db.commit()

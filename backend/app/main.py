@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect
 
-from app.api.routes import alerts as alert_routes, admin_users, auth, health, websites
+from app.api.routes import alerts as alert_routes, admin_users, auth, billing as billing_routes, health, websites
 from app.core.config import settings
 from app.core.headers import SecurityHeadersMiddleware
 from app.db.session import engine
@@ -89,4 +89,5 @@ app.include_router(auth.router, prefix="/api/v1")
 app.include_router(websites.router, prefix="/api/v1")
 app.include_router(admin_users.router, prefix="/api/v1")
 app.include_router(alert_routes.router, prefix="/api/v1")
+app.include_router(billing_routes.router, prefix="/api/v1")
 

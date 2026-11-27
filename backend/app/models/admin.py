@@ -31,6 +31,8 @@ class Admin(Base):
     # Plan name from app/plans.json. New accounts are Free until payments exist (Phase 7).
     plan: Mapped[str] = mapped_column(String(20), default="free", server_default="free", nullable=False)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Phase 7: after a plan drops below the number of websites, the owner has until this moment to choose which stay active.
+    plan_choice_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Access tokens issued before this moment are refused (set on password change or reset).
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
