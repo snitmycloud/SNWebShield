@@ -39,9 +39,12 @@ I looked for each owner's own statement. I could not open the three sites from t
 - Therefore **DISABLED** until someone reads HCL's current statement and records it here.
 
 ## The benchmark
-1. **Ground truth.** Scan the target with Nessus Essentials and/or OpenVAS yourself (your own tools, from your machine, within the same rules and limits above), export the result (`.nessus`, OpenVAS `.xml`, or `.csv`), then:
-   `python -m app.cli.import_ground_truth --target scanme.nmap.org --nessus export.nessus --openvas report.xml`
-   This writes `data/ground_truth/scanme.nmap.org.json`. Open it and edit by hand if needed: set an entry's `status` to `absent` if you know it is not really there, or `disputed` if the tools disagree.
+1. **Ground truth** (no extra tools needed for now).
+   - **Ports and versions, from Nmap.** From your own computer (not the server), only against an enabled target, within its limits: `nmap -sV -oX scan.xml scanme.nmap.org`. Then
+     `python -m app.cli.import_ground_truth --target scanme.nmap.org --nmap scan.xml`
+     It reads only open ports, their service, product and version, and the port range Nmap scanned. The Nmap file must be about one host. It keeps any hand-written entries already in the ground truth file.
+   - **Web findings, by hand.** `python -m app.cli.import_ground_truth --target scanme.nmap.org --template` writes a commented file `data/ground_truth/scanme.nmap.org.json` (it never overwrites). Lines starting with `//` are comments; un-comment and edit the examples. The comments list our check ids, for example `header:hsts-missing`, `tls:self-signed`, `cookie:no-httponly`. `status` is `present` (really there), `absent` (really not there, so reporting it is a false positive) or `disputed` (counts nowhere).
+   - **Later:** `--nessus`, `--openvas` and `--csv` import Nessus Essentials / OpenVAS exports: `python -m app.cli.import_ground_truth --target scanme.nmap.org --nessus export.nessus --openvas report.xml`. Edit the result by hand the same way.
 2. **Scan and compare.** Add the target in the app as an admin (Websites > Add website), make sure the scan worker is running, then
    `python -m app.cli.benchmark --admin-email you@example.com --target scanme.nmap.org`
    It requests a normal scan (so ownership rules, the daily limit and the audit trail apply), waits, compares, prints a summary and saves `docs/accuracy/<date>-<target>.json`.
@@ -52,6 +55,7 @@ I looked for each owner's own statement. I could not open the three sites from t
    - **wrong** (false positives): we reported it and the ground truth says it is absent.
    - **unconfirmed**: we reported it and the ground truth says nothing. A human decides; some are real findings the other tools missed, some are false positives. Precision is therefore given as a range.
    - **disputed**: the tools disagree; counted nowhere.
+   - **Open ports** (when the ground truth has a `ports` section): detected, missed, extra (we say open, Nmap did not list it, though it scanned that port), outside the truth scan (we found it where Nmap did not scan), and for detected ports the version verdict: match, mismatch, not disclosed (we reported no version), no truth.
    - A scan that did not finish is **"could not benchmark"**, never a score. Informational findings are not compared unless `--include-info`.
 4. Keep the saved reports: they show whether accuracy improves over time.
 

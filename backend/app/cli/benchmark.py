@@ -41,12 +41,18 @@ def findings_of(db, scan_id: str) -> list[dict]:
              "group": r.group} for r in rows]
 
 
+def ports_of(db, scan_id: str) -> list[dict]:
+    from app.models.scan import ScanPort
+    return [{"port": r.port, "state": r.state, "service": r.service, "product": r.product, "version": r.version}
+            for r in db.scalars(select(ScanPort).where(ScanPort.scan_id == scan_id))]
+
+
 def report_for(db, target: str, scan: Scan, truth_dir: Path, include_info: bool) -> dict:
     complete = scan.status == "completed"
     found = findings_of(db, scan.id)
     truth_file = truth_dir / f"{target}.json"
     if truth_file.is_file():
-        report = benchmark.compare(benchmark.load_truth(truth_file), found, include_info=include_info, scan_complete=complete)
+        report = benchmark.compare(benchmark.load_truth(truth_file), found, include_info=include_info, scan_complete=complete, ports=ports_of(db, scan.id))
     else:
         report = {"target": target, "status": "no_ground_truth" if complete else "could_not_benchmark",
                   "reason": "No ground truth file yet (data/ground_truth/%s.json): the findings are listed, not scored." % target if complete

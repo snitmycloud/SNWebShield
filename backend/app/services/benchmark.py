@@ -68,17 +68,20 @@ def load_truth(path: Path) -> dict:
     if path.stat().st_size > MAX_FILE_BYTES:
         raise BenchmarkError("Ground truth file is too large.")
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        # Hand-written files may have comment lines that start with // (the template does). Nothing else is stripped.
+        text = "\n".join(line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("//"))
+        data = json.loads(text)
     except (ValueError, UnicodeDecodeError) as error:
-        raise BenchmarkError("Ground truth file is not valid JSON.") from error
+        raise BenchmarkError("Ground truth file is not valid JSON (comment lines must start with //).") from error
     return validate_truth(data)
 
 
 def validate_truth(data) -> dict:
-    if not isinstance(data, dict) or not isinstance(data.get("entries"), list) or not isinstance(data.get("target"), str):
-        raise BenchmarkError("Ground truth needs a 'target' and a list of 'entries'.")
+    if (not isinstance(data, dict) or not isinstance(data.get("target"), str) or not isinstance(data.get("entries", []), list)
+            or not isinstance(data.get("ports", []), list)):
+        raise BenchmarkError("Ground truth needs a 'target' and lists of 'entries' and/or 'ports'.")
     entries = []
-    for raw in data["entries"]:
+    for raw in data.get("entries", []):
         if not isinstance(raw, dict):
             raise BenchmarkError("Every ground truth entry must be an object.")
         status = raw.get("status", "present")
@@ -91,12 +94,20 @@ def validate_truth(data) -> dict:
         if not entry_keys(entry):
             raise BenchmarkError("An entry needs a CVE, a check_id or a title.")
         entries.append(entry)
-    return {"target": data["target"].strip().lower(), "source": str(data.get("source") or "")[:40], "generated": str(data.get("generated") or "")[:40], "entries": entries}
+    ports = []
+    for raw in data.get("ports", []):
+        port = raw.get("port") if isinstance(raw, dict) else None
+        if not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
+            raise BenchmarkError("Every ports entry needs a port number from 1 to 65535.")
+        ports.append({"port": port, "protocol": str(raw.get("protocol") or "tcp")[:4], "state": str(raw.get("state") or "open")[:15],
+                      "service": str(raw.get("service") or "")[:60], "product": str(raw.get("product") or "")[:120], "version": str(raw.get("version") or "")[:120]})
+    return {"target": data["target"].strip().lower(), "source": str(data.get("source") or "")[:40], "generated": str(data.get("generated") or "")[:40],
+            "scanned_ports": str(data.get("scanned_ports") or "")[:4000], "entries": entries, "ports": ports}
 
 
 # ---- the comparison --------------------------------------------------------------------------------------------------------------------------
 
-def compare(truth: dict, findings: list[dict], *, include_info: bool = False, scan_complete: bool = True) -> dict:
+def compare(truth: dict, findings: list[dict], *, include_info: bool = False, scan_complete: bool = True, ports: list[dict] | None = None) -> dict:
     """`findings` are scan findings as dicts (check_id, title, port, severity, confidence, cve_id)."""
     if not scan_complete:
         return {"target": truth["target"], "status": "could_not_benchmark", "reason": "The scan did not finish, so nothing was compared."}
@@ -122,7 +133,7 @@ def compare(truth: dict, findings: list[dict], *, include_info: bool = False, sc
         (detected if hits else missed).append({"entry": entry, "finding": _brief(ours[hits[0]]) if hits else None})
     unconfirmed = [_brief(f) for i, f in enumerate(ours) if i not in used]
     tp, fn, fp, un = len(detected), len(missed), len(wrong), len(unconfirmed)
-    return {
+    result = {
         "target": truth["target"], "status": "compared", "truth_source": truth["source"], "truth_generated": truth["generated"],
         "counts": {"truth_present": len(present), "detected": tp, "missed": fn, "wrong": fp, "unconfirmed": un, "disputed": len(disputed), "reported": len(ours)},
         "recall": round(tp / (tp + fn), 3) if tp + fn else None,
@@ -130,6 +141,62 @@ def compare(truth: dict, findings: list[dict], *, include_info: bool = False, sc
         "detected": detected, "missed": missed, "wrong": wrong, "unconfirmed": unconfirmed, "disputed": disputed,
         "by_severity": _by_severity(detected, missed),
     }
+    if truth.get("ports"):
+        result["ports"] = compare_ports(truth, ports or [])
+    return result
+
+
+def _in_ranges(port: int, spec: str) -> bool:
+    """Was this port inside what the ground truth tool scanned? `spec` is Nmap's "1-1024,3306,8080" form. Empty means unknown: treat as inside."""
+    if not spec:
+        return True
+    for part in spec.split(","):
+        low, _, high = part.strip().partition("-")
+        if low.isdigit() and int(low) <= port <= int(high if high.isdigit() else low):
+            return True
+    return False
+
+
+def _first_token(value) -> str:
+    parts = re.sub(r"\s+", " ", str(value or "")).strip().lower().split(" ")
+    return parts[0] if parts and parts[0] else ""
+
+
+def version_verdict(truth_version: str, our_version) -> str:
+    """match | mismatch | not_disclosed (we reported no version) | no_truth (the ground truth has none)."""
+    want, have = _first_token(truth_version), _first_token(our_version)
+    if not want:
+        return "no_truth"
+    if not have:
+        return "not_disclosed"
+    return "match" if want == have or want in have or have in want else "mismatch"
+
+
+def compare_ports(truth: dict, ours: list[dict]) -> dict:
+    """Open TCP ports and their versions. detected / missed / extra (we say open, the truth tool did not list it) / outside (we found it
+    where the truth tool did not scan). Versions of the detected ports: match / mismatch / not_disclosed / no_truth."""
+    ours_by_port = {int(p["port"]): p for p in ours if p.get("state", "open") == "open"}
+    detected, missed, versions = [], [], {"match": 0, "mismatch": 0, "not_disclosed": 0, "no_truth": 0}
+    wanted = {p["port"]: p for p in truth["ports"] if p["state"] == "open" and p["protocol"] == "tcp"}
+    for number, want in sorted(wanted.items()):
+        mine = ours_by_port.get(number)
+        if mine is None:
+            missed.append({"port": number, "service": want["service"], "product": want["product"], "version": want["version"]})
+            continue
+        verdict = version_verdict(want["version"], mine.get("version"))
+        versions[verdict] += 1
+        detected.append({"port": number, "truth": {"product": want["product"], "version": want["version"]},
+                         "ours": {"product": mine.get("product"), "version": mine.get("version")}, "version_verdict": verdict})
+    extra, outside = [], []
+    for number, mine in sorted(ours_by_port.items()):
+        if number in wanted:
+            continue
+        row = {"port": number, "service": mine.get("service"), "product": mine.get("product"), "version": mine.get("version")}
+        (extra if _in_ranges(number, truth.get("scanned_ports", "")) else outside).append(row)
+    tp, fn = len(detected), len(missed)
+    return {"truth_open": len(wanted), "detected": tp, "missed": fn, "extra": len(extra), "outside_truth_scan": len(outside),
+            "recall": round(tp / (tp + fn), 3) if tp + fn else None, "versions": versions,
+            "detected_ports": detected, "missed_ports": missed, "extra_ports": extra, "outside_ports": outside}
 
 
 def _brief(f: dict) -> dict:
@@ -153,6 +220,17 @@ def summary_text(report: dict) -> str:
     lines = [f"{report['target']} (truth: {report['truth_source'] or 'unknown'} {report['truth_generated']})",
              f"  ground truth present {c['truth_present']}: detected {c['detected']}, MISSED {c['missed']} (recall {pct(report['recall'])})",
              f"  we reported {c['reported']}: wrong {c['wrong']}, unconfirmed {c['unconfirmed']} (precision {pct(low)} to {pct(high)}), disputed {c['disputed']} left out"]
+    if "ports" in report:
+        p = report["ports"]
+        v = p["versions"]
+        lines.append(f"  open ports (truth {p['truth_open']}): detected {p['detected']}, MISSED {p['missed']}, extra {p['extra']}, "
+                     f"outside the truth scan {p['outside_truth_scan']} (recall {pct(p['recall'])})")
+        lines.append(f"  versions of detected ports: match {v['match']}, mismatch {v['mismatch']}, not disclosed {v['not_disclosed']}, no truth {v['no_truth']}")
+        for row in p["missed_ports"][:15]:
+            lines.append(f"    missed port: {row['port']} {row['product'] or row['service']} {row['version']}".rstrip())
+        for row in p["detected_ports"]:
+            if row["version_verdict"] in ("mismatch", "not_disclosed"):
+                lines.append(f"    version {row['version_verdict']}: port {row['port']} truth '{row['truth']['version']}' ours '{row['ours']['version'] or ''}'")
     for label, rows in (("missed", report["missed"]), ("wrong", report["wrong"])):
         for row in rows[:15]:
             e = row["entry"]
@@ -172,9 +250,12 @@ def _read_text(path: Path) -> str:
 
 
 def _xml_root(text: str):
-    head = text[:4096].upper()
-    if "<!DOCTYPE" in head or "<!ENTITY" in text.upper():
-        raise BenchmarkError("XML with a DOCTYPE or entities is refused for safety. Export a plain report.")
+    # Nmap writes a bare "<!DOCTYPE nmaprun>", which is harmless. Entities and a DOCTYPE with an internal subset ("[ ... ]") are refused.
+    upper = text.upper()
+    start = upper.find("<!DOCTYPE")
+    end = upper.find(">", start) if start >= 0 else -1
+    if "<!ENTITY" in upper or (start >= 0 and (end < 0 or "[" in upper[start:end])):
+        raise BenchmarkError("XML with entities or a DOCTYPE internal subset is refused for safety. Export a plain report.")
     try:
         return ElementTree.fromstring(text)
     except ElementTree.ParseError as error:
@@ -239,6 +320,64 @@ def _from_csv(text: str, source: str) -> list[dict]:
             out.append({"cve": ",".join(cves) or None, "check_id": None, "port": _port(low.get("port")), "title": title[:300], "severity": severity,
                         "status": "present", "source": source, "note": ""})
     return out
+
+
+def import_nmap_xml(path: Path) -> dict:
+    """Open ports and versions from `nmap -sV -oX file.xml` of ONE host: {"ports": [...], "scanned_ports": "1-1000,...", "address": ...}."""
+    root = _xml_root(_read_text(path))
+    if root.tag != "nmaprun":
+        raise BenchmarkError("This is not an Nmap XML file (made with -oX).")
+    hosts = [h for h in root.findall("host") if h.find("status") is None or h.find("status").get("state", "up") == "up"]
+    if len(hosts) != 1:
+        raise BenchmarkError(f"The Nmap file has {len(hosts)} hosts that are up. Scan only the one target, so the comparison is about that target alone.")
+    host = hosts[0]
+    address = next((a.get("addr", "") for a in host.findall("address") if a.get("addrtype", "").startswith("ipv")), "")
+    ports = []
+    for node in host.iter("port"):
+        number = _port(node.get("portid"))
+        state = node.find("state")
+        if number is None or state is None:
+            continue
+        service = node.find("service")
+        get = (lambda key: service.get(key, "")) if service is not None else (lambda key: "")
+        ports.append({"port": number, "protocol": node.get("protocol", "tcp"), "state": state.get("state", ""),
+                      "service": get("name"), "product": get("product"), "version": get("version")})
+    spec = ",".join(i.get("services", "") for i in root.findall("scaninfo") if i.get("protocol", "tcp") == "tcp" and i.get("services"))
+    return {"ports": [p for p in ports if p["state"] == "open"], "scanned_ports": spec, "address": address, "nmap_version": str(root.get("version", ""))[:20]}
+
+
+TEMPLATE = """// Ground truth for __TARGET__, written by hand. Lines that start with // are comments; everything else is JSON.
+// Fill in what you KNOW to be true about the site. Save as data/ground_truth/__TARGET__.json.
+// Compare:  python -m app.cli.benchmark --admin-email you@example.com --target __TARGET__
+{
+  "target": "__TARGET__",
+  "source": "manual",
+  "generated": "__DATE__",
+  // Optional: the ports your own tool scanned (Nmap's list, for example "1-1000"). Our open ports outside this are not counted as extra.
+  "scanned_ports": "",
+  // OPEN PORTS and versions. Easiest: python -m app.cli.import_ground_truth --target __TARGET__ --nmap scan.xml   (from nmap -sV -oX scan.xml)
+  "ports": [
+    // {"port": 22, "protocol": "tcp", "state": "open", "service": "ssh", "product": "OpenSSH", "version": "6.6.1p1"}
+  ],
+  // WEB AND OTHER FINDINGS. status: "present" (it is really there), "absent" (it is really NOT there, so reporting it is a false positive),
+  // "disputed" (you are not sure; it counts nowhere). severity: critical | high | medium | low | info.
+  // Match by a CVE id, or by our check id + port, or by a title. Our check ids look like these:
+  //   header:hsts-missing  header:csp-missing  header:xfo-missing  header:xcto-missing  header:referrer-policy-missing  header:permissions-policy-missing
+  //   cookie:no-secure  cookie:no-httponly  cookie:no-samesite  http:no-https  http:no-redirect  http:mixed-content
+  //   tls:self-signed  tls:untrusted  tls:hostname-mismatch  tls:certificate-expired  tls:legacy-protocols  tls:weak-ciphers
+  //   cors:wildcard  cors:credentials-any-origin  disclosure:version  port:<number>  cve:CVE-YYYY-NNNN
+  "entries": [
+    // {"check_id": "header:hsts-missing", "port": 443, "severity": "low", "status": "present", "note": "checked in the browser dev tools"},
+    // {"cve": "CVE-2016-10009", "port": 22, "severity": "high", "status": "present", "note": "OpenSSH 6.6.1 is in the affected range"},
+    // {"title": "Directory listing enabled", "port": 80, "severity": "medium", "status": "present"},
+    // {"check_id": "tls:self-signed", "port": 443, "severity": "medium", "status": "absent", "note": "the certificate is from a public CA"}
+  ]
+}
+"""
+
+
+def template_text(target: str, date: str) -> str:
+    return TEMPLATE.replace("__TARGET__", target.strip().lower()).replace("__DATE__", date)
 
 
 def import_export(path: Path, kind: str | None = None) -> list[dict]:
