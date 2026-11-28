@@ -120,7 +120,7 @@ def test_disputed_and_two_component_cves_are_possible():
     assert finding_for("6.6.1p1", nvd_vuln(desc="** DISPUTED ** maybe")).confidence == "possible"
     assert finding_for("6.6.1p1", nvd_vuln(tags=[{"tags": ["disputed"]}])).confidence == "possible"
     two = finding_for("6.6.1p1", nvd_vuln(operator="AND", extra_nodes=1))
-    assert two.confidence == "possible" and "another component" in two.caveat
+    assert two.confidence == "possible" and "applies only if the server runs Ubuntu" in two.caveat   # the condition NVD lists, in plain words
 
 
 def test_unscored_cves_are_medium_and_possible():

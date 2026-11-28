@@ -57,7 +57,7 @@ def report_for(db, target: str, scan: Scan, truth_dir: Path, include_info: bool)
         report = {"target": target, "status": "no_ground_truth" if complete else "could_not_benchmark",
                   "reason": "No ground truth file yet (data/ground_truth/%s.json): the findings are listed, not scored." % target if complete
                   else "The scan did not finish, so nothing was compared.", "reported": found}
-    report.update(scan_id=scan.id, scan_status=scan.status, scan_started=scan.started_at.isoformat() if scan.started_at else None,
+    report.update(port_scan=(scan.result or {}).get("ports"), scan_id=scan.id, scan_status=scan.status, scan_started=scan.started_at.isoformat() if scan.started_at else None,
                   scan_ended=scan.ended_at.isoformat() if scan.ended_at else None, finding_count=len(found))
     return report
 
@@ -137,6 +137,9 @@ def main(argv=None) -> int:
             else:
                 print(f"{target}: COULD NOT BENCHMARK. {report.get('reason', '')}")
                 status = status or 2
+            if report.get("port_scan"):
+                ps = report["port_scan"]
+                print(f"  our port scan: {ps.get('scanned')} scanned, {ps.get('open')} open, {ps.get('closed')} closed, {ps.get('filtered')} filtered (no answer)")
             report["benchmark_version"] = 1
             report["created_at"] = datetime.now(UTC).isoformat()
             (args.out / f"{datetime.now(UTC):%Y-%m-%d}-{target}.json").write_text(json.dumps(report, indent=2, default=str) + "\n", encoding="utf-8")

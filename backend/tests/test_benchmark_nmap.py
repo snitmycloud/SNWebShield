@@ -148,3 +148,14 @@ def test_the_benchmark_command_scores_ports_from_the_scan_and_prints_them(tmp_pa
     assert "open ports (truth 3): detected 2, MISSED 1, extra 0, outside the truth scan 1" in out and "version not_disclosed: port 80" in out
     report = json.loads(next((tmp_path / "o").glob("*.json")).read_text(encoding="utf-8"))
     assert report["ports"]["versions"]["match"] == 1
+
+
+def test_the_report_records_how_our_own_port_scan_went(tmp_path, capsys):
+    from app.models.scan import Scan
+    scan_id, _ = make_scan(findings=[])
+    with SessionLocal() as db:
+        db.get(Scan, scan_id).result = {"ports": {"scanned": 1011, "open": 3, "closed": 0, "filtered": 1008}}
+        db.commit()
+    assert cli.main(["--target", "scanme.nmap.org", "--scan-id", scan_id, "--truth-dir", str(tmp_path / "none"), "--out", str(tmp_path / "o")]) == 0
+    assert "1011 scanned, 3 open, 0 closed, 1008 filtered" in capsys.readouterr().out
+    assert json.loads(next((tmp_path / "o").glob("*.json")).read_text(encoding="utf-8"))["port_scan"]["filtered"] == 1008

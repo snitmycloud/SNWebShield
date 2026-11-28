@@ -292,6 +292,9 @@ class NucleiEngine(engines.Engine):
     async def run(self, ctx, state, guard) -> engines.EngineResult:
         if not settings.nuclei_enabled:
             return engines.EngineResult("skipped", [], {"reason": "disabled"})
+        if ctx.domain in settings.approved_test_targets or settings.test_target_disabled(ctx.domain):
+            # The public test targets (scanme.nmap.org, ...) only permit port scanners. Template checks never run on them; verified customer websites keep them.
+            return engines.EngineResult("skipped", [], {"reason": "test_target"})
         targets = web_targets(ctx.domain, state.probes)
         if not targets:
             return engines.EngineResult("not_applicable", [], {"reason": "no_web_server_on_80_or_443"})

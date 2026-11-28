@@ -15,7 +15,7 @@ import re
 from datetime import datetime, timezone
 
 from app.core.config import settings
-from app.services import cvss, distro, engines, identify_items, versions, vuln_cache, vuln_sources
+from app.services import conditions, cvss, distro, engines, identify_items, versions, vuln_cache, vuln_sources
 from app.services.finding import Finding
 from app.data.severity_rules import RULES
 
@@ -81,7 +81,8 @@ def normalize_nvd(data, vendor: str, product: str) -> dict:
         score, vector = _score_from_nvd_metrics(cve.get("metrics") or {})
         ranges, and_config = _ranges_from_nvd(cve.get("configurations"), vendor, product)
         advisories.append({"id": cve["id"], "aliases": [], "description": text[:MAX_DESCRIPTION], "score": score, "vector": vector,
-                           "disputed": disputed, "and_config": and_config, "ranges": ranges, "source": "nvd"})
+                           "disputed": disputed, "and_config": and_config, "ranges": ranges, "source": "nvd",
+                           "configs": conditions.configs_from_nvd(cve.get("configurations"), vendor, product)})
     total = data.get("totalResults") if isinstance(data, dict) else None
     return {"advisories": advisories, "truncated": isinstance(total, int) and total > len(items)}
 
@@ -158,7 +159,16 @@ def _severity(advisory) -> tuple[str, float | None]:
     return band or "medium", score
 
 
-def advisory_finding(item: identify_items.Item, advisory: dict, *, stale_at: datetime | None = None) -> Finding:
+def advisory_finding(item: identify_items.Item, advisory: dict, *, stale_at: datetime | None = None) -> Finding | None:
+    """The finding, or None when NVD's own conditions clearly do not hold for this server (see conditions.py)."""
+    return advisory_outcome(item, advisory, stale_at=stale_at)[0]
+
+
+def advisory_outcome(item: identify_items.Item, advisory: dict, *, stale_at: datetime | None = None) -> tuple[Finding | None, str]:
+    """(finding or None, "applies" | "conditional" | "dropped" | "range"): `dropped` when a condition clearly does not hold, `conditional` when it cannot be checked."""
+    verdict = conditions.assess(advisory, item.version, conditions.facts_for(item.family, item.context_text))
+    if verdict["status"] == "dropped":
+        return None, "dropped"
     ok, matched = verify(item.version, advisory)
     severity, score = _severity(advisory)
     reasons = []
@@ -174,7 +184,12 @@ def advisory_finding(item: identify_items.Item, advisory: dict, *, stale_at: dat
     if advisory.get("disputed"):
         reasons.append("disputed")
         caveat = (caveat + " " if caveat else "") + "This issue is disputed by the software's maker, so it may not apply."
-    if advisory.get("and_config"):
+    setup = None
+    if verdict["status"] == "conditional":
+        reasons.append("needs_other_component")
+        setup = {"label": conditions.LABEL, "conditions": verdict["conditions"]}
+        caveat = (caveat + " " if caveat else "") + conditions.conditions_text(verdict["conditions"])
+    elif advisory.get("and_config") and verdict["status"] == "no_match":   # an older cached advisory without conditions
         reasons.append("needs_other_component")
         caveat = (caveat + " " if caveat else "") + "It only applies together with another component or setting, which we cannot see."
     if advisory.get("score") is None and not advisory.get("label"):
@@ -186,7 +201,7 @@ def advisory_finding(item: identify_items.Item, advisory: dict, *, stale_at: dat
     ranged = versions.describe_range(**{k: (matched or {}).get(k) for k in ("start_including", "start_excluding", "end_including", "end_excluding")},
                                      exact=(matched or {}).get("exact")) if matched else None
     cve = advisory["id"]
-    return Finding(
+    finding = Finding(
         kind="vulnerability", check_id=f"cve:{cve}", title=f"{item.display} {item.version} has a known vulnerability ({cve})",
         location=item.location, severity=severity, confidence="confirmed" if confident else "possible", port=item.port,
         you_have=f"{item.display} {item.version}",
@@ -196,7 +211,9 @@ def advisory_finding(item: identify_items.Item, advisory: dict, *, stale_at: dat
         how_to_fix=(f"Update {item.display} to version {first_fixed} or later." if first_fixed else f"Update {item.display} to the latest supported version.") +
                    " Then run the scan again.",
         evidence=f"Your server reports {item.display} {item.version}.", caveat=caveat, sources=[advisory["source"]],
-        details={"reasons": reasons, "aliases": advisory.get("aliases", []), **({"data_date": stale_at.date().isoformat()} if stale_at else {})})
+        details={"reasons": reasons, "aliases": advisory.get("aliases", []), **({"data_date": stale_at.date().isoformat()} if stale_at else {}),
+                 **({"setup": setup} if setup else {})})
+    return finding, verdict["status"] if verdict["status"] in ("conditional", "applies") else "range"
 
 
 def hidden_version_finding(item: identify_items.Item) -> Finding:
@@ -252,6 +269,7 @@ class VulnerabilityEngine(engines.Engine):
         items = identify_items.collect(ctx.domain, state.probes, state.technologies)
         found: list[Finding] = []
         failed, checked, stale = [], 0, 0
+        dropped = relabelled = 0   # CVEs left out because their conditions do not hold / kept under "applies only in specific setups"
         for number, item in enumerate(items, 1):
             guard.check()
             if getattr(ctx, "progress", None) and item.version:
@@ -263,7 +281,7 @@ class VulnerabilityEngine(engines.Engine):
             lookups = []
             if item.ecosystem == "cpe":
                 for vendor, product in item.entry["cpes"]:
-                    lookups.append(("nvd", f"{vendor}:{product}:{item.version}", _fetch_nvd(vendor, product, item.version, item.entry.get("split_update", False), deadline)))
+                    lookups.append(("nvd", f"v2:{vendor}:{product}:{item.version}", _fetch_nvd(vendor, product, item.version, item.entry.get("split_update", False), deadline)))
             else:
                 lookups.append(("osv", f"{OSV_ECOSYSTEM}:{item.entry['package']}:{item.version}", _fetch_osv(item.entry["package"], item.version, deadline)))
             advisories, stale_at, item_failed = {}, None, False
@@ -283,16 +301,25 @@ class VulnerabilityEngine(engines.Engine):
             if not item_failed:
                 checked += 1
             ordered = sorted(advisories.values(), key=lambda a: -(a.get("score") or 0))
-            found += [advisory_finding(item, advisory, stale_at=stale_at) for advisory in ordered[:MAX_PER_ITEM]]
-            if len(ordered) > MAX_PER_ITEM:
-                found.append(more_not_shown_finding(item, len(ordered) - MAX_PER_ITEM))
+            kept = []
+            for advisory in ordered:
+                finding, outcome = advisory_outcome(item, advisory, stale_at=stale_at)
+                if finding is None:   # NVD's own conditions clearly do not hold for this server (for example: Alpine-only, and this is Ubuntu)
+                    dropped += 1
+                    continue
+                relabelled += outcome == "conditional"
+                kept.append(finding)
+            found += kept[:MAX_PER_ITEM]
+            if len(kept) > MAX_PER_ITEM:
+                found.append(more_not_shown_finding(item, len(kept) - MAX_PER_ITEM))
             publish = getattr(state, "publish", None)
             if publish is not None:
                 try:
                     publish(found)   # show what we have so far; the next (slow) look-up does not hold it back
                 except Exception:
                     pass
-        detail = {"items": len(items), "checked": checked, "failed": failed, "findings": len(found)}
+        detail = {"items": len(items), "checked": checked, "failed": failed, "findings": len(found),
+                  "dropped_by_condition": dropped, "applies_only_in_specific_setups": relabelled}
         return engines.EngineResult("could_not_check" if failed else "ok", found, detail)
 
 

@@ -135,6 +135,19 @@ export function panelItems(finding) {
   return list.slice(0, 100).map(p => ({ name: String(p.name ?? ""), path: String(p.path ?? ""), key: `${p.template}:${p.path}` }));
 }
 
+// "Applies only in specific setups" and the condition in plain words, when NVD lists conditions we cannot check from outside.
+export function setupInfo(finding) {
+  const setup = finding?.details?.setup;
+  if (!setup || typeof setup.label !== "string") return null;
+  const conditions = Array.isArray(setup.conditions) ? setup.conditions.filter(c => typeof c === "string") : [];
+  return { label: setup.label, text: conditions.length ? `Only if ${conditions.join(" and ")}.` : "Only together with another component or setting." };
+}
+
+// The short score on a "needs checking" row: "CVSS 8.1 · not counted".
+export function rowCvss(finding) {
+  return finding.cvss_score === null || finding.cvss_score === undefined ? "" : `CVSS ${Number(finding.cvss_score).toFixed(1)} · not counted`;
+}
+
 export function cvssText(finding) {
   if (finding.cvss_score === null || finding.cvss_score === undefined) return "";
   return `CVSS ${Number(finding.cvss_score).toFixed(1)} (${SEVERITY_LABEL[finding.severity] || ""})`;

@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import Logo from "./Logo.jsx";
 import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
-import { SEVERITY_LABEL, cvssText, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
+import { SEVERITY_LABEL, cvssText, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
 import { REPORT_DISCLAIMER, certificateView, gradeView, pdfAllowed, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
 
 // The website report. Everything from a scan is untrusted text and is shown escaped (React escapes it).
@@ -15,6 +15,7 @@ function FindingBlock({ finding, possible }) {
     {finding.caveat && <p className="sw-caveat"><AlertTriangle size={14} />{finding.caveat}</p>}
     <dl className="sw-fd">
       {tier && <div className="sw-fd-row"><dt>Status</dt><dd>{tier}</dd></div>}
+      {setupInfo(finding) && <div className="sw-fd-row"><dt>{setupInfo(finding).label}</dt><dd>{setupInfo(finding).text}</dd></div>}
       {finding.state && finding.state.status !== "open" && <div className="sw-fd-row"><dt>State</dt><dd>{stateText(finding)}{finding.state.accepted?.reason ? ` — ${finding.state.accepted.reason}` : ""}</dd></div>}
       {reportFields(finding).map(row => <div className="sw-fd-row" key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
       {finding.cvss_score != null && <div className="sw-fd-row"><dt>Score details</dt><dd>{cvssText(finding)}</dd></div>}
