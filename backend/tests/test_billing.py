@@ -580,3 +580,22 @@ def test_billing_state_lists_prices_from_plans_json_with_two_months_free(client,
     assert by_plan["pro"]["monthly"] == 550 and by_plan["pro"]["yearly"] == 5500 and by_plan["pro"]["months_free"] == 2
     assert by_plan["business"]["monthly"] == 2999 and "free" not in by_plan
     assert body["plan"] == "free" and body["payments_ready"] is True and body["subscription"] is None
+
+
+def test_an_unpaid_checkout_is_reused_not_piled_up_and_a_price_change_starts_a_new_one(client, rz, tmp_path, monkeypatch):
+    _, _, h = account_headers(client)
+    first = checkout(client, h)
+    again = checkout(client, h)
+    assert again["subscription_id"] == first["subscription_id"]
+    assert len([c for c in rz.calls if c[0] == "POST" and c[1] == "/subscriptions"]) == 1
+    assert len(events("checkout_resumed")) >= 1
+    other_interval = checkout(client, h, "pro", "yearly")
+    assert other_interval["subscription_id"] != first["subscription_id"]
+    data = json.loads(plans.PLANS_FILE.read_text(encoding="utf-8"))
+    data["plans"]["pro"]["price"] = {"monthly": 600, "yearly": 6000}
+    changed = tmp_path / "plans.json"
+    changed.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(plans, "PLANS_FILE", changed)
+    monkeypatch.setattr(plans.load, "__defaults__", (changed,))
+    repriced = checkout(client, h)
+    assert repriced["subscription_id"] != first["subscription_id"] and repriced["amount_paise"] == 60000

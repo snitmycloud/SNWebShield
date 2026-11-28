@@ -191,6 +191,19 @@ def start_checkout(db, account: Admin, plan: str, interval: str, client: razorpa
     if current and current.status in ENTITLING and rank(plan) <= rank(current.plan) and not (plan == current.plan and interval != current.interval):
         raise HTTPException(409, {"code": "not_an_upgrade", "message": "Use Change plan to move down, or Cancel to stop at the end of the period."})
     client = client or razorpay_client.Client()
+    # A checkout that was started but not paid (window closed, card refused) is reused for the same plan and price instead of piling up new ones.
+    now = utc_now()
+    for old in db.scalars(select(Subscription).where(Subscription.account_id == account.id, Subscription.plan == plan, Subscription.interval == interval,
+                                                     Subscription.status == "created", Subscription.created_at >= now - timedelta(days=2)).order_by(Subscription.id.desc())):
+        try:
+            rz = client.fetch_subscription(old.razorpay_subscription_id)
+        except razorpay_client.RazorpayError:
+            break
+        if rz.get("status") == "created" and amount == _amount_of(db, rz.get("plan_id")):
+            engine.event(db, "checkout_resumed", actor_id=account.id, detail={"plan": plan, "interval": interval, "subscription": old.razorpay_subscription_id})
+            return {"subscription_id": old.razorpay_subscription_id, "key_id": razorpay_client.public_key(), "amount_paise": amount, "plan": plan, "interval": interval,
+                    "name": "SNwebshield", "description": f"{_label(plan)} plan, {interval}", "email": account.email, "mode": razorpay_client.mode()}
+        break
     try:
         plan_id = ensure_billing_plan(db, client, plan, interval)
         made = client.create_subscription(plan_id=plan_id, total_count=TOTAL_COUNT[interval],
@@ -206,6 +219,10 @@ def start_checkout(db, account: Admin, plan: str, interval: str, client: razorpa
     db.flush()
     return {"subscription_id": made["id"], "key_id": razorpay_client.public_key(), "amount_paise": amount, "plan": plan, "interval": interval,
             "name": "SNwebshield", "description": f"{_label(plan)} plan, {interval}", "email": account.email, "mode": razorpay_client.mode()}
+
+
+def _amount_of(db, razorpay_plan_id: str | None) -> int | None:
+    return db.scalar(select(BillingPlan.amount_paise).where(BillingPlan.razorpay_plan_id == razorpay_plan_id)) if razorpay_plan_id else None
 
 
 def _current(db, account: Admin) -> Subscription | None:
