@@ -139,6 +139,8 @@ def create_website(payload: WebsiteCreate, account: Admin = Depends(get_current_
         domain = normalize_domain(payload.domain)
     except DomainError as error:
         raise HTTPException(422, str(error)) from error
+    if settings.test_target_disabled(domain):
+        raise HTTPException(403, "That address is on SNwebshield's test list but is not enabled yet, because the owner's permission to scan it has not been confirmed.")
     test_target = domain in settings.approved_test_targets
     if test_target and account.role != "admin":
         # Approved test targets are for SNWebShield's own testing; they are never available to customers or analysts.

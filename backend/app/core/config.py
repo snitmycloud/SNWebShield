@@ -9,11 +9,20 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-# Fixed list of approved test targets: addresses the project that owns them publicly allows scanning for testing.
-# It is a constant in code, not a setting that can be read from .env or changed from the app. Only `admin`
-# accounts can use it, at most TEST_TARGET_SCANS_PER_DAY scans per target per UTC day, and every scan is audited.
-APPROVED_TEST_TARGETS = ("scanme.nmap.org",)  # published by the Nmap project for test scans
-TEST_TARGET_SCANS_PER_DAY = 10
+# Fixed list of test targets: public addresses whose owners provide them for scanner testing. A constant in code, not a setting that can be
+# read from .env or changed from the app. Only `admin` accounts can use them, each has its own low daily limit (per UTC day, counted from the
+# permanent audit events), and every scan is audited. docs/ACCURACY_LAB.md records each owner's terms and what was verified.
+#   permission "explicit": the owner's published statement allows scanning; the target is ENABLED.
+#   permission "not_stated": no written permission could be verified; the target is LISTED but DISABLED. To enable it, someone who has read
+#   the owner's current terms changes "enabled" to True here, in a reviewed commit.
+TEST_TARGETS = {
+    "scanme.nmap.org": {"scans_per_day": 10, "permission": "explicit", "enabled": True},         # published by the Nmap project for test scans
+    "testphp.vulnweb.com": {"scans_per_day": 2, "permission": "not_stated", "enabled": False},   # Acunetix demo site
+    "demo.testfire.net": {"scans_per_day": 2, "permission": "not_stated", "enabled": False},     # AltoroMutual demo bank (HCL AppScan)
+}
+APPROVED_TEST_TARGETS = tuple(name for name, rule in TEST_TARGETS.items() if rule["enabled"])
+LISTED_BUT_DISABLED_TARGETS = tuple(name for name, rule in TEST_TARGETS.items() if not rule["enabled"])
+TEST_TARGET_SCANS_PER_DAY = 10   # the default; each target's own limit is in TEST_TARGETS
 TEST_TARGET_RECHECKS_PER_DAY = 20   # re-scans of single findings on a test target, separate from its scans
 
 
@@ -172,6 +181,13 @@ class Settings(BaseSettings):
     @property
     def test_target_scans_per_day(self) -> int:
         return TEST_TARGET_SCANS_PER_DAY
+
+    def test_target_limit(self, domain: str | None) -> int:
+        """Scans per UTC day for one test target (each target has its own low limit)."""
+        return int(TEST_TARGETS.get(domain or "", {}).get("scans_per_day", TEST_TARGET_SCANS_PER_DAY))
+
+    def test_target_disabled(self, domain: str | None) -> bool:
+        return (domain or "") in LISTED_BUT_DISABLED_TARGETS
 
     @property
     def cors_origin_list(self) -> list[str]:

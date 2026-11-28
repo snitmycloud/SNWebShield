@@ -1,0 +1,59 @@
+# Accuracy lab (step 1: public test targets only)
+
+Goal: measure how many real weaknesses SNwebshield finds (detected), misses (false negatives) and reports wrongly (false positives), by comparing its findings with a saved "ground truth" made by other scanners (Nessus Essentials, OpenVAS).
+
+**No private IPs, no lab mode, no VM yet.** Those come later (VirtualBox lab). The `CLAUDE.md` rule against contacting private addresses is unchanged.
+
+## The fixed test target list (admin only, low daily limits, audited)
+Defined in `backend/app/core/config.py` (`TEST_TARGETS`). It is a constant in code: there is no environment variable and no API to change it (tests prove this).
+
+| Target | Daily scans | Written permission found | Status |
+|---|---|---|---|
+| scanme.nmap.org | 10 | **Yes** (Nmap project) | **ENABLED** |
+| testphp.vulnweb.com | 2 | **Not found** | listed, **DISABLED** |
+| demo.testfire.net | 2 | **Not found** | listed, **DISABLED** |
+
+- Only `admin` accounts can add or scan an enabled target; every scan is audited (`scan_requested`, `manual_scan_requested`, `benchmark_*` events); the limit is counted from the permanent audit events, so removing and re-adding a website does not reset it.
+- A listed-but-disabled target cannot be added by anyone (403 "not enabled yet"), and the benchmark refuses it.
+- **To enable a disabled target:** read the owner's current terms yourself, then change `"enabled": False` to `True` for that target in `TEST_TARGETS` in a reviewed commit, and update the table above with the date and what you read.
+
+## What was checked (2026-11-29) and what it says
+I looked for each owner's own statement. I could not open the three sites from the build environment (connection refused on port 443 for scanme.nmap.org and testphp.vulnweb.com; an expired certificate on demo.testfire.net), so these notes come from search results and are **secondary sources**. Verify them yourself against the live pages before relying on them.
+
+### scanme.nmap.org (Nmap project)
+- Nmap's own documentation gives explicit permission: "Unless you own the target you are scanning, or you have permission in your possession, DO NOT scan the target. One exception: Nmap gives us explicit permission to scan a resource of theirs, namely scanme.nmap.org." (https://nmap.org/book/man-examples.html, as quoted in search results.)
+- The permission covers scanning "with Nmap or other port scanners". It is **not** permission to test exploits or run denial-of-service attacks. The host page asks users not to hammer the server and says abuse can get the service taken down.
+- An older man-page example mentions about a dozen scans a day. The limit may be outdated; keep the daily limit low (10 per day, set here).
+- **What this means for us:** our scan is a port and service scan plus HTTP and TLS checks and look-ups of known vulnerabilities by software version. It does not run exploits and is rate limited. Port scanning is clearly allowed. Our light HTTP checks on port 80 are within "other port scanners" in spirit, but the Nuclei engine (template checks) is the part to keep an eye on. It is off by default, and if you turn it on, keep it to detection templates only.
+
+### testphp.vulnweb.com (Acunetix)
+- It is a demonstration site that Acunetix runs for its own scanner (their published scan reports call it a test and demo site).
+- **No written permission or terms of use for scanning it were found.** The Acunetix website terms I could read (https://www.acunetix.com/about/terms_conditions/, updated 2021) cover only www.acunetix.com and do not mention vulnweb or test sites.
+- Many public reports of scans of this site exist, but that is not the owner's permission.
+- Therefore **DISABLED** until someone reads Acunetix's current statement for vulnweb.com and records it here.
+
+### demo.testfire.net (AltoroMutual, HCL AppScan demo bank)
+- OWASP describes AltoroMutual as a vulnerable-by-design demo application created for a scanner vendor's demos. HCL's current sample report scans it, so it is still used for demos (OWASP wiki entries; HCL sample DAST report dated 2025).
+- **No official permitted-use statement for the hosted site was found.** The OWASP directory advice about running the downloadable Java version only in a sheltered environment applies to the download, not the hosted site.
+- The site's certificate is currently expired, which also affects results (our scan would report a certificate problem that is the site's own).
+- Therefore **DISABLED** until someone reads HCL's current statement and records it here.
+
+## The benchmark
+1. **Ground truth.** Scan the target with Nessus Essentials and/or OpenVAS yourself (your own tools, from your machine, within the same rules and limits above), export the result (`.nessus`, OpenVAS `.xml`, or `.csv`), then:
+   `python -m app.cli.import_ground_truth --target scanme.nmap.org --nessus export.nessus --openvas report.xml`
+   This writes `data/ground_truth/scanme.nmap.org.json`. Open it and edit by hand if needed: set an entry's `status` to `absent` if you know it is not really there, or `disputed` if the tools disagree.
+2. **Scan and compare.** Add the target in the app as an admin (Websites > Add website), make sure the scan worker is running, then
+   `python -m app.cli.benchmark --admin-email you@example.com --target scanme.nmap.org`
+   It requests a normal scan (so ownership rules, the daily limit and the audit trail apply), waits, compares, prints a summary and saves `docs/accuracy/<date>-<target>.json`.
+   To re-score an existing scan without contacting anything: `--scan-id <id> --target scanme.nmap.org`.
+3. **Reading the report.**
+   - **detected**: ground truth says present and we reported it.
+   - **missed** (false negatives): ground truth says present and we did not report it.
+   - **wrong** (false positives): we reported it and the ground truth says it is absent.
+   - **unconfirmed**: we reported it and the ground truth says nothing. A human decides; some are real findings the other tools missed, some are false positives. Precision is therefore given as a range.
+   - **disputed**: the tools disagree; counted nowhere.
+   - A scan that did not finish is **"could not benchmark"**, never a score. Informational findings are not compared unless `--include-info`.
+4. Keep the saved reports: they show whether accuracy improves over time.
+
+## Later (not built)
+Private lab targets (Metasploitable, DVWA, Juice Shop, old WordPress and old server builds on an isolated VirtualBox network) need an admin-only "lab mode" with an exception to the private-address rule. That needs an explicit change to `CLAUDE.md` and is postponed.
