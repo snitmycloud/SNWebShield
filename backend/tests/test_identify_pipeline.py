@@ -79,7 +79,7 @@ def test_a_scan_reports_findings_in_the_right_groups_and_never_says_safe(client,
     assert "is safe" not in text and "clean" not in text.split("cleaning")[0]
     assert "it is not a security verdict" in body["scan"]["message"] or "does not mean your website is safe" in body["scan"]["message"]
     sent = [item for item in log if item[0] == "nvd"]
-    assert sent and all(set(item[1]) == {"cpeName", "resultsPerPage"} for item in sent)   # only a name and version were sent
+    assert sent and all(set(item[1]) == {"cpeName", "resultsPerPage", "isVulnerable"} for item in sent)   # only a name and version were sent
     assert not any("example.com" in str(item) or "127.0.0.1" in str(item) for item in log)
 
 
