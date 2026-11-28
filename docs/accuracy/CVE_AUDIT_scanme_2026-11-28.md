@@ -1,6 +1,6 @@
 # CVE audit of the scanme.nmap.org scan (scan d37166b0, 2026-11-28)
 
-The audit asks NVD for each CVE id (`python -m app.cli.verify_cves --scan-id d37166b0-823c-4914-be6f-ebce1ebb9239`, raw rows in `cve-audit-d37166b0.json`) and checks, with a version comparison written separately from the scan engine: the id exists, is not rejected, NVD lists the detected product as vulnerable, and the detected version is inside a listed range.
+The audit asks NVD for each CVE id (first pass over the 100 shown CVEs, raw rows in `cve-audit-d37166b0-first-pass-100-shown.json`) and checks, with a version comparison written separately from the scan engine: the id exists, is not rejected, NVD lists the detected product as vulnerable, and the detected version is inside a listed range.
 
 ## Results for the 100 CVE findings shown in the scan
 | Check | Result |
@@ -37,3 +37,21 @@ The scan reported 192 CVEs in total (Apache 138, OpenSSH 54); 92 of them were su
 
 Relabelling is exercised in the tests with an unknown operating system (`tests/test_conditions.py`).
 The score (C, 73/100) and the dashboard counts are unchanged: these CVEs are "possible" findings and never count.
+
+## Full audit of ALL candidates, with the fixed engine (`python -m app.cli.cve_audit`, raw rows in `cve-audit-d37166b0.json`)
+Every CVE NVD returns for the two products (Apache 2.4.7: 138, OpenSSH 6.6.1p1: 54) was fetched by its own id and checked independently, then compared with what the fixed scanner does. NVD timed out once at 112 of 138; the command stopped cleanly and a rerun continued from the saved file.
+
+| Final count | |
+|---|---|
+| **Checked** | **192** |
+| **Valid** (exists, product and version in a listed range, no unmet condition) | **168** |
+| **Wrong product** (not about this software) | **17** (all Apache) |
+| **Dropped by conditions** (Windows-only x5, Alpine-only, Red Hat-only) | **7** |
+| **Conditional** ("Applies only in specific setups") | **0** (the banner names Ubuntu, so every condition could be decided) |
+| Wrong version range / wrong id / rejected | 0 / 0 / 0 |
+| **Unverified** (NVD has not analysed it, or the check failed) | **0** |
+| Scanner shows something the audit says is wrong | **0** |
+| Scanner hides something the audit says is valid | **0** |
+| Score differs from NVD's primary score | **0** |
+
+So 24 of 192 candidates (12.5%) do not belong in this server's results and the fixed scanner leaves out exactly those 24.

@@ -63,5 +63,20 @@ I looked for each owner's own statement. I could not open the three sites from t
 Private lab targets (Metasploitable, DVWA, Juice Shop, old WordPress and old server builds on an isolated VirtualBox network) need an admin-only "lab mode" with an exception to the private-address rule. That needs an explicit change to `CLAUDE.md` and is postponed.
 
 
-## CVE audit
-`python -m app.cli.verify_cves --scan-id <id>` checks every CVE finding of a scan against NVD, one id at a time (about 10 minutes for 100 ids without an NVD key): the id exists, is not rejected, NVD lists the detected product as vulnerable, the detected version is inside a listed range, and the score matches NVD's primary score. It also applies NVD's "running on / with" conditions to what the scan could tell about the server and counts how many findings would be dropped or relabelled "Applies only in specific setups". First audit and the bugs it found: `docs/accuracy/CVE_AUDIT_scanme_2026-11-28.md`.
+## CVE audit (a repeatable release check)
+```
+python -m app.cli.cve_audit --scan-id <scan id>
+```
+Run it on a finished scan of a test target (for example the latest `scanme.nmap.org` scan) before each release, and after any change to vulnerability matching, conditions or scoring. It rebuilds the software the scan identified (ports, banners, headers, technologies) and what it could tell about the server (Ubuntu, Windows, ...), then:
+1. asks NVD for **all** CVEs that mention each product, including those where it is only what another product "runs on" (wider than what the scanner asks), and also asks the way the scanner does (`isVulnerable`);
+2. fetches every CVE by its own id and checks, with a version comparison written separately from the scanner's: the id exists, is not rejected, NVD lists the product as vulnerable, the version is inside a listed range, NVD's "running on / with" conditions against what we know about the server, and the score against NVD's primary score;
+3. compares with what the scanner would show, using the scanner's own parsing and condition check.
+
+It prints and saves (`docs/accuracy/cve-audit-<scan>.json`) the final counts: **checked, valid, conditional ("Applies only in specific setups"), dropped by condition, wrong product, wrong version, wrong id, unverified**, plus `engine_shows_but_wrong` and `engine_hides_but_valid`.
+
+- **Pass:** exit code 0, and both of those lists are empty.
+- **Fail:** exit code 4 (the scanner shows something the audit says is wrong, or hides something valid). Fix the cause, add a test, rerun.
+- **Could not run:** exit code 2 (NVD did not answer, or the scan is missing or unfinished). Run the same command again; it continues from the saved file and nothing checked so far is lost.
+- Only a product name with its version, and CVE ids, are sent to NVD. Without an NVD key NVD allows 5 requests per 30 seconds: about 10 minutes per 100 CVEs.
+
+First audit, the bugs it found and how they were fixed: `docs/accuracy/CVE_AUDIT_scanme_2026-11-28.md`.

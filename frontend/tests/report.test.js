@@ -111,3 +111,16 @@ test("the PDF button follows the plan setting pdf_report and an unknown plan nev
   assert.equal(pdfAllowed(null), false);
   assert.equal(pdfAllowed({ pdf_report: "yes" }), false);
 });
+
+import { informationHeading, problemsHeading } from "../src/lib/report.js";
+test("the report splits 'Problems to fix' (confirmed, Low and above) from 'Information' (confirmed Info), and counts match the score's findings", () => {
+  const list = Array.from({ length: 6 }, (_, i) => f({ title: `p${i}`, severity: ["high", "high", "medium", "low", "low", "low"][i] }))
+    .concat(Array.from({ length: 7 }, (_, i) => f({ title: `i${i}`, severity: "info" })))
+    .concat(Array.from({ length: 100 }, (_, i) => f({ title: `n${i}`, severity: "critical", confidence: "possible", group: "needs_checking" })));
+  const { problems, information, needsChecking } = reportGroups(list);
+  assert.equal(problemsHeading(problems.length), "Problems to fix (6)");
+  assert.equal(informationHeading(information.length), "Information (7)");
+  assert.equal(needsChecking.length, 100);
+  assert.ok(problems.every(p => p.severity !== "info") && information.every(p => p.severity === "info"));
+  assert.ok(![...problems, ...information].some(x => x.group === "needs_checking"));
+});

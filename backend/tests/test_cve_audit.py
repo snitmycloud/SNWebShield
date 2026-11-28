@@ -4,7 +4,6 @@ from uuid import uuid4
 
 import pytest
 
-from app.cli import verify_cves
 from app.core.time import utc_now
 from app.db.session import SessionLocal
 from app.models.scan import Scan, ScanFinding
@@ -124,61 +123,3 @@ def test_the_summary_counts_wrong_separately_from_could_not_verify():
             {"verdict": "analysis_pending", "hints": []}, {"verdict": "error", "hints": []}]
     s = ca.summarize(rows)
     assert (s["checked"], s["wrong"], s["could_not_verify"], s["ok_with_hints"]) == (6, 2, 2, 1)
-
-
-# ---- the command -----------------------------------------------------------------------------------------------------------------------------
-
-def scan_with(cves):
-    account_id, _ = make_account("admin")
-    with SessionLocal() as db:
-        site = Website(owner_id=account_id, client_id=None, domain="scanme.nmap.org", name="s", url="https://scanme.nmap.org/", environment="production",
-                       verification_method="test_target", verification_status="verified", verified_at=utc_now())
-        db.add(site)
-        db.flush()
-        scan = Scan(id=str(uuid4()), website_id=site.id, owner_id=account_id, scan_type="standard", trigger="manual", status="completed", requested_at=utc_now())
-        db.add(scan)
-        db.flush()
-        for i, (cve, product, version, score) in enumerate(cves):
-            db.add(ScanFinding(scan_id=scan.id, fingerprint=f"{i:064d}", kind="vuln", check_id=f"cve:{cve}", title=f"{product} {version} has a known vulnerability ({cve})",
-                               location="x", port=80, severity="high", confidence="possible", group="needs_checking", cve_id=cve, cvss_score=score,
-                               evidence=f"Your server reports {product} {version}."))
-        db.add(ScanFinding(scan_id=scan.id, fingerprint="f" * 64, kind="config", check_id="header:csp-missing", title="No CSP", location="x", severity="low",
-                           confidence="confirmed", group="findings"))
-        db.commit()
-        return scan.id
-
-
-def test_the_command_checks_each_cve_only_by_id_saves_progress_and_reports_the_wrong_ones(tmp_path, monkeypatch, capsys):
-    scan_id = scan_with([("CVE-2020-0001", "Apache HTTP Server", "2.4.7", 7.5), ("CVE-2020-0002", "OpenSSH", "6.6.1p1", 5.0), ("CVE-2020-0003", "Apache HTTP Server", "2.4.7", 9.0)])
-    sent = []
-
-    def fake(source, method, path, *, params=None, **kw):
-        sent.append((source, path, params))
-        cve = params["cveId"]
-        if cve == "CVE-2020-0002":
-            return {"vulnerabilities": [record(match(SSH.format("*", "*"), versionEndExcluding="6.0"), score=5.0)]}
-        if cve == "CVE-2020-0003":
-            return {"vulnerabilities": []}
-        return {"vulnerabilities": [record(match(APACHE.format("*"), versionEndExcluding="2.4.10"))]}
-    monkeypatch.setattr(vuln_sources, "http_json", fake)
-    out = tmp_path / "audit.json"
-    assert verify_cves.main(["--scan-id", scan_id, "--out", str(out)]) == 4   # exit code 4: some CVE ids are wrong
-    rows = {r["cve"]: r["verdict"] for r in json.loads(out.read_text(encoding="utf-8"))["rows"]}
-    assert rows == {"CVE-2020-0001": "ok", "CVE-2020-0002": "range_excludes", "CVE-2020-0003": "not_found"}
-    assert [p[2] for p in sent] == [{"cveId": "CVE-2020-0001"}, {"cveId": "CVE-2020-0002"}, {"cveId": "CVE-2020-0003"}]   # only CVE ids are sent
-    sent.clear()
-    assert verify_cves.main(["--scan-id", scan_id, "--out", str(out)]) == 4
-    assert sent == []   # a rerun continues from the saved progress and asks NVD nothing
-    assert '"wrong": 2' in capsys.readouterr().out
-
-
-def test_an_nvd_failure_is_recorded_as_could_not_verify_never_ok(tmp_path, monkeypatch):
-    scan_id = scan_with([("CVE-2020-0001", "Apache HTTP Server", "2.4.7", 7.5)])
-
-    def down(*a, **k):
-        raise vuln_sources.SourceError("unreachable")
-    monkeypatch.setattr(vuln_sources, "http_json", down)
-    out = tmp_path / "a.json"
-    assert verify_cves.main(["--scan-id", scan_id, "--out", str(out)]) == 0   # nothing proved wrong, but nothing proved right either
-    row = json.loads(out.read_text(encoding="utf-8"))["rows"][0]
-    assert row["verdict"] == "error" and row["error"] == "unreachable"

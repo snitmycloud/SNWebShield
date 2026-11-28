@@ -41,11 +41,15 @@ export function reportFields(finding) {
   return rows.filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== "").map(([label, value]) => ({ label, value: String(value) }));
 }
 
-// Confirmed findings (Info ones last), and the ones that need a human check. Needs-checking items never count in the score.
+// "Problems to fix" (confirmed, Low and above: these are what the score counts), "Information" (confirmed Info items: not problems, not counted) and the
+// ones that need a human check. Needs-checking items never count in the score.
 export function reportGroups(findings) {
   const { confirmed, needsChecking, info, accepted, fixed } = groupFindings(findings);
-  return { confirmed: [...confirmed, ...info], needsChecking, accepted, fixed };
+  return { problems: confirmed, information: info, confirmed: [...confirmed, ...info], needsChecking, accepted, fixed };
 }
+
+export const problemsHeading = count => `Problems to fix (${count})`;
+export const informationHeading = count => `Information (${count})`;
 
 export function certificateView(certificate, now = Date.now()) {
   if (!certificate || typeof certificate.days_left !== "number") return { text: "Not available (no secure connection was found to check)", tone: "muted", days: null };

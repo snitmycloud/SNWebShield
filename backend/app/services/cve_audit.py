@@ -61,7 +61,8 @@ def match_includes(match: dict, version) -> bool | None:
     return _cmp(version, exact) == 0
 
 
-def evaluate(record: dict | None, cve_id: str, family: str, detected: str, shown_score, facts: "conditions.Facts | None" = None) -> dict:
+def evaluate(record: dict | None, cve_id: str, family: str, detected: str, shown_score, facts: "conditions.Facts | None" = None, product: tuple | None = None) -> dict:
+    """`product` = (vendor, product) overrides the built-in family table (the audit command passes what the scan identified)."""
     """`record` is the NVD `vulnerabilities[0]` wrapper, or None when NVD returned nothing for the id."""
     out = {"cve": cve_id, "family": family, "version": detected, "verdict": "error", "hints": [], "nvd_score": None, "shown_score": shown_score}
     if record is None:
@@ -84,7 +85,7 @@ def evaluate(record: dict | None, cve_id: str, family: str, detected: str, shown
         out["hints"].append("score_differs")
     lowered = text.lower()
     out["hints"] += [f"text mentions '{h.strip()}'" for h in PLATFORM_HINTS if h in lowered][:4]
-    vendor, product = PRODUCTS[family]
+    vendor, product = product or PRODUCTS[family]
     version = parse_version(detected)
     if version is None:
         out["verdict"] = "error"
@@ -130,3 +131,29 @@ def summarize(rows: list[dict]) -> dict:
             "wrong": sum(counts.get(v, 0) for v in ("not_found", "rejected", "no_product_config", "range_excludes")),
             "could_not_verify": sum(counts.get(v, 0) for v in ("analysis_pending", "error")),
             "dropped_by_condition": dropped, "relabelled_specific_setups": relabelled}
+
+
+def outcome(row: dict) -> str:
+    """One word per audited CVE: valid | conditional | dropped_by_condition | wrong_product | wrong_version | wrong_id | unverified."""
+    verdict = row.get("verdict")
+    if verdict == "ok":
+        return {"dropped": "dropped_by_condition", "conditional": "conditional"}.get(row.get("condition"), "valid")
+    return {"no_product_config": "wrong_product", "range_excludes": "wrong_version", "not_found": "wrong_id", "rejected": "wrong_id"}.get(verdict, "unverified")
+
+
+def final_counts(rows: list[dict]) -> dict:
+    """The release check: how the candidates split, and where the scan engine and this independent audit disagree.
+    `engine_shows_but_wrong` and `engine_hides_but_valid` must both be 0."""
+    counts = {k: 0 for k in ("valid", "conditional", "dropped_by_condition", "wrong_product", "wrong_version", "wrong_id", "unverified")}
+    shows_wrong, hides_valid, score_differs = [], [], []
+    for row in rows:
+        kind = outcome(row)
+        counts[kind] += 1
+        engine_shows = bool(row.get("engine_shows"))
+        if engine_shows and kind in ("wrong_product", "wrong_version", "wrong_id", "dropped_by_condition"):
+            shows_wrong.append(row["cve"])
+        if not engine_shows and kind in ("valid", "conditional"):
+            hides_valid.append(row["cve"])
+        if "score_differs" in row.get("hints", []):
+            score_differs.append(row["cve"])
+    return {"checked": len(rows), **counts, "engine_shows_but_wrong": sorted(shows_wrong), "engine_hides_but_valid": sorted(hides_valid), "score_differs": sorted(score_differs)}
