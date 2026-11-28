@@ -118,7 +118,7 @@ def test_scheduled_scans_count_against_the_test_target_limit(client, monkeypatch
         db.commit()
     add_scan(site, owner, when=utc_now() - timedelta(days=3))
     from app.core import config
-    monkeypatch.setattr(config, "TEST_TARGET_SCANS_PER_DAY", 0)
+    monkeypatch.setitem(config.TEST_TARGETS[target], "scans_per_day", 0)   # each target has its own limit since the public test targets were added
     with SessionLocal() as db:
         result = scheduling.run_due(db)
         assert result["queued"] == 0 and result["skipped"] >= 1
