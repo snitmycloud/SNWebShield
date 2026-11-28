@@ -24,7 +24,7 @@ I looked for each owner's own statement. I could not open the three sites from t
 - Nmap's own documentation gives explicit permission: "Unless you own the target you are scanning, or you have permission in your possession, DO NOT scan the target. One exception: Nmap gives us explicit permission to scan a resource of theirs, namely scanme.nmap.org." (https://nmap.org/book/man-examples.html, as quoted in search results.)
 - The permission covers scanning "with Nmap or other port scanners". It is **not** permission to test exploits or run denial-of-service attacks. The host page asks users not to hammer the server and says abuse can get the service taken down.
 - An older man-page example mentions about a dozen scans a day. The limit may be outdated; keep the daily limit low (10 per day, set here).
-- **What this means for us:** our scan is a port and service scan plus HTTP and TLS checks and look-ups of known vulnerabilities by software version. It does not run exploits and is rate limited. Port scanning is clearly allowed. Our light HTTP checks on port 80 are within "other port scanners" in spirit, but the Nuclei engine (template checks) is the part to keep an eye on. It is off by default, and if you turn it on, keep it to detection templates only.
+- **What this means for us:** our scan is a port and service scan plus HTTP and TLS checks and look-ups of known vulnerabilities by software version. It does not run exploits and is rate limited. Port scanning is clearly allowed. Our light HTTP checks on port 80 are within "other port scanners" in spirit, but the Nuclei engine (template checks) is the part that could go beyond that, so **Nuclei never runs on the test targets** (scanme.nmap.org, testphp.vulnweb.com, demo.testfire.net), even when it is enabled for customer websites. A test proves this.
 
 ### testphp.vulnweb.com (Acunetix)
 - It is a demonstration site that Acunetix runs for its own scanner (their published scan reports call it a test and demo site).
@@ -61,3 +61,7 @@ I looked for each owner's own statement. I could not open the three sites from t
 
 ## Later (not built)
 Private lab targets (Metasploitable, DVWA, Juice Shop, old WordPress and old server builds on an isolated VirtualBox network) need an admin-only "lab mode" with an exception to the private-address rule. That needs an explicit change to `CLAUDE.md` and is postponed.
+
+
+## CVE audit
+`python -m app.cli.verify_cves --scan-id <id>` checks every CVE finding of a scan against NVD, one id at a time (about 10 minutes for 100 ids without an NVD key): the id exists, is not rejected, NVD lists the detected product as vulnerable, the detected version is inside a listed range, and the score matches NVD's primary score. It also applies NVD's "running on / with" conditions to what the scan could tell about the server and counts how many findings would be dropped or relabelled "Applies only in specific setups". First audit and the bugs it found: `docs/accuracy/CVE_AUDIT_scanme_2026-11-28.md`.

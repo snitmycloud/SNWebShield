@@ -47,6 +47,21 @@ def facts_for(family: str | None, context: str = "") -> Facts:
     return Facts()
 
 
+def distro_of(vendor: str, product: str) -> str | None:
+    """The short distribution name for an NVD operating-system CPE. Vendors list many product variants (Red Hat Enterprise Linux Desktop, Server, EUS...)."""
+    if (vendor, product) in DISTROS:
+        return DISTROS[(vendor, product)]
+    if vendor == "redhat" and (product.startswith("enterprise_linux") or product.startswith("rhel")):
+        return "rhel"
+    if vendor in ("suse", "opensuse") and (product.startswith("linux_enterprise") or product in ("leap", "opensuse")):
+        return "suse"
+    if vendor == "canonical" and product.startswith("ubuntu"):
+        return "ubuntu"
+    if vendor == "debian" and product.startswith("debian"):
+        return "debian"
+    return None
+
+
 def _cpe(criteria: str) -> dict | None:
     parts = str(criteria or "").split(":")
     if len(parts) < 7 or parts[0] != "cpe":
@@ -65,8 +80,8 @@ def _match_state(match: dict, facts: Facts) -> tuple[str, str]:
         return "unknown", "another component or setting"
     part, vendor, product = cpe["part"], cpe["vendor"], cpe["product"]
     if part == "o":
-        if (vendor, product) in DISTROS:
-            distro = DISTROS[(vendor, product)]
+        distro = distro_of(vendor, product)
+        if distro is not None:
             words = f"the server runs {DISTRO_WORDS[distro]}"
             if facts.distro is None:
                 return ("no", words) if facts.os == "windows" else ("unknown", words)

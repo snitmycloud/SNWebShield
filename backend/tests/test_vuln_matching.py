@@ -66,9 +66,10 @@ def test_exact_versions_with_an_update_field_are_joined():
     assert ev.normalize_nvd(nvd(vuln), "openbsd", "openssh")["advisories"][0]["ranges"][0]["exact"] == "6.6.1p1"
 
 
-def test_other_products_in_the_same_cve_are_ignored():
+def test_a_cve_about_another_product_is_not_an_advisory_for_this_software():
     vuln = nvd_vuln(vendor="someone", product="else")
-    assert ev.normalize_nvd(nvd(vuln), "openbsd", "openssh")["advisories"][0]["ranges"] == []
+    result = ev.normalize_nvd(nvd(vuln), "openbsd", "openssh")
+    assert result["advisories"] == [] and result["not_this_product"] == 1   # it used to be kept with no range (the first accuracy audit found three of these)
 
 
 def test_cvss_v2_only_scores_are_used_when_nothing_newer_exists():

@@ -26,15 +26,21 @@ OSV_ECOSYSTEM = "npm"
 
 # --- Normalizing database answers (pure functions) ------------------------------------------------------------------
 
+# Raise this whenever normalize_nvd or the NVD question changes, so answers cached under the old rules are never reused.
+# 2: advisories keep NVD's conditions. 3: only CVEs where the product is the vulnerable one (isVulnerable). 4: NVD's Primary score is preferred.
+NVD_CACHE_VERSION = 4
+
+
 def _score_from_nvd_metrics(metrics: dict):
-    for name in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV40"):
-        for metric in metrics.get(name) or []:
-            data = metric.get("cvssData") or {}
-            if isinstance(data.get("baseScore"), (int, float)):
-                return float(data["baseScore"]), data.get("vectorString")
-    for metric in metrics.get("cvssMetricV2") or []:
-        data = metric.get("cvssData") or {}
-        if isinstance(data.get("baseScore"), (int, float)):
+    """NVD's own (Primary) analysis first: when the vendor or CNA also published a score (Secondary), taking the first entry could show the lower one."""
+    def numeric(metric):
+        data = metric.get("cvssData") if isinstance(metric, dict) else None
+        return data if isinstance(data, dict) and isinstance(data.get("baseScore"), (int, float)) else None
+    for name in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV40", "cvssMetricV2"):
+        rows = [m for m in (metrics.get(name) or []) if numeric(m)]
+        rows.sort(key=lambda m: m.get("type") != "Primary")   # stable: Primary first, the rest keep NVD's order
+        if rows:
+            data = numeric(rows[0])
             return float(data["baseScore"]), data.get("vectorString")
     return None, None
 
@@ -64,6 +70,7 @@ def _ranges_from_nvd(configurations, vendor: str, product: str):
 
 def normalize_nvd(data, vendor: str, product: str) -> dict:
     advisories = []
+    not_this_product = 0
     items = data.get("vulnerabilities") if isinstance(data, dict) else None
     if not isinstance(items, list):
         raise vuln_sources.SourceError("malformed")
@@ -80,11 +87,14 @@ def normalize_nvd(data, vendor: str, product: str) -> dict:
             continue
         score, vector = _score_from_nvd_metrics(cve.get("metrics") or {})
         ranges, and_config = _ranges_from_nvd(cve.get("configurations"), vendor, product)
+        if cve.get("configurations") and not ranges:
+            not_this_product += 1   # NVD analysed it and our product is not what is vulnerable (it only "runs on" it, or is not listed): not about this software
+            continue
         advisories.append({"id": cve["id"], "aliases": [], "description": text[:MAX_DESCRIPTION], "score": score, "vector": vector,
                            "disputed": disputed, "and_config": and_config, "ranges": ranges, "source": "nvd",
                            "configs": conditions.configs_from_nvd(cve.get("configurations"), vendor, product)})
     total = data.get("totalResults") if isinstance(data, dict) else None
-    return {"advisories": advisories, "truncated": isinstance(total, int) and total > len(items)}
+    return {"advisories": advisories, "truncated": isinstance(total, int) and total > len(items), "not_this_product": not_this_product}
 
 
 def normalize_osv(data) -> dict:
@@ -245,7 +255,8 @@ def cpe_for(vendor: str, product: str, version: str, split_update: bool) -> str:
 def _fetch_nvd(vendor, product, version, split_update, deadline):
     def fetch():
         data = vuln_sources.http_json("nvd", "GET", "/rest/json/cves/2.0",
-                                      params={"cpeName": cpe_for(vendor, product, version, split_update), "resultsPerPage": 2000}, deadline=deadline)
+                                      params={"cpeName": cpe_for(vendor, product, version, split_update), "resultsPerPage": 2000,
+                                                                                                        "isVulnerable": ""}, deadline=deadline)   # only CVEs where this product is the VULNERABLE one, not merely what another product "runs on"
         return normalize_nvd(data, vendor, product)
     return fetch
 
@@ -281,7 +292,7 @@ class VulnerabilityEngine(engines.Engine):
             lookups = []
             if item.ecosystem == "cpe":
                 for vendor, product in item.entry["cpes"]:
-                    lookups.append(("nvd", f"v2:{vendor}:{product}:{item.version}", _fetch_nvd(vendor, product, item.version, item.entry.get("split_update", False), deadline)))
+                    lookups.append(("nvd", f"v{NVD_CACHE_VERSION}:{vendor}:{product}:{item.version}", _fetch_nvd(vendor, product, item.version, item.entry.get("split_update", False), deadline)))
             else:
                 lookups.append(("osv", f"{OSV_ECOSYSTEM}:{item.entry['package']}:{item.version}", _fetch_osv(item.entry["package"], item.version, deadline)))
             advisories, stale_at, item_failed = {}, None, False

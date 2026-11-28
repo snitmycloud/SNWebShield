@@ -247,3 +247,103 @@ def test_dropped_cves_do_not_use_up_the_shown_list_or_the_more_not_shown_count(m
     assert len([f for f in result.findings if f.check_id.startswith("cve:")]) == 3
     more = [f for f in result.findings if f.check_id.startswith("cve-more:")]
     assert len(more) == 1 and "1 more" in more[0].title and result.detail["dropped_by_condition"] == 1   # 4 real ones: 3 shown, 1 more (the dropped one is not counted)
+
+
+# ---- CVEs about OTHER products that merely run on Apache (the three wrong ids of the first audit) -------------------------------------------------
+
+def runs_on_apache(cve_id, own_cpe):
+    """Like CVE-2013-4365 (mod_fcgid) or CVE-2007-4723 (Ragnarok panel): the vulnerable thing is another product; Apache HTTP Server is only 'running on'."""
+    return {"cve": {"id": cve_id, "vulnStatus": "Modified", "descriptions": [{"lang": "en", "value": "A flaw in a module for the Apache HTTP Server."}],
+                    "metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": 7.5, "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}}]},
+                    "configurations": [{"operator": "AND", "nodes": [
+                        {"operator": "OR", "negate": False, "cpeMatch": [{"vulnerable": True, "criteria": own_cpe}]},
+                        {"operator": "OR", "negate": False, "cpeMatch": [{"vulnerable": False, "criteria": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*"}]}]}]}}
+
+
+def test_a_cve_about_a_module_that_runs_on_apache_is_not_a_finding_for_apache_itself():
+    records = [CVE_NORMAL, runs_on_apache("CVE-2013-4365", "cpe:2.3:a:apache:mod_fcgid:*:*:*:*:*:*:*:*"),
+               runs_on_apache("CVE-2007-4723", "cpe:2.3:a:ragnarok_online_control_panel_project:ragnarok_online_control_panel:4.3.4a:*:*:*:*:*:*:*")]
+    result = ev.normalize_nvd({"totalResults": 3, "vulnerabilities": records}, "apache", "http_server")
+    assert [a["id"] for a in result["advisories"]] == ["CVE-2017-3167"] and result["not_this_product"] == 2
+
+
+def test_a_cve_nvd_has_not_analysed_yet_is_still_kept_as_unverified_not_dropped():
+    record = copy.deepcopy(CVE_NORMAL)
+    record["cve"]["configurations"] = []
+    result = ev.normalize_nvd({"totalResults": 1, "vulnerabilities": [record]}, "apache", "http_server")
+    assert len(result["advisories"]) == 1 and result["not_this_product"] == 0
+
+
+def test_the_nvd_question_asks_only_for_cves_where_the_product_is_the_vulnerable_one(monkeypatch):
+    from app.services import vuln_sources
+    sent = {}
+
+    def fake(source, method, path, *, params=None, **kw):
+        sent.update(params)
+        return {"totalResults": 0, "vulnerabilities": []}
+    monkeypatch.setattr(vuln_sources, "http_json", fake)
+    ev._fetch_nvd("apache", "http_server", "2.4.7", False, None)()
+    assert sent["cpeName"].startswith("cpe:2.3:a:apache:http_server:2.4.7") and "isVulnerable" in sent
+
+
+def test_the_engine_cache_key_changed_so_answers_cached_before_the_fix_are_not_reused(monkeypatch):
+    seen = []
+    from app.services import vuln_cache
+    real = vuln_cache.get
+
+    def spy(sessions, source, key, fetch, **kw):
+        seen.append(key)
+        return real(sessions, source, key, fetch, **kw)
+    monkeypatch.setattr(vuln_cache, "get", spy)
+    run_engine(monkeypatch, "SSH-2.0-OpenSSH_6.6.1p1", [CVE_NORMAL])
+    assert seen and all(k.startswith(f"v{ev.NVD_CACHE_VERSION}:") for k in seen) and ev.NVD_CACHE_VERSION >= 4
+
+
+# ---- which CVSS score is shown ---------------------------------------------------------------------------------------------------------------
+
+def metric(score, kind, source):
+    return {"source": source, "type": kind, "cvssData": {"baseScore": score, "vectorString": f"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:L#{score}"}}
+
+
+def test_nvds_own_primary_score_is_shown_not_the_first_one_listed():
+    # CVE-2026-60002: the CNA (MITRE) lists 7.7 first, NVD's own analysis says 9.4
+    metrics = {"cvssMetricV31": [metric(7.7, "Secondary", "cve@mitre.org"), metric(9.4, "Primary", "nvd@nist.gov")]}
+    score, vector = ev._score_from_nvd_metrics(metrics)
+    assert score == 9.4 and vector.endswith("#9.4")
+
+
+def test_with_no_primary_score_the_first_listed_is_used_and_older_versions_are_the_fallback():
+    assert ev._score_from_nvd_metrics({"cvssMetricV31": [metric(5.0, "Secondary", "a"), metric(6.0, "Secondary", "b")]})[0] == 5.0
+    assert ev._score_from_nvd_metrics({"cvssMetricV2": [{"type": "Primary", "cvssData": {"baseScore": 4.3, "vectorString": "AV:N"}}]})[0] == 4.3
+    assert ev._score_from_nvd_metrics({"cvssMetricV31": [{"type": "Primary"}, {"cvssData": {}}], "cvssMetricV30": [metric(8.0, "Primary", "nvd")]})[0] == 8.0
+    assert ev._score_from_nvd_metrics({}) == (None, None)
+
+
+def test_the_severity_follows_the_primary_score():
+    record = copy.deepcopy(CVE_NORMAL)
+    record["cve"]["metrics"] = {"cvssMetricV31": [metric(7.7, "Secondary", "cve@mitre.org"), metric(9.4, "Primary", "nvd@nist.gov")]}
+    adv = advisory(record, "apache", "http_server")
+    assert adv["score"] == 9.4
+    finding, _ = ev.advisory_outcome(item("2.4.7", key="apache"), adv)
+    assert finding.cvss_score == 9.4 and finding.severity == "critical"
+
+
+# ---- distribution variants -------------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("vendor,product,expected", [
+    ("redhat", "enterprise_linux_desktop", "rhel"), ("redhat", "enterprise_linux_server", "rhel"), ("redhat", "enterprise_linux", "rhel"), ("redhat", "rhel_eus", "rhel"),
+    ("canonical", "ubuntu_linux", "ubuntu"), ("debian", "debian_linux", "debian"), ("suse", "linux_enterprise_server", "suse"), ("alpinelinux", "alpine_linux", "alpine"),
+    ("redhat", "jboss_enterprise_application_platform", None), ("linux", "linux_kernel", None)])
+def test_distribution_variants_are_recognised(vendor, product, expected):
+    assert cd.distro_of(vendor, product) == expected
+
+
+def test_a_red_hat_only_cve_like_cve_2008_3844_is_dropped_on_an_ubuntu_server_and_kept_when_unknown():
+    rh = lambda p: {"vulnerable": False, "criteria": f"cpe:2.3:o:redhat:{p}:4.0:*:*:*:*:*:*:*"}
+    record = copy.deepcopy(CVE_123158)
+    record["cve"]["id"] = "CVE-2008-3844"
+    record["cve"]["configurations"][0]["nodes"][1] = {"operator": "OR", "negate": False, "cpeMatch": [rh("enterprise_linux"), rh("enterprise_linux_desktop"), rh("enterprise_linux_server")]}
+    adv = advisory(record, "openbsd", "openssh")
+    assert cd.assess(adv, "6.6.1p1", UBUNTU)["status"] == "dropped"
+    unknown = cd.assess(adv, "6.6.1p1", UNKNOWN)
+    assert unknown["status"] == "conditional" and unknown["conditions"] == ["the server runs Red Hat / CentOS"]
