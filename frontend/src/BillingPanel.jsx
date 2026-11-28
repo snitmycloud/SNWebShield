@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CreditCard, LoaderCircle, ShieldAlert } from "lucide-react";
 import { api } from "./lib/api.js";
-import { INTERVALS, bannerView, choiceView, invoiceHtml, loadCheckoutScript, offerView, paiseToText, statusView, subscriptionRow } from "./lib/billing.js";
+import { INTERVALS, bannerView, choiceView, invoiceHtml, loadCheckoutScript, offerView, paiseToText, paymentFailureText, statusView, subscriptionRow } from "./lib/billing.js";
 
 // Settings > Billing. The page never decides that a payment happened: after the payment window closes it only asks the server to check
 // with Razorpay, and shows what the server says.
@@ -31,13 +31,16 @@ export default function BillingPanel({ onChanged }) {
   const upgrade = offer => run("upgrade", async () => {
     const made = await api.billingCheckout(offer.plan, interval);
     const Razorpay = await loadCheckoutScript();
+    let failure = "";   // Razorpay's own words for why the payment did not complete (shown to the person; never sent to our server)
     await new Promise(resolve => {
       const box = new Razorpay({ key: made.key_id, subscription_id: made.subscription_id, name: made.name, description: made.description, prefill: { email: made.email },
         theme: { color: "#0f766e" }, handler: () => resolve(), modal: { ondismiss: () => resolve() } });
+      box.on?.("payment.failed", response => { failure = paymentFailureText(response); });
       box.open();
     });
     const checked = await api.billingRefresh();   // we only ask the server; it asks Razorpay
-    setNote(checked.plan === offer.plan ? `Payment confirmed. You are on the ${checked.plan_label} plan now.` : "We have not received the payment yet. If you paid, press Check payment in a minute.");
+    setNote(checked.plan === offer.plan ? `Payment confirmed. You are on the ${checked.plan_label} plan now.`
+      : failure || "We have not received the payment yet. If you paid, press Check payment in a minute.");
     return checked;
   });
   if (!state) return <section className="panel sw-box" id="billing" data-testid="billing-panel"><h2><CreditCard size={16} /> Billing</h2>{error ? <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div> : <LoaderCircle className="spin" size={18} />}</section>;

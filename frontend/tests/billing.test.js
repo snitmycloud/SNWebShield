@@ -103,3 +103,11 @@ test("a read-only website says so in plain words on the Scan now line", async ()
   const { scanNowText } = await import("../src/lib/detect.js");
   assert.equal(scanNowText({ reason: "read_only", remaining: 0, limit: 1 }), "Read-only: above your plan limit.");
 });
+
+import { paymentFailureText } from "../src/lib/billing.js";
+test("a failed payment shows Razorpay's reason in plain words, for any shape of answer", () => {
+  assert.match(paymentFailureText({ error: { code: "BAD_REQUEST_ERROR", description: "Payment failed", reason: "payment_failed" } }), /Payment failed\. Nothing was charged/);
+  assert.match(paymentFailureText({ error: { reason: "authentication_failed" } }), /authentication_failed/);
+  for (const odd of [null, undefined, "text", 5, {}, { error: null }, { error: {} }]) assert.match(paymentFailureText(odd), /did not go through/);
+  assert.ok(paymentFailureText({ error: { description: "x".repeat(900) } }).length < 320);
+});

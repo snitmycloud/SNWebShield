@@ -100,3 +100,10 @@ export function subscriptionRow(s) {
   return { tone, plan: `${s.plan_label} (${s.interval})`, end: day(s.current_period_end), last: s.last_payment ? `${paiseToText(s.last_payment.amount_paise)} ${s.last_payment.status}` : "none",
     note: s.grace_until ? `payment failed, plan ends ${day(s.grace_until)}` : s.cancel_at_period_end ? "cancels at period end" : "" };
 }
+
+// The message Razorpay's payment window gives when a payment fails (event "payment.failed"). Any shape; always a short plain sentence.
+export function paymentFailureText(response) {
+  const e = response && typeof response === "object" ? (response.error || response) : {};
+  const reason = [e.description, e.reason, e.code].find(v => typeof v === "string" && v.trim());
+  return reason ? `The payment did not go through: ${reason.trim().slice(0, 200)}. Nothing was charged. You can try again or use another card.` : "The payment did not go through. Nothing was charged. You can try again.";
+}
