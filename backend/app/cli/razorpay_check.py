@@ -37,7 +37,7 @@ def main(argv=None) -> int:
             db.commit()
         except razorpay_client.RazorpayError as error:
             db.rollback()
-            print(f"\nRazorpay refused the request ({error.code}). Check the key id and secret.")
+            print(f"\nRazorpay refused the request (HTTP {error.status}, {error.code}). Check the key id and secret.")
             return 2
     return 0
 

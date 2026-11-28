@@ -52,6 +52,29 @@ def verify_webhook_signature(raw_body: bytes, signature: str | None, secret: str
     return hmac.compare_digest(expected, str(signature).strip())
 
 
+def parse_error(raw) -> tuple[str, str]:
+    """(code, message) from a Razorpay error body of ANY shape: {"error": {"code", "description"}}, {"error": "text"}, {"message": ...}, a list,
+    plain text, HTML, empty or not JSON. Always short, never raises, and never contains anything but what the service said (no keys)."""
+    try:
+        text = raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else str(raw or "")
+    except Exception:
+        return "", ""
+    try:
+        data = json.loads(text)
+    except Exception:
+        return "", " ".join(text.split())[:200]
+    node = data.get("error", data) if isinstance(data, dict) else data
+    if isinstance(node, dict):
+        code, message = node.get("code") or node.get("reason") or "", node.get("description") or node.get("message") or ""
+    elif isinstance(node, str):
+        code, message = "", node
+    elif isinstance(node, list) and node:
+        return parse_error(json.dumps(node[0]))
+    else:
+        code, message = "", ""
+    return str(code)[:40], " ".join(str(message).split())[:200]
+
+
 def _http(method: str, path: str, body: dict | None) -> dict:
     if not configured():
         raise RazorpayError("not_configured", "Payments are not set up on this server.")
@@ -63,10 +86,14 @@ def _http(method: str, path: str, body: dict | None) -> dict:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         try:
-            detail = json.loads(error.read().decode("utf-8")).get("error", {})
+            raw = error.read()
         except Exception:
-            detail = {}
-        raise RazorpayError(str(detail.get("code") or "http_error")[:40], str(detail.get("description") or "")[:200], error.code) from None
+            raw = b""
+        code, message = parse_error(raw)
+        for secret in (settings.razorpay_key_secret.get_secret_value(), settings.razorpay_webhook_secret.get_secret_value(), settings.razorpay_key_id):
+            if secret and len(secret) >= 6:
+                message = message.replace(secret, "***")   # a service message must never carry a key back to a log or a page
+        raise RazorpayError(code or "http_error", message, error.code) from None
     except Exception as error:
         raise RazorpayError("unreachable", type(error).__name__) from None
 
