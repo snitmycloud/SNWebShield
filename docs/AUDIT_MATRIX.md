@@ -835,3 +835,5 @@ Open items: the legal text is a draft and needs a lawyer; domain, registration n
 
 Not done / open: real Razorpay test-mode run needs the keys in backend/.env (tests use a fake transport); webhook needs a public address (reconcile covers it meanwhile); refunds policy text is a placeholder; Slack webhook alerts for Business are not built.
 
+**Real Razorpay checkout not yet verified. Billing stays off until it is.** `BILLING_ENABLED` defaults to false. While it is false: the Upgrade buttons say "Paid plans coming soon"; checkout, check payment, cancel, change plan, the webhook and the admin refresh all refuse with a plain message and never contact Razorpay; the reconcile job does not run. Plans and limits from `plans.json` still apply (an admin can change a user's plan by hand; the 7-day choice of which websites stay active still works). Tests: `tests/test_billing_off.py`, `billing.test.js`. To switch it on after a successful real checkout: set `BILLING_ENABLED=true` in `backend/.env` and restart.
+

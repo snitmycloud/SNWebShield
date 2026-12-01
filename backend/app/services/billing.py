@@ -183,7 +183,17 @@ def ensure_billing_plan(db, client: razorpay_client.Client, plan: str, interval:
     return made["id"]
 
 
+BILLING_OFF_MESSAGE = "Paid plans are coming soon. You can keep using your current plan."
+
+
+def require_enabled() -> None:
+    """Every action that talks to Razorpay (checkout, check payment, cancel, change) is refused while BILLING_ENABLED is false."""
+    if not settings.billing_enabled:
+        raise HTTPException(503, {"code": "billing_off", "message": BILLING_OFF_MESSAGE})
+
+
 def start_checkout(db, account: Admin, plan: str, interval: str, client: razorpay_client.Client | None = None) -> dict:
+    require_enabled()
     if not razorpay_client.configured():
         raise HTTPException(503, {"code": "payments_not_configured", "message": "Payments are not switched on yet. Please try again later."})
     amount = charge_paise(plan, interval)   # also validates plan and interval
@@ -380,6 +390,7 @@ def sync_from_razorpay(db, sub: Subscription, client: razorpay_client.Client, no
 
 def refresh_account(db, account: Admin, client: razorpay_client.Client | None = None) -> dict:
     """The browser says 'I paid': we only go and ask Razorpay."""
+    require_enabled()
     if not razorpay_client.configured():
         raise HTTPException(503, {"code": "payments_not_configured", "message": "Payments are not switched on yet."})
     client = client or razorpay_client.Client()
@@ -397,6 +408,7 @@ def refresh_account(db, account: Admin, client: razorpay_client.Client | None = 
 # ---- cancel and downgrade -------------------------------------------------------------------------------------------------------------------
 
 def cancel(db, account: Admin, client: razorpay_client.Client | None = None) -> Subscription:
+    require_enabled()
     sub = _current(db, account)
     if sub is None:
         raise HTTPException(409, {"code": "no_subscription", "message": "You have no paid plan to cancel."})
@@ -412,6 +424,7 @@ def cancel(db, account: Admin, client: razorpay_client.Client | None = None) -> 
 
 def change_plan(db, account: Admin, plan: str, interval: str, client: razorpay_client.Client | None = None) -> Subscription:
     """A move DOWN (or a billing-period change) that starts at the end of the paid period, so the customer keeps what was paid for."""
+    require_enabled()
     sub = _current(db, account)
     if sub is None:
         raise HTTPException(409, {"code": "no_subscription", "message": "You have no paid plan to change."})
@@ -438,6 +451,8 @@ def change_plan(db, account: Admin, plan: str, interval: str, client: razorpay_c
 def handle_webhook(db, raw: bytes, signature: str | None, client: razorpay_client.Client | None = None, now: datetime | None = None) -> tuple[int, dict]:
     """The signature is checked BEFORE anything in the body is read. Each distinct event is applied once."""
     now = now or utc_now()
+    if not settings.billing_enabled:
+        return 503, {"status": "billing_off"}   # nothing is read or applied while billing is off
     if not razorpay_client.webhook_configured():
         return 503, {"status": "webhook_not_configured"}
     if not razorpay_client.verify_webhook_signature(raw, signature):
@@ -520,7 +535,7 @@ def tick(db, now: datetime | None = None, *, client: razorpay_client.Client | No
             choose_active(db, account, None, automatic=True)
             result["chosen"] += 1
     due = reconcile if reconcile is not None else (time.monotonic() - _last_reconcile["at"] >= settings.billing_reconcile_seconds)
-    if due and razorpay_client.configured():
+    if due and settings.billing_enabled and razorpay_client.configured():   # the reconcile job never runs while billing is off
         _last_reconcile["at"] = time.monotonic()
         client = client or razorpay_client.Client()
         recent = now - timedelta(days=2)
@@ -553,7 +568,7 @@ def state(db, account: Admin) -> dict:
     sites = _sites(db, account)
     over = len([s for s in sites if not s.read_only]) > plan["max_websites"]
     return {"plan": account.plan, "plan_label": plan["label"], "max_websites": plan["max_websites"], "subscription": sub_view(sub),
-            "payments_ready": razorpay_client.configured(), "mode": razorpay_client.mode(), "gst_mode": settings.gst_mode, "gst_percent": settings.gst_percent,
+            "billing_enabled": settings.billing_enabled, "payments_ready": settings.billing_enabled and razorpay_client.configured(), "mode": razorpay_client.mode(), "gst_mode": settings.gst_mode, "gst_percent": settings.gst_percent,
             "offers": offers(),
             "choice": {"needed": over, "deadline": as_utc(account.plan_choice_deadline).isoformat() if account.plan_choice_deadline else None, "keep": plan["max_websites"],
                        "websites": [{"id": s.id, "domain": s.domain, "read_only": bool(s.read_only)} for s in sites]},

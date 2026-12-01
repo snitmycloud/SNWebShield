@@ -48,7 +48,7 @@ export default function BillingPanel({ onChanged }) {
   const paying = state.subscription && ["active", "pending", "halted"].includes(state.subscription.status);
   return <section className="panel sw-box sw-billing" id="billing" data-testid="billing-panel" aria-label="Billing">
     <h2><CreditCard size={16} /> Billing</h2>
-    {state.mode === "test" && <p className="sw-test-mode" data-testid="test-mode">Test mode: no real money is taken. Use Razorpay's test cards.</p>}
+    {state.billing_enabled && state.mode === "test" && <p className="sw-test-mode" data-testid="test-mode">Test mode: no real money is taken. Use Razorpay's test cards.</p>}
     {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
     {note && <div className="sw-notice" role="status">{note}</div>}
     {status && <div className={`sw-billing-status ${status.tone}`} data-testid="billing-status"><b>{status.title}</b>{status.text && <p>{status.text}</p>}</div>}
@@ -57,7 +57,7 @@ export default function BillingPanel({ onChanged }) {
         onChange={e => setSelected(sel => (e.target.checked ? [...sel, w.id] : sel.filter(id => id !== w.id)))} /> {w.domain}{w.read_only ? " (read-only now)" : ""}</label></li>)}</ul>
       <button type="button" className="primary-button" disabled={!choice.canSave || busy === "choose"} onClick={() => run("choose", () => api.billingActiveWebsites(selected))}>
         Keep these {choice.keep} active ({choice.picked} chosen)</button></div>}
-    {!state.payments_ready ? <p className="sw-muted" data-testid="payments-not-ready">Paid plans open soon. You can keep using the Free plan.</p> : <>
+    {state.billing_enabled && !state.payments_ready ? <p className="sw-muted" data-testid="payments-not-ready">Paid plans open soon. You can keep using the Free plan.</p> : <>
       <div className="sw-interval" role="group" aria-label="Billing period">{INTERVALS.map(([id, label]) =>
         <button key={id} type="button" className={interval === id ? "active" : ""} aria-pressed={interval === id} onClick={() => setInterval_(id)}>{label}{id === "yearly" ? " · 2 months free" : ""}</button>)}</div>
       <div className="sw-offers">{state.offers.map(offer => {
@@ -69,11 +69,11 @@ export default function BillingPanel({ onChanged }) {
           <button type="button" className={v.action === "upgrade" ? "primary-button" : "secondary-button"} disabled={v.disabled || Boolean(busy)}
             onClick={() => (v.action === "upgrade" ? upgrade(offer) : run("change", () => api.billingChange(offer.plan, interval)))}>{busy === "upgrade" && v.action === "upgrade" ? "Opening…" : v.label}</button></article>;
       })}</div>
-      <div className="sw-billing-actions">
+      {state.billing_enabled && <div className="sw-billing-actions">
         <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => run("refresh", async () => { const r = await api.billingRefresh(); setNote("Checked with the payment service."); return r; })}>Check payment</button>
         {paying && !state.subscription.cancel_at_period_end && <button type="button" className="secondary-button" disabled={Boolean(busy)}
           onClick={() => { if (window.confirm("Cancel your plan at the end of the paid period? You keep it until then, and nothing is deleted.")) run("cancel", () => api.billingCancel()); }}>Cancel plan</button>}
-      </div></>}
+      </div>}</>}
     {invoices.length > 0 && <div className="sw-invoices" data-testid="invoices"><h3>Invoices</h3>
       <ul>{invoices.map(i => <li key={i.id}><span>{i.number}</span><span>{paiseToText(i.amount_paise)}</span>
         <button type="button" className="secondary-button" onClick={() => { const w = window.open("", "_blank"); if (w) { w.document.write(invoiceHtml(i)); w.document.close(); w.focus(); w.print(); } }}>View / print</button></li>)}</ul></div>}
@@ -89,13 +89,13 @@ export function SubscriptionsPanel() {
   return <section className="panel table-panel sw-subscriptions" data-testid="subscriptions-panel">
     <h3 style={{ padding: "12px 16px 0" }}><CreditCard size={15} /> Subscriptions</h3>
     {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
-    {data && <p className="sw-muted" style={{ padding: "0 16px" }}>Razorpay: {data.mode === "none" ? "not configured" : `${data.mode} mode`}. Webhook secret: {data.webhook_ready ? "set" : "not set"}.</p>}
+    {data && <p className="sw-muted" style={{ padding: "0 16px" }}>Billing: {data.billing_enabled === false ? "OFF (BILLING_ENABLED=false)" : "on"}. Razorpay: {data.mode === "none" ? "not configured" : `${data.mode} mode`}. Webhook secret: {data.webhook_ready ? "set" : "not set"}.</p>}
     <div className="table-scroll"><table className="sw-stack"><thead><tr><th>Account</th><th>Plan</th><th>Status</th><th>Period ends</th><th>Last payment</th><th>Invoices</th><th /></tr></thead>
       <tbody>{!data ? <tr><td colSpan={7}><div className="loading-rows"><div /><div /></div></td></tr> : data.subscriptions.length === 0 ? <tr><td colSpan={7}>No subscriptions yet.</td></tr>
         : data.subscriptions.map(s => { const r = subscriptionRow(s); return <tr key={s.id}>
           <td data-label="Account">{s.email}</td><td data-label="Plan">{r.plan}</td>
           <td data-label="Status"><span className={`sw-badge ${r.tone}`}><span />{s.status}</span>{r.note && <small> {r.note}</small>}</td>
           <td data-label="Period ends">{r.end}</td><td data-label="Last payment">{r.last}</td><td data-label="Invoices">{s.invoices}</td>
-          <td className="sw-row-actions"><button type="button" className="secondary-button" disabled={busy === s.id || !data.payments_ready} onClick={() => refresh(s.id)}>Refresh from Razorpay</button></td></tr>; })}</tbody></table></div>
+          <td className="sw-row-actions"><button type="button" className="secondary-button" disabled={busy === s.id || !data.payments_ready || data.billing_enabled === false} onClick={() => refresh(s.id)}>Refresh from Razorpay</button></td></tr>; })}</tbody></table></div>
   </section>;
 }

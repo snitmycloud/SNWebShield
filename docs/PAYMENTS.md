@@ -13,7 +13,9 @@
 - **Audit events** (`execution_events`): checkout_started, subscription_activated, payment_recorded, invoice_issued, payment_grace_started, subscription_ended, plan_changed, plan_choice_started/applied, webhook_received/rejected/failed, billing_email_sent, admin_subscription_refreshed, ...
 
 ## backend/.env (never paste these into chat or commit them)
+**Billing is OFF by default** (`BILLING_ENABLED=false`): Upgrade buttons say "Paid plans coming soon", every billing action and the webhook refuse, and the reconcile job does not run. Plans and limits from `plans.json` still apply. Set `BILLING_ENABLED=true` only for the real checkout test and after it has been verified.
 ```
+BILLING_ENABLED=false                        # true only for the checkout test / when live
 RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxx        # Dashboard > Account & Settings > API Keys > Generate Test Key
 RAZORPAY_KEY_SECRET=...                      # shown once when you generate the key
 RAZORPAY_WEBHOOK_SECRET=...                  # any long random text you choose when adding the webhook

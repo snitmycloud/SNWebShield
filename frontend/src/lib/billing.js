@@ -23,13 +23,14 @@ export function offerView(offer, interval, state) {
   const higher = rank.indexOf(offer.plan) > rank.indexOf(current);
   const paying = sub && ["active", "pending", "halted"].includes(sub.status);
   let action = "upgrade", label = `Upgrade to ${offer.label}`;
-  if (here) { action = "current"; label = "Your plan"; }
+  if (state && state.billing_enabled === false) { action = "off"; label = "Paid plans coming soon"; }   // BILLING_ENABLED is false on the server: nothing can be bought yet
+  else if (here) { action = "current"; label = "Your plan"; }
   else if (paying && !higher && offer.plan !== current) { action = "change"; label = `Switch to ${offer.label} at the end of the period`; }
   else if (paying && offer.plan === current) { action = "change"; label = `Switch to ${interval} billing at the end of the period`; }
   const price = interval === "yearly" ? offer.yearly : offer.monthly;
   return { plan: offer.plan, title: offer.label, price: rupees(price), per: interval === "yearly" ? "/ year" : "/ month",
     saving: interval === "yearly" && offer.months_free ? `${offer.months_free} months free` : "", gst: gstNote(state), action, label,
-    websites: offer.max_websites, disabled: action === "current" };
+    websites: offer.max_websites, disabled: action === "current" || action === "off" };
 }
 
 // The status line at the top of the Billing panel.

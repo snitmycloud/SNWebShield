@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import get_current_account, require_platform_admin
 from app.db.session import get_db
 from app.models.admin import Admin
@@ -107,7 +108,7 @@ def admin_subscriptions(admin: Admin = Depends(require_platform_admin), db: Sess
                     "razorpay_subscription_id": sub.razorpay_subscription_id,
                     "last_payment": {"status": last.status, "amount_paise": last.amount_paise, "at": last.created_at.isoformat()} if last else None,
                     "invoices": count})
-    return {"subscriptions": out, "payments_ready": razorpay_client.configured(), "mode": razorpay_client.mode(), "webhook_ready": razorpay_client.webhook_configured()}
+    return {"subscriptions": out, "billing_enabled": settings.billing_enabled, "payments_ready": settings.billing_enabled and razorpay_client.configured(), "mode": razorpay_client.mode(), "webhook_ready": razorpay_client.webhook_configured()}
 
 
 @router.post("/admin/subscriptions/{subscription_id}/refresh")
@@ -115,6 +116,7 @@ def admin_refresh(subscription_id: int, admin: Admin = Depends(require_platform_
     sub = db.get(Subscription, subscription_id)
     if sub is None:
         raise HTTPException(404, "Subscription not found")
+    billing.require_enabled()
     if not razorpay_client.configured():
         raise HTTPException(503, {"code": "payments_not_configured", "message": "Payments are not switched on."})
     try:

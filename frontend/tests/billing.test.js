@@ -111,3 +111,15 @@ test("a failed payment shows Razorpay's reason in plain words, for any shape of 
   for (const odd of [null, undefined, "text", 5, {}, { error: null }, { error: {} }]) assert.match(paymentFailureText(odd), /did not go through/);
   assert.ok(paymentFailureText({ error: { description: "x".repeat(900) } }).length < 320);
 });
+
+test("with billing off on the server every Upgrade button says 'Paid plans coming soon' and is disabled; prices still show", () => {
+  const off = { ...free, billing_enabled: false, payments_ready: false };
+  for (const offer of offers) {
+    const v = offerView(offer, "monthly", off);
+    assert.deepEqual([v.action, v.label, v.disabled], ["off", "Paid plans coming soon", true]);
+  }
+  assert.equal(offerView(offers[0], "yearly", off).price, "₹5,500");
+  const on = offerView(offers[0], "monthly", { ...free, billing_enabled: true });
+  assert.deepEqual([on.action, on.label, on.disabled], ["upgrade", "Upgrade to Pro", false]);
+  assert.equal(offerView(offers[0], "monthly", free).action, "upgrade");   // an older server answer without the flag behaves as before
+});

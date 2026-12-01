@@ -66,6 +66,12 @@ class FakeRazorpay:
                                                   "billing_start": int(utc_now().timestamp()), "billing_end": end})
 
 
+@pytest.fixture(autouse=True)
+def billing_on(monkeypatch):
+    """These tests are about billing that is switched ON; tests/test_billing_off.py covers the default (off)."""
+    monkeypatch.setattr(settings, "billing_enabled", True)
+
+
 @pytest.fixture
 def rz(monkeypatch):
     monkeypatch.setattr(settings, "razorpay_key_id", KEY_ID)

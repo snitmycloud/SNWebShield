@@ -8,6 +8,7 @@ Everything here uses **Razorpay TEST mode**. No real money moves. Never paste ke
 - Our server only believes Razorpay. It never believes the browser, so the plan changes only when Razorpay says the subscription is active.
 
 ## 0. Before you start
+0. **Switch billing on for the test:** add `BILLING_ENABLED=true` to `backend\.env` and restart the supervisor. It is OFF by default; with it off, every Upgrade button says "Paid plans coming soon". Turn it off again after the test unless you are going live.
 1. `backend\.env` has `RAZORPAY_KEY_ID` (rzp_test_...), `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
 2. From `backend`: `python -m app.cli.razorpay_check` should say mode `test` and all three set. (`--create` once if the four plans are missing.)
 3. Restart the supervisor so the API runs the newest code (reuse of an unpaid checkout, the failure message on the page). Wait about 30 seconds, then open `http://127.0.0.1:5173/app/`, sign in, and hard refresh (Ctrl+F5).
