@@ -80,3 +80,8 @@ It prints and saves (`docs/accuracy/cve-audit-<scan>.json`) the final counts: **
 - Only a product name with its version, and CVE ids, are sent to NVD. Without an NVD key NVD allows 5 requests per 30 seconds: about 10 minutes per 100 CVEs.
 
 First audit, the bugs it found and how they were fixed: `docs/accuracy/CVE_AUDIT_scanme_2026-11-28.md`.
+
+## Exploit data tools
+- `python -m app.cli.intel [--refresh]`: show (or refresh now) the CISA KEV list and EPSS scores. The monitor role refreshes them daily.
+- `python -m app.cli.replay_findings --scan-id <id> [--out file.json]`: replay a stored scan through the current engine and list the findings that are on the KEV list with their EPSS scores (development tool; refuses in production; scans nothing).
+

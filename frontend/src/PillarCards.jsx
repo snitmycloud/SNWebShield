@@ -1,5 +1,6 @@
 import React from "react";
-import { Activity, Bug, FileText, Radar } from "lucide-react";
+import { Activity, Bug, FileText, Flame, Radar } from "lucide-react";
+import { kevLine } from "./lib/intel.js";
 import { buildPillars } from "./lib/pillars.js";
 import { SEVERITY_LABEL } from "./lib/findings.js";
 
@@ -26,6 +27,7 @@ function Body({ pillar, onOpen }) {
       {pillar.incomplete > 0 && <p className="sw-pillar-line warn">{pillar.incomplete} scan{pillar.incomplete === 1 ? " was" : "s were"} incomplete, so there may be more.</p>}
     </>;
     case "vulnerabilities": return <>
+      {kevLine(pillar.kev) && <p className="sw-kev-line" data-testid="pillar-kev"><Flame size={13} /> {kevLine(pillar.kev)}</p>}
       {pillar.scanned > 0 ? <ul className="sw-pillar-sev" aria-label="Open findings by severity">{["critical", "high", "medium", "low"].map(k => <li key={k}><span className={`sw-sev sev-${k}`}>{SEVERITY_LABEL[k]}</span> <b>{pillar.counts[k]}</b></li>)}</ul>
         : <p className="sw-pillar-line">Findings appear after the first scan.</p>}
       {pillar.needsChecking > 0 && <p className="sw-pillar-line">{pillar.needsChecking} more need your check.</p>}

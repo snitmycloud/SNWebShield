@@ -479,6 +479,7 @@ def _after_full_scan(db, scan_id: str) -> None:
             else:
                 from app.services import alerts
                 alerts.after_scan(db, scan)
+                alerts.kev_after_scan(db, scan)
             db.commit()
         except Exception:
             db.rollback()

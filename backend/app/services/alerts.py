@@ -33,6 +33,8 @@ ALERT_TYPES = {
     "site_down_up": {"label": "Website down, and back up", "help": "Your website did not answer 2 checks in a row, and when it answers again."},
     "verification_lost": {"label": "Ownership no longer proved", "help": "We could not prove you still own the website, so scans are paused."},
     "risk_expiring": {"label": "Accepted risk ending soon", "help": "A risk you accepted ends within 7 days."},
+    "known_exploited_finding": {"label": "An actively exploited problem was found", "help": "A scan confirmed a problem that attackers are using in the real world (CISA list). One email for each."},
+    "known_exploited_may_apply": {"label": "Actively exploited issues may apply", "help": "One email a day per website when software versions match issues attackers are using in the real world. Check whether they apply."},
 }
 
 
@@ -165,6 +167,58 @@ def after_scan(db, scan, now=None) -> dict:
                        do="Open the finding, read how to fix it, fix it, then use \"Re-scan to confirm fix\".",
                        link=website_link(website, top["fingerprint"]), now=now):
             sent["findings"] = 1
+    return sent
+
+
+def kev_after_scan(db, scan, now=None) -> dict:
+    """Actively exploited issues (CISA KEV) among the open findings of a finished scan.
+    A CONFIRMED match gets its own alert. Matches still under "Needs checking" (an old server can match many) are ONE grouped alert per website per day.
+    A match is announced once (kev_alerted): the same known issue is not mailed again every day. Without fresh KEV data nothing is claimed."""
+    from app.models.intel import KevAlerted
+    from app.models.scan import ScanFinding
+    from app.services import finding_states, intel
+    now = now or utc_now()
+    sent = {"confirmed": 0, "grouped": 0}
+    website = db.get(Website, scan.website_id)
+    if website is None or scan.scan_type == "recheck" or scan.status not in ("completed", "incomplete"):
+        return sent
+    rows = list(db.scalars(select(ScanFinding).where(ScanFinding.scan_id == scan.id, ScanFinding.cve_id.is_not(None))))
+    states = finding_states.states_for(db, website.id)
+    rows = [r for r in rows if not (states.get(r.fingerprint) and (states[r.fingerprint].status == "fixed" or finding_states.accepted_active(states[r.fingerprint], now)))]
+    info = intel.annotate(db, [r.cve_id for r in rows], now)
+    matches = [r for r in rows if info.get(r.cve_id, {}).get("kev_status") == "listed"]
+    if not matches:
+        return sent
+    told = set(db.scalars(select(KevAlerted.cve_id).where(KevAlerted.website_id == website.id)))
+    fresh = {r.cve_id: r for r in matches if r.cve_id not in told}.values()
+    confirmed = [r for r in fresh if r.confidence == "confirmed"]
+    possible = [r for r in fresh if r.confidence != "confirmed"]
+
+    def mark(cves):
+        for cve in cves:
+            db.merge(KevAlerted(website_id=website.id, cve_id=cve, alerted_at=now))
+
+    for row in confirmed:
+        kev = info[row.cve_id]["kev"] or {}
+        extra = [f"Reference: {row.cve_id}"] + ([f"CISA asks to fix it by {kev['due']}."] if kev.get("due") else []) + (["It has been used in ransomware attacks."] if kev.get("ransomware") else [])
+        if raise_alert(db, website, "known_exploited_finding", key_for("kev", row.cve_id), headline=f"Actively exploited problem: {row.title}"[:120],
+                       what=f"A scan found a problem that attackers are using in the real world (it is on the US cybersecurity agency CISA's list): {row.title}.",
+                       extra=extra, do="Fix this one first: open the finding, follow how to fix it, then use \"Re-scan to confirm fix\".",
+                       link=website_link(website, row.fingerprint), now=now):
+            mark([row.cve_id])
+            sent["confirmed"] += 1
+    if possible:
+        names = [f"- {r.cve_id}: {(info[r.cve_id]['kev'] or {}).get('name') or r.title}" for r in possible[:5]]
+        names += [f"- and {len(possible) - 5} more"] if len(possible) > 5 else []
+        count = len(possible)
+        if raise_alert(db, website, "known_exploited_may_apply", key_for("kev-group", now.date().isoformat()),
+                       headline=f"{count} actively exploited issue{'s' if count != 1 else ''} may apply to your server",
+                       what="The latest scan found software versions that match issues attackers are using in the real world (CISA's list). We cannot be sure they apply to your server, "
+                            "for example because your system may have fixed them without changing the version number.",
+                       extra=names, do="Check whether they apply (each finding says how), and fix the ones that do. Fix these first.",
+                       link=website_link(website), now=now):
+            mark([r.cve_id for r in possible])
+            sent["grouped"] = 1
     return sent
 
 

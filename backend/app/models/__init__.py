@@ -3,6 +3,7 @@ from app.models.scan import RetiredTable, Scan, FindingRecheck, FindingState, Sc
 from app.models.watch import Alert, AlertPreference, ScoreHistory, UptimeCheck, UptimeState
 from app.models.authorization import WebsiteAuthorization
 from app.models.authorization_audit_event import AuthorizationAuditEvent
+from app.models.intel import EpssScore, FindingReport, IntelStatus, KevAlerted, KevEntry
 from app.models.billing import BillingPlan, Invoice, Payment, Subscription, WebhookEvent
 from app.models.client import Client
 from app.models.website import Website

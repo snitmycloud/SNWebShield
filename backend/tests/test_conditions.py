@@ -347,3 +347,35 @@ def test_a_red_hat_only_cve_like_cve_2008_3844_is_dropped_on_an_ubuntu_server_an
     assert cd.assess(adv, "6.6.1p1", UBUNTU)["status"] == "dropped"
     unknown = cd.assess(adv, "6.6.1p1", UNKNOWN)
     assert unknown["status"] == "conditional" and unknown["conditions"] == ["the server runs Red Hat / CentOS"]
+
+
+# ---- CISA-listed findings are never cut by the per-software limit -----------------------------------------------------------------------------
+
+def test_a_cisa_listed_cve_always_stays_in_the_list_even_when_its_score_is_low_and_the_limit_is_reached(monkeypatch):
+    from datetime import date
+    from app.db.session import SessionLocal
+    from app.models.intel import IntelStatus, KevEntry
+    from app.core.time import utc_now
+    with SessionLocal() as db:
+        db.add(KevEntry(cve_id="CVE-2016-0099", name="Exploited flaw", vendor="OpenBSD", product="OpenSSH", date_added=date(2024, 1, 1), due_date=None, ransomware=False, required_action=""))
+        db.add(IntelStatus(source="kev", last_success_at=utc_now(), last_attempt_at=utc_now(), records=1))
+        db.commit()
+    records = []
+    for n in range(1, 6):
+        record = openssh_normal(f"CVE-2016-{n:04d}")
+        record["cve"]["metrics"] = {"cvssMetricV31": [metric(9.0 - n / 10, "Primary", "nvd@nist.gov")]}
+        records.append(record)
+    quiet = openssh_normal("CVE-2016-0099")
+    quiet["cve"]["metrics"] = {"cvssMetricV31": [metric(2.0, "Primary", "nvd@nist.gov")]}          # the lowest score of all
+    result = run_engine(monkeypatch, "SSH-2.0-OpenSSH_6.6.1p1", records + [quiet], max_per_item=3)
+    shown = [f.cve_id for f in result.findings if f.cve_id]
+    assert "CVE-2016-0099" in shown and shown[0] == "CVE-2016-0099"                                 # listed, first, and not cut
+    assert len(shown) == 3                                                                           # the limit still applies to the rest
+    more = [f for f in result.findings if f.check_id.startswith("cve-more:")]
+    assert len(more) == 1 and "3 more" in more[0].title
+
+
+def test_without_kev_data_the_limit_works_as_before(monkeypatch):
+    records = [openssh_normal(f"CVE-2016-{n:04d}") for n in range(1, 6)]
+    result = run_engine(monkeypatch, "SSH-2.0-OpenSSH_6.6.1p1", records, max_per_item=3)
+    assert len([f for f in result.findings if f.cve_id]) == 3 and any(f.check_id.startswith("cve-more:") for f in result.findings)

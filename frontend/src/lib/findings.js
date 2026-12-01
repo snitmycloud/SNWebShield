@@ -70,7 +70,9 @@ export function groupFindings(findings) {
   // Fixed and accepted findings stay on the page but are not counted: they are listed in their own sections.
   const list = all.filter(f => stateOf(f) === "open");
   const rank = f => SEVERITIES.indexOf(f.severity) * 1000 - (f.cvss_score || 0);
-  const sorted = [...list].sort((a, b) => rank(a) - rank(b) || String(a.title).localeCompare(String(b.title)));
+  // CISA-listed (actively exploited) findings come first inside every group, then by severity and score.
+  const kevFirst = f => (f?.intel?.kev_status === "listed" ? 0 : 1);
+  const sorted = [...list].sort((a, b) => kevFirst(a) - kevFirst(b) || rank(a) - rank(b) || String(a.title).localeCompare(String(b.title)));
   return {
     accepted: [...accepted].sort((a, b) => rank(a) - rank(b)), fixed: [...fixed].sort((a, b) => rank(a) - rank(b)),
     confirmed: sorted.filter(f => f.group === "findings" && f.severity !== "info"),

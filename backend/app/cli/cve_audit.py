@@ -28,9 +28,8 @@ from sqlalchemy import select
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def items_from_scan(db, scan: Scan) -> list:
-    """The software items (with distribution family) exactly as the scanner's vulnerability step would have built them from this scan's stored data."""
-    website = db.get(Website, scan.website_id)
+def probes_and_technologies(db, scan: Scan) -> tuple[list, list]:
+    """The ports/banners/headers and technologies this scan stored, in the form the scanner's vulnerability step works on."""
     probes = []
     for row in db.scalars(select(ScanPort).where(ScanPort.scan_id == scan.id)):
         probe = PortProbe(port=row.port, service=row.service, product=row.product, version=row.version, banner=row.banner or "")
@@ -40,6 +39,13 @@ def items_from_scan(db, scan: Scan) -> list:
         probes.append(probe)
     technologies = [{"name": t.name, "version": t.version, "port": t.port, "evidence": t.evidence, "category": t.category, "source": t.source}
                     for t in db.scalars(select(ScanTechnology).where(ScanTechnology.scan_id == scan.id))]
+    return probes, technologies
+
+
+def items_from_scan(db, scan: Scan) -> list:
+    """The software items (with distribution family) exactly as the scanner's vulnerability step would have built them from this scan's stored data."""
+    website = db.get(Website, scan.website_id)
+    probes, technologies = probes_and_technologies(db, scan)
     return identify_items.collect(website.domain, probes, technologies)
 
 

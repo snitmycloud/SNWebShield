@@ -1,6 +1,10 @@
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { api } from "./lib/api.js";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
 import FindingActions from "./FindingActions.jsx";
+import FixFirst from "./FixFirst.jsx";
+import ReportWrong from "./ReportWrong.jsx";
+import { KEV_LABEL, epssText, intelInfo } from "./lib/intel.js";
 import { rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
 
 // Every field here came from our own rules or from public vulnerability databases. It is untrusted text and is shown as
@@ -12,13 +16,16 @@ function Detail({ label, children }) {
   return children ? <div className="sw-fd-row"><dt>{label}</dt><dd>{children}</dd></div> : null;
 }
 
-function FindingCard({ finding, possible, site, onChanged }) {
+function FindingCard({ finding, possible, site, onChanged, reportSite, report, onReported }) {
   const tier = lifecycleTier(finding);
+  const intel = intelInfo(finding);
   return <li className={`sw-finding sev-${finding.severity}${possible ? " possible" : ""}`} data-testid="finding">
     <details>
       <summary>
         <span className={`sw-sev sev-${finding.severity}`}>{SEVERITY_LABEL[finding.severity]}</span>
         <span className="sw-finding-title">{finding.title}</span>
+        {intel?.kev && <span className="sw-kev-chip" data-testid="row-kev" title={intel.kev.note}>{KEV_LABEL}</span>}
+        {intel?.epss && <span className="sw-epss-chip" data-testid="row-epss" title={intel.epss.text}>EPSS {epssText(intel.epss.score)}</span>}
         {possible && setupInfo(finding) && <span className="sw-setup-chip" data-testid="row-setup" title={setupInfo(finding).text}>{setupInfo(finding).label}</span>}
         {possible && finding.cvss_score != null && <span className="sw-cvss-chip" data-testid="row-cvss" title="Score of the published vulnerability. It is not counted until confirmed.">{rowCvss(finding)}</span>}
         <span className="sw-finding-where">{finding.location}</span>
@@ -26,9 +33,13 @@ function FindingCard({ finding, possible, site, onChanged }) {
       {possible && finding.caveat && <p className="sw-caveat" role="note"><AlertTriangle size={14} />{finding.caveat}</p>}
       {!possible && finding.caveat && <p className="sw-caveat" role="note">{finding.caveat}</p>}
       {site && <FindingActions site={site} finding={finding} onChanged={onChanged} />}
+      {reportSite && <ReportWrong site={reportSite} finding={finding} report={report} onReported={onReported} />}
       <dl className="sw-fd">
         {tier && <Detail label="Status">{tier}</Detail>}
         {setupInfo(finding) && <Detail label={setupInfo(finding).label}>{setupInfo(finding).text}</Detail>}
+        {intel?.kev && <Detail label={KEV_LABEL}>{intel.kev.note} {intel.kev.due} {intel.kev.ransomware ? "It has been used in ransomware attacks." : ""}</Detail>}
+        {intel?.epss && <Detail label="Chance of exploitation">{intel.epss.text.replace("Chance of exploitation in the next 30 days: ", "")} in the next 30 days (EPSS)</Detail>}
+        {intel && intel.unavailable.length > 0 && <Detail label="Exploit data">{intel.unavailable.join(" ")}</Detail>}
         <Detail label="What you have">{finding.you_have}</Detail>
         <Detail label="What you should have">{finding.you_should_have}</Detail>
         <Detail label="Why it matters">{finding.why}</Detail>
@@ -48,6 +59,10 @@ function FindingCard({ finding, possible, site, onChanged }) {
 
 export default function FindingsPanel({ findings, result, running, site, onChanged }) {
   const { confirmed, needsChecking, info, accepted, fixed } = groupFindings(findings);
+  const [reports, setReports] = useState({});
+  const loadReports = useCallback(() => { if (site?.scan_now) api.findingReports(site.id).then(d => setReports(Object.fromEntries(d.reports.map(r => [r.fingerprint, r])))).catch(() => {}); }, [site?.id, site?.scan_now]);
+  useEffect(() => { loadReports(); }, [loadReports]);
+  const shared = { reportSite: site, onReported: loadReports };
   const counts = severityCounts(findings);
   const problems = checksNotFinished(result);
   const progress = engineProgress(result, running);
@@ -61,6 +76,8 @@ export default function FindingsPanel({ findings, result, running, site, onChang
       {["critical", "high", "medium", "low"].filter(k => counts[k]).map(k => <span key={k} className={`sw-sev sev-${k}`}>{counts[k]} {SEVERITY_LABEL[k]}</span>)}
     </div>}
 
+    <FixFirst findings={findings} />
+
     {problems.length > 0 && <div className="sw-cnc" data-testid="could-not-check">
       <h4><AlertTriangle size={14} /> Could not check</h4>
       <p className="sw-note">These checks did not finish. That is not the same as “nothing found”.</p>
@@ -68,33 +85,33 @@ export default function FindingsPanel({ findings, result, running, site, onChang
         {p.details.length > 0 && <ul>{p.details.map(d => <li key={d}>{d}</li>)}</ul>}</li>)}</ul>
     </div>}
 
-    {confirmed.length > 0 && <ul className="sw-flist">{confirmed.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} />)}</ul>}
+    {confirmed.length > 0 && <ul className="sw-flist">{confirmed.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>}
     {nothing && !progress.notChecked && <p className="sw-none" data-testid="no-findings">{emptyText(result, running)}</p>}
 
     {needsChecking.length > 0 && <div className="sw-needs" data-testid="needs-checking">
       <h4>Needs checking ({needsChecking.length})</h4>
       <p className="sw-note">We could not be sure these apply to your server, for example because your system may have fixed them without changing the version number. They are not counted in your findings until confirmed. Each one says how to check.</p>
-      <ul className="sw-flist">{needsChecking.slice(0, SHOWN_FIRST).map(f => <FindingCard key={f.fingerprint} finding={f} possible site={site} onChanged={onChanged} />)}</ul>
+      <ul className="sw-flist">{needsChecking.slice(0, SHOWN_FIRST).map(f => <FindingCard key={f.fingerprint} finding={f} possible site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
       {needsChecking.length > SHOWN_FIRST && <details className="sw-more" data-testid="needs-checking-more">
         <summary>Show the other {needsChecking.length - SHOWN_FIRST} (lower scores)</summary>
-        <ul className="sw-flist">{needsChecking.slice(SHOWN_FIRST).map(f => <FindingCard key={f.fingerprint} finding={f} possible />)}</ul>
+        <ul className="sw-flist">{needsChecking.slice(SHOWN_FIRST).map(f => <FindingCard key={f.fingerprint} finding={f} possible report={reports[f.fingerprint]} {...shared} />)}</ul>
       </details>}
     </div>}
 
     {accepted.length > 0 && <div className="sw-accepted" data-testid="accepted-section">
       <h4>Accepted risks ({accepted.length})</h4>
       <p className="sw-note">You chose to accept these for now. They are not counted in your score, and each one comes back as Open when its time is up.</p>
-      <ul className="sw-flist">{accepted.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} />)}</ul>
+      <ul className="sw-flist">{accepted.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
     </div>}
 
     {fixed.length > 0 && <div className="sw-fixed" data-testid="fixed-section">
       <h4>Fixed ({fixed.length})</h4>
-      <ul className="sw-flist">{fixed.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} />)}</ul>
+      <ul className="sw-flist">{fixed.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
     </div>}
 
     {info.length > 0 && <details className="sw-goodtoknow">
       <summary>Good to know ({info.length})</summary>
-      <ul className="sw-flist">{info.map(f => <FindingCard key={f.fingerprint} finding={f} />)}</ul>
+      <ul className="sw-flist">{info.map(f => <FindingCard key={f.fingerprint} finding={f} report={reports[f.fingerprint]} {...shared} />)}</ul>
     </details>}
   </section>;
 }

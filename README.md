@@ -248,3 +248,7 @@ Full description, `.env` keys and webhook setup: `docs/PAYMENTS.md`. Summary: pr
 
 `docs/ACCURACY_LAB.md`: the fixed public test target list (scanme.nmap.org enabled; testphp.vulnweb.com and demo.testfire.net listed but DISABLED because no written permission was found; each has its own low daily limit), how to make a ground truth file from Nessus/OpenVAS exports (`python -m app.cli.import_ground_truth`) and how to run the benchmark (`python -m app.cli.benchmark`): detected, missed, wrong, unconfirmed and disputed per target, saved under `docs/accuracy/`. Lab mode with private IPs is not built.
 
+## Exploit data and wrong-result reports (feat/intel-and-reports)
+
+CISA KEV ("Actively exploited – fix first") and EPSS (chance of exploitation) on findings, a "Fix first" list, KEV alerts (own email for a confirmed match, one grouped email per website per day for the rest), and a "Report a wrong result" button with an admin review list. Details: `docs/EXPLOIT_DATA_AND_REPORTS.md`. Migration `0024_intel_reports`.
+

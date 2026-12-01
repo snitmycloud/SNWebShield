@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect
 
-from app.api.routes import alerts as alert_routes, admin_users, auth, billing as billing_routes, health, websites
+from app.api.routes import alerts as alert_routes, admin_users, auth, billing as billing_routes, finding_reports as report_routes, health, websites
 from app.core import environment
 from app.core.config import settings
 from app.core.headers import SecurityHeadersMiddleware
@@ -89,7 +89,7 @@ def create_app() -> FastAPI:
     )
     # Added last so it is outermost and also decorates CORS preflight and error responses.
     app.add_middleware(SecurityHeadersMiddleware)
-    for router in (health.router, auth.router, websites.router, admin_users.router, alert_routes.router, billing_routes.router):
+    for router in (health.router, auth.router, websites.router, admin_users.router, alert_routes.router, billing_routes.router, report_routes.router):
         app.include_router(router, prefix="/api/v1")
     return app
 
