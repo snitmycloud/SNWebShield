@@ -1,0 +1,23 @@
+== 1. The owner opens the scan: the CISA-listed finding is first, with its exploit data
+   first finding: CVE-2021-40438  kev=listed  EPSS=100%  due 2021-12-15
+== 2. The owner reports CVE-2026-123158 as wrong ('does not apply'), with a comment
+   HTTP 201: status=open, reason='This does not apply to my website'
+== 3. Reporting the same finding again is refused (one open report per finding)
+   HTTP 409: You have already reported this. We will look at it.
+== 4. A report on an Information finding is allowed too
+   HTTP 201
+== 5. The administrator opens the review list (open reports first, with the per-check summary)
+   #2 port:22                info     confirmed open   example-shop.test  reason: Something else
+   #1 cve:CVE-2026-123158    high     possible  open   example-shop.test  reason: This does not apply to my website
+   per check: [('cve:CVE-2026-123158', 1, 1), ('port:22', 1, 1)]
+== 6. The administrator reviews it: confirmed wrong, with a note for the owner
+   HTTP 200: status=confirmed_wrong, note='Correct: applies only to Alpine/musl. Fixed in the next release (conditions).'
+== 7. The owner reads the answer (no reviewer identity is shown)
+   status=confirmed_wrong, note='Correct: applies only to Alpine/musl. Fixed in the next release (conditions).', keys hidden from owner: reporter=False, reviewer=False
+== 8. The scan itself is unchanged by the report
+   score 100 -> 100, findings 3 -> 3
+== 9. The CSV export (safe against spreadsheet formulas)
+   id, created_at, website, check_id, cve_id, severity  (2 rows)
+PROOF COMPLETE
+.
+1 passed, 1 warning in 1.94s

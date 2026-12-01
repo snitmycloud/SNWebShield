@@ -320,9 +320,13 @@ class VulnerabilityEngine(engines.Engine):
                     continue
                 relabelled += outcome == "conditional"
                 kept.append(finding)
-            found += kept[:MAX_PER_ITEM]
-            if len(kept) > MAX_PER_ITEM:
-                found.append(more_not_shown_finding(item, len(kept) - MAX_PER_ITEM))
+            # CISA-listed (actively exploited) matches are never cut by the per-software limit: they come first and always stay in the list.
+            listed = await engines.run_blocking(_listed_on_kev, sessions, [f.cve_id for f in kept])
+            kept = [f for f in kept if f.cve_id in listed] + [f for f in kept if f.cve_id not in listed]
+            limit = max(MAX_PER_ITEM, len(listed))
+            found += kept[:limit]
+            if len(kept) > limit:
+                found.append(more_not_shown_finding(item, len(kept) - limit))
             publish = getattr(state, "publish", None)
             if publish is not None:
                 try:
@@ -332,6 +336,16 @@ class VulnerabilityEngine(engines.Engine):
         detail = {"items": len(items), "checked": checked, "failed": failed, "findings": len(found),
                   "dropped_by_condition": dropped, "applies_only_in_specific_setups": relabelled}
         return engines.EngineResult("could_not_check" if failed else "ok", found, detail)
+
+
+def _listed_on_kev(sessions, cve_ids) -> set:
+    """Which of these CVEs are on the CISA KEV list (empty when the list is unavailable or anything goes wrong: this only ever ADDS findings to the list)."""
+    try:
+        from app.services import intel
+        with sessions() as db:
+            return intel.listed_cves(db, cve_ids)
+    except Exception:
+        return set()
 
 
 def _sessions(ctx):

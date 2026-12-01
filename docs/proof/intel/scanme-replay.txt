@@ -1,0 +1,21 @@
+Replay of scan d37166b0 on scanme.nmap.org: engine ok; 100 CVE findings; dropped by conditions 7, relabelled 0.
+KEV list: 1810 records (version 2026.11.30). On the CISA list: 2 of 100 findings.
+
+CVE              KEV    EPSS  sev      confidence title
+CVE-2021-40438   YES  100.0%  critical possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021
+CVE-2024-38475   YES   77.9%  critical possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2024
+CVE-2018-15473   -     98.7%  medium   possible   OpenSSH 6.6.1p1 has a known vulnerability (CVE-2018-15473)
+CVE-2021-44790   -     96.5%  critical possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021
+CVE-2017-9798    -     94.7%  high     possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2017
+CVE-2017-15715   -     86.2%  high     possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2017
+CVE-2021-44224   -     82.3%  high     possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021
+CVE-2018-1303    -     69.8%  high     possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2018
+CVE-2021-26691   -     68.3%  critical possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021
+CVE-2021-26690   -     65.1%  high     possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021
+CVE-2021-34798   -     64.5%  high     possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021
+CVE-2019-6111    -     58.2%  medium   possible   OpenSSH 6.6.1p1 has a known vulnerability (CVE-2019-6111)
+CVE-2017-9788    -     56.8%  critical possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2017
+CVE-2016-5387    -     55.7%  high     possible   Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2016
+
+(only CISA-listed findings and findings with EPSS of 50% or more are listed above)
+Wrote C:\Users\nalav\AppData\Local\Temp\claude\cde164632b0f4e69\16d727b5-4fbb-4912-adce-8df77f9d5178\scratchpad\replay_findings.json
