@@ -197,6 +197,7 @@ Restart the API and the workers after changing `.env` or upgrading. Keep everyth
 |---|---|
 | `DATABASE_URL` | SQLite file by default (`sqlite:///./snwebshield_dev.db`) |
 | `JWT_SECRET_KEY` | Required, random, at least 32 bytes. Also `JWT_ACCESS_TOKEN_MINUTES` (20), `JWT_ISSUER`, `JWT_AUDIENCE` |
+| `ENVIRONMENT` (`development` default, or `production`) | In production: development-only tools (accuracy benchmark, CVE audit, ground truth import) refuse to run, lab mode is refused, debug output is off (no `/docs`, `/redoc` or `/openapi.json`, quieter logs) and cookies are secure-only. Any other value stops the start-up |
 | `CORS_ORIGINS` | Comma-separated frontend origins (`http://localhost:5173,...`); `*` is rejected |
 | `LOGIN_MAX_FAILURES` (5), `LOGIN_WINDOW_MINUTES` (15) | Login throttling |
 | `HSTS_MAX_AGE_SECONDS` | `Strict-Transport-Security` lifetime when served over HTTPS |

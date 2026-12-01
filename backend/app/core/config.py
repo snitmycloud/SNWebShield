@@ -27,6 +27,7 @@ TEST_TARGET_RECHECKS_PER_DAY = 20   # re-scans of single findings on a test targ
 
 
 class Settings(BaseSettings):
+    environment: Literal["development", "production"] = "development"   # ENVIRONMENT; anything else stops the start-up (app/core/environment.py)
     app_name: str = "SNWebShield API"
     app_version: str = "0.1.0"
 
@@ -169,6 +170,11 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("environment", mode="before")
+    @classmethod
+    def clean_environment(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("cors_origins")
     @classmethod

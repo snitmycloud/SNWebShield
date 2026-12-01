@@ -56,6 +56,9 @@ def save(out: Path, state: dict) -> None:
 
 
 def main(argv=None) -> int:
+    from app.core import environment
+    if environment.refuse_in_production("cve_audit"):
+        return 3
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scan-id", required=True)
     parser.add_argument("--out", type=Path)

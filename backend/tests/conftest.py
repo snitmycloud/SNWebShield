@@ -1,4 +1,6 @@
 import os
+os.environ["ENVIRONMENT"] = "development"   # tests never run as production, whatever the developer .env says
+os.environ["BILLING_ENABLED"] = "false"   # billing is off by default; billing tests switch it on themselves
 os.environ["NUCLEI_ENABLED"] = "false"   # the development default is ON; tests that need it switch it on themselves
 from pathlib import Path
 from tempfile import TemporaryDirectory
