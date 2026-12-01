@@ -450,3 +450,30 @@ def test_the_self_test_template_check_is_the_manifest_hash_check_and_fast(monkey
     started = time.monotonic()
     assert nuclei_selftest.nuclei_templates_ok() == 3948
     assert time.monotonic() - started < 30   # a wall-clock guard against a slow walk; parallel test workers and antivirus can make the hashing slower
+
+
+@pytest.mark.parametrize("domain", ["scanme.nmap.org", "testphp.vulnweb.com", "demo.testfire.net"])
+def test_nuclei_never_runs_on_the_public_test_targets_because_they_only_permit_port_scanners(monkeypatch, domain):
+    async def boom(*a, **k):
+        raise AssertionError("Nuclei must not start on a test target")
+    monkeypatch.setattr(settings, "nuclei_enabled", True)
+    monkeypatch.setattr(nuclei_lock, "verified_binary", boom)
+    monkeypatch.setattr(nr, "run", boom)
+    state = ScanState()
+    state.probes = [web_probe(443, True)]
+    out = asyncio.run(engines.run_engine(en.NucleiEngine(), ScanContext(scan_id="s", domain=domain, ip="203.0.113.7"), state, Guard()))
+    assert out.state == "skipped" and out.detail["reason"] == "test_target" and out.findings == []
+
+
+def test_nuclei_still_runs_for_a_verified_customer_website(monkeypatch):
+    seen = {}
+
+    def binary():
+        seen["asked"] = True
+        raise nuclei_lock.LockError("binary_not_installed")
+    monkeypatch.setattr(settings, "nuclei_enabled", True)
+    monkeypatch.setattr(nuclei_lock, "verified_binary", binary)
+    state = ScanState()
+    state.probes = [web_probe(443, True)]
+    out = asyncio.run(engines.run_engine(en.NucleiEngine(), ScanContext(scan_id="s", domain="customer.example.com", ip="203.0.113.7"), state, Guard()))
+    assert seen.get("asked") is True and out.detail["reason"] == "not_installed"

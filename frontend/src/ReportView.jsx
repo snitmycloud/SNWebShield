@@ -2,8 +2,8 @@ import React, { useEffect } from "react";
 import Logo from "./Logo.jsx";
 import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
-import { SEVERITY_LABEL, cvssText, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
-import { REPORT_DISCLAIMER, certificateView, gradeView, pdfAllowed, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
+import { SEVERITY_LABEL, cvssText, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
+import { REPORT_DISCLAIMER, certificateView, gradeView, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
 
 // The website report. Everything from a scan is untrusted text and is shown escaped (React escapes it).
 // A print stylesheet (styles/app.css) hides the app chrome, so "Download PDF" is the browser's own Save as PDF.
@@ -15,6 +15,7 @@ function FindingBlock({ finding, possible }) {
     {finding.caveat && <p className="sw-caveat"><AlertTriangle size={14} />{finding.caveat}</p>}
     <dl className="sw-fd">
       {tier && <div className="sw-fd-row"><dt>Status</dt><dd>{tier}</dd></div>}
+      {setupInfo(finding) && <div className="sw-fd-row"><dt>{setupInfo(finding).label}</dt><dd>{setupInfo(finding).text}</dd></div>}
       {finding.state && finding.state.status !== "open" && <div className="sw-fd-row"><dt>State</dt><dd>{stateText(finding)}{finding.state.accepted?.reason ? ` — ${finding.state.accepted.reason}` : ""}</dd></div>}
       {reportFields(finding).map(row => <div className="sw-fd-row" key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
       {finding.cvss_score != null && <div className="sw-fd-row"><dt>Score details</dt><dd>{cvssText(finding)}</dd></div>}
@@ -31,7 +32,7 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
   }, [autoPrint, Boolean(data), pdfAllowed(plan)]);
   if (!data) return <div className="loading-rows"><div /><div /></div>;
   const summary = data.summary, grade = gradeView(summary);
-  const { confirmed, needsChecking, accepted, fixed } = reportGroups(data.findings || []);
+  const { problems, information, needsChecking, accepted, fixed } = reportGroups(data.findings || []);
   const result = data.scan.result || {};
   const unfinished = checksNotFinished(result);
   const when = data.scan.ended_at ? new Date(data.scan.ended_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -68,9 +69,14 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     {unfinished.length > 0 && <div className="sw-cnc"><h4><AlertTriangle size={14} /> Could not check</h4>
       <ul>{unfinished.map(p => <li key={p.key}><b>{p.label}:</b> {p.text}</li>)}</ul></div>}
 
-    <h3 className="sw-report-h">Confirmed findings ({confirmed.length})</h3>
-    {confirmed.length === 0 ? <p className="sw-none" data-testid="report-none">No confirmed findings from these checks. This does not prove that your website has no weaknesses.</p>
-      : confirmed.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}
+    <h3 className="sw-report-h">{problemsHeading(problems.length)}</h3>
+    {problems.length === 0 ? <p className="sw-none" data-testid="report-none">No confirmed problems from these checks. This does not prove that your website has no weaknesses.</p>
+      : problems.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}
+
+    {information.length > 0 && <>
+      <h3 className="sw-report-h" data-testid="report-information">{informationHeading(information.length)}</h3>
+      <p className="sw-note">Good to know. These are not problems and are not counted in the score.</p>
+      {information.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}</>}
 
     {accepted.length > 0 && <><h3 className="sw-report-h">Accepted risks ({accepted.length})</h3>
       <p className="sw-note">The owner accepted these for a set time. They are not counted in the score.</p>

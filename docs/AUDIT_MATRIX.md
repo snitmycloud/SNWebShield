@@ -837,3 +837,14 @@ Not done / open: real Razorpay test-mode run needs the keys in backend/.env (tes
 
 **Real Razorpay checkout not yet verified. Billing stays off until it is.** `BILLING_ENABLED` defaults to false. While it is false: the Upgrade buttons say "Paid plans coming soon"; checkout, check payment, cancel, change plan, the webhook and the admin refresh all refuse with a plain message and never contact Razorpay; the reconcile job does not run. Plans and limits from `plans.json` still apply (an admin can change a user's plan by hand; the 7-day choice of which websites stay active still works). Tests: `tests/test_billing_off.py`, `billing.test.js`. To switch it on after a successful real checkout: set `BILLING_ENABLED=true` in `backend/.env` and restart.
 
+## Accuracy benchmark (public test targets)
+
+| Requirement | Where | Test |
+|---|---|---|
+| Fixed test list with per-target low limits, admin-only, audited; targets without written permission are listed but disabled and cannot be added or scanned | `config.py` (`TEST_TARGETS`), `scans.py`, `routes/websites.py` | `test_benchmark.py` (the three targets, disabled cannot be added, env/API cannot change them), `test_test_targets.py` |
+| Each owner's terms recorded honestly (what was and was not found) | `docs/ACCURACY_LAB.md` | review |
+| Benchmark: detected / missed / wrong / unconfirmed / disputed, precision range, incomplete scan is "could not benchmark" | `services/benchmark.py`, `cli/benchmark.py` | `test_benchmark.py` |
+| Ground truth import from Nessus, OpenVAS (XML, CSV); XML with DOCTYPE or entities refused; size limit | `services/benchmark.py`, `cli/import_ground_truth.py` | `test_benchmark.py` |
+
+Open: no real benchmark run yet (needs your Nessus/OpenVAS exports); testphp.vulnweb.com and demo.testfire.net stay disabled until their owners' terms are read and recorded; lab mode (private IPs) is not built and needs a `CLAUDE.md` change.
+

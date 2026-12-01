@@ -1,7 +1,7 @@
 import React from "react";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
 import FindingActions from "./FindingActions.jsx";
-import { SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
+import { rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
 
 // Every field here came from our own rules or from public vulnerability databases. It is untrusted text and is shown as
 // escaped plain text (React escapes it), never as HTML.
@@ -19,6 +19,8 @@ function FindingCard({ finding, possible, site, onChanged }) {
       <summary>
         <span className={`sw-sev sev-${finding.severity}`}>{SEVERITY_LABEL[finding.severity]}</span>
         <span className="sw-finding-title">{finding.title}</span>
+        {possible && setupInfo(finding) && <span className="sw-setup-chip" data-testid="row-setup" title={setupInfo(finding).text}>{setupInfo(finding).label}</span>}
+        {possible && finding.cvss_score != null && <span className="sw-cvss-chip" data-testid="row-cvss" title="Score of the published vulnerability. It is not counted until confirmed.">{rowCvss(finding)}</span>}
         <span className="sw-finding-where">{finding.location}</span>
       </summary>
       {possible && finding.caveat && <p className="sw-caveat" role="note"><AlertTriangle size={14} />{finding.caveat}</p>}
@@ -26,6 +28,7 @@ function FindingCard({ finding, possible, site, onChanged }) {
       {site && <FindingActions site={site} finding={finding} onChanged={onChanged} />}
       <dl className="sw-fd">
         {tier && <Detail label="Status">{tier}</Detail>}
+        {setupInfo(finding) && <Detail label={setupInfo(finding).label}>{setupInfo(finding).text}</Detail>}
         <Detail label="What you have">{finding.you_have}</Detail>
         <Detail label="What you should have">{finding.you_should_have}</Detail>
         <Detail label="Why it matters">{finding.why}</Detail>

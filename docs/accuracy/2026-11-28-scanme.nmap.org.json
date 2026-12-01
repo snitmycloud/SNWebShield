@@ -1,0 +1,1042 @@
+{
+  "target": "scanme.nmap.org",
+  "status": "no_ground_truth",
+  "reason": "No ground truth file yet (data/ground_truth/scanme.nmap.org.json): the findings are listed, not scored.",
+  "reported": [
+    {
+      "check_id": "cve:CVE-2017-3167",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2017-3167)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2017-3167",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2017-7679",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2017-7679)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2017-7679",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2018-1312",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2018-1312)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2018-1312",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2021-26691",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021-26691)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2021-26691",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2021-39275",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021-39275)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2021-39275",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2021-44790",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021-44790)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2021-44790",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-22720",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-22720)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-22720",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-23943",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-23943)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-23943",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-31813",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-31813)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-31813",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2023-25690",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2023-25690)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2023-25690",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2024-38474",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2024-38474)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2024-38474",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2024-38476",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2024-38476)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2024-38476",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-28780",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-28780)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-28780",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-29167",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-29167)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-29167",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-44631",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-44631)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-44631",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-56154",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-56154)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-56154",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-57941",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-57941)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-57941",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-59797",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-59797)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-59797",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-1908",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2016-1908)",
+      "port": 22,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-1908",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2023-38408",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2023-38408)",
+      "port": 22,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2023-38408",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2008-3844",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2008-3844)",
+      "port": 22,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2008-3844",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2017-9788",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2017-9788)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2017-9788",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-22721",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-22721)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-22721",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-28615",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-28615)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-28615",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2024-38475",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2024-38475)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2024-38475",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-42535",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-42535)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-42535",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2021-40438",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021-40438)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2021-40438",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-36760",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-36760)",
+      "port": 80,
+      "severity": "critical",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-36760",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "eol:distro:ubuntu-14.04",
+      "title": "Your server's operating system (Ubuntu 14.04) no longer receives security updates",
+      "port": null,
+      "severity": "high",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "http:no-https",
+      "title": "Your website does not offer a secure (HTTPS) connection",
+      "port": 80,
+      "severity": "high",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "cve:CVE-2026-24072",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-24072)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-24072",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-93546",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-93546)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-93546",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2025-58098",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2025-58098)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2025-58098",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2021-44224",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021-44224)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2021-44224",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-5387",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2016-5387)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-5387",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2017-15715",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2017-15715)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2017-15715",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2024-38473",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2024-38473)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2024-38473",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-73636",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2026-73636)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-73636",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2015-5600",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2015-5600)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2015-5600",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-123158",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-123158)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-123158",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-10012",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2016-10012)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-10012",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-60002",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-60002)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-60002",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2007-4723",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2007-4723)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2007-4723",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2011-2688",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2011-2688)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2011-2688",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2013-4365",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2013-4365)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2013-4365",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-0736",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2016-0736)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-0736",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-2161",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2016-2161)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-2161",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-8743",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2016-8743)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-8743",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2017-15710",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2017-15710)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2017-15710",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2017-9798",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2017-9798)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2017-9798",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2018-1303",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2018-1303)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2018-1303",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2018-17199",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2018-17199)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2018-17199",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2019-0217",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2019-0217)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2019-0217",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2021-26690",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021-26690)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2021-26690",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2021-34798",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2021-34798)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2021-34798",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-22719",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-22719)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-22719",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-26377",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-26377)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-26377",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-29404",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-29404)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-29404",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2022-30556",
+      "title": "Apache HTTP Server 2.4.7 has a known vulnerability (CVE-2022-30556)",
+      "port": 80,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2022-30556",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-10708",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2016-10708)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-10708",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-35385",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-35385)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-35385",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2020-15778",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2020-15778)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2020-15778",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-10009",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2016-10009)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-10009",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2015-6564",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2015-6564)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2015-6564",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-10010",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2016-10010)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-10010",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2021-41617",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2021-41617)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2021-41617",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2023-51767",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2023-51767)",
+      "port": 22,
+      "severity": "high",
+      "confidence": "possible",
+      "cve_id": "CVE-2023-51767",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "exposed:index-of:/images/",
+      "title": "A folder's contents are listed publicly",
+      "port": null,
+      "severity": "medium",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "cve:CVE-2019-6109",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2019-6109)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2019-6109",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2019-6110",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2019-6110)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2019-6110",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2023-51385",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2023-51385)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2023-51385",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-106585",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-106585)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-106585",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-60001",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-60001)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-60001",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2015-6563",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2015-6563)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2015-6563",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-3115",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2016-3115)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-3115",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-10011",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2016-10011)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-10011",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2019-6111",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2019-6111)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2019-6111",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2020-14145",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2020-14145)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2020-14145",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2023-48795",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2023-48795)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2023-48795",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-59999",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-59999)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-59999",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2016-20012",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2016-20012)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2016-20012",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2017-15906",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2017-15906)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2017-15906",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2018-15473",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2018-15473)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2018-15473",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2018-15919",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2018-15919)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2018-15919",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2018-20685",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2018-20685)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2018-20685",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-59998",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-59998)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-59998",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-73282",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-73282)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-73282",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2007-2768",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2007-2768)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2007-2768",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2015-5352",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2015-5352)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2015-5352",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-106552",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-106552)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-106552",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-35414",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-35414)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-35414",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-59995",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-59995)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-59995",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-59996",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-59996)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-59996",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-59997",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-59997)",
+      "port": 22,
+      "severity": "medium",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-59997",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "header:xcto-missing",
+      "title": "Browsers may guess file types (content sniffing)",
+      "port": 80,
+      "severity": "low",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "header:csp-missing",
+      "title": "No Content Security Policy",
+      "port": 80,
+      "severity": "low",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "header:xfo-missing",
+      "title": "Your pages can be shown inside other websites (clickjacking)",
+      "port": 80,
+      "severity": "low",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "cve:CVE-2021-36368",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2021-36368)",
+      "port": 22,
+      "severity": "low",
+      "confidence": "possible",
+      "cve_id": "CVE-2021-36368",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-106582",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-106582)",
+      "port": 22,
+      "severity": "low",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-106582",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-60000",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-60000)",
+      "port": 22,
+      "severity": "low",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-60000",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-106587",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-106587)",
+      "port": 22,
+      "severity": "low",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-106587",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-73281",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-73281)",
+      "port": 22,
+      "severity": "low",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-73281",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-35387",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-35387)",
+      "port": 22,
+      "severity": "low",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-35387",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-106584",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-106584)",
+      "port": 22,
+      "severity": "low",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-106584",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-35388",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-35388)",
+      "port": 22,
+      "severity": "low",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-35388",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve:CVE-2026-73283",
+      "title": "OpenSSH 6.6.1p1 has a known vulnerability (CVE-2026-73283)",
+      "port": 22,
+      "severity": "low",
+      "confidence": "possible",
+      "cve_id": "CVE-2026-73283",
+      "group": "needs_checking"
+    },
+    {
+      "check_id": "cve-more:openssh",
+      "title": "4 more known issues for OpenSSH 6.6.1p1 are not listed",
+      "port": 22,
+      "severity": "info",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "cve-more:apache",
+      "title": "88 more known issues for Apache HTTP Server 2.4.7 are not listed",
+      "port": 80,
+      "severity": "info",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "nuclei:http-missing-security-headers",
+      "title": "HTTP Missing Security Headers",
+      "port": 80,
+      "severity": "info",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "header:permissions-policy-missing",
+      "title": "No Permissions-Policy",
+      "port": 80,
+      "severity": "info",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "header:referrer-policy-missing",
+      "title": "No Referrer-Policy",
+      "port": 80,
+      "severity": "info",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "port:22",
+      "title": "Remote login (SSH) is open to the internet",
+      "port": 22,
+      "severity": "info",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    },
+    {
+      "check_id": "disclosure:version",
+      "title": "Your server tells everyone which software and version it runs",
+      "port": 80,
+      "severity": "info",
+      "confidence": "confirmed",
+      "cve_id": null,
+      "group": "findings"
+    }
+  ],
+  "scan_id": "d37166b0-823c-4914-be6f-ebce1ebb9239",
+  "scan_status": "completed",
+  "scan_started": "2026-11-28T19:00:14.957254",
+  "scan_ended": "2026-11-28T19:02:35.678443",
+  "finding_count": 113,
+  "benchmark_version": 1,
+  "created_at": "2026-11-28T19:02:35.913485+00:00",
+  "port_scan": {
+    "scanned": 1011,
+    "planned": 1011,
+    "open": 3,
+    "closed": 0,
+    "filtered": 1008,
+    "errors": 0
+  },
+  "notes": [
+    "Open ports found: 22, 80, 9929. Port 31337 (rank 931) and 9929 (rank 930) are both in our top-1000 list; 9929 answered, 31337 did not (filtered). 1008 of 1011 ports and none closed: most ports were silently dropped on the path from this network, so 31337 was most likely blocked on the path, not missing from our scan."
+  ]
+}

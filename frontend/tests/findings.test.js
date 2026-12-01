@@ -108,3 +108,29 @@ test("a grouped panel finding is an Info item (Good to know) and a sensitive one
   assert.deepEqual(parts.confirmed.map(x => x.fingerprint), ["s"]);
   assert.equal(summaryText([group, sensitive]), "1 finding (1 medium)");
 });
+
+import { rowCvss } from "../src/lib/findings.js";
+import { vulnerabilitiesPillar } from "../src/lib/pillars.js";
+test("possible findings are only under 'needs checking', show their CVSS on the row and are never counted as Critical or High", () => {
+  const possible = Array.from({ length: 3 }, (_, i) => ({ fingerprint: `p${i}`, severity: "critical", confidence: "possible", group: "needs_checking", cvss_score: 9.8 - i }));
+  const real = [{ fingerprint: "r1", severity: "high", confidence: "confirmed", group: "findings", cvss_score: null }];
+  const groups = groupFindings([...possible, ...real]);
+  assert.equal(groups.needsChecking.length, 3);
+  assert.deepEqual(groups.confirmed.map(f => f.fingerprint), ["r1"]);
+  assert.equal(rowCvss(possible[0]), "CVSS 9.8 · not counted");
+  assert.equal(rowCvss({ cvss_score: null }), "");
+  const site = { verification_status: "verified", id: 1, domain: "x.example.com", summary: { counts: { critical: 0, high: 1, medium: 0, low: 0 }, needs_checking: 3 } };
+  const pillar = vulnerabilitiesPillar([site]);
+  assert.equal(pillar.counts.critical, 0);
+  assert.equal(pillar.confirmed, 1);
+  assert.equal(pillar.needsChecking, 3);
+});
+
+import { setupInfo } from "../src/lib/findings.js";
+test("a finding that applies only in specific setups says so in plain words, for any shape of data", () => {
+  const f = { details: { setup: { label: "Applies only in specific setups", conditions: ["the server runs Alpine Linux", "it uses musl"] } } };
+  assert.deepEqual(setupInfo(f), { label: "Applies only in specific setups", text: "Only if the server runs Alpine Linux and it uses musl." });
+  assert.equal(setupInfo({ details: { setup: { label: "Applies only in specific setups", conditions: [] } } }).text, "Only together with another component or setting.");
+  for (const odd of [null, undefined, {}, { details: {} }, { details: { setup: {} } }, { details: { setup: { label: 5 } } }]) assert.equal(setupInfo(odd), null);
+  assert.equal(setupInfo({ details: { setup: { label: "x", conditions: [1, null, "ok"] } } }).text, "Only if ok.");
+});

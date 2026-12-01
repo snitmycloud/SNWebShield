@@ -1,0 +1,115 @@
+"""Repeatable CVE accuracy check for a finished scan. Run it before a release and after any change to the vulnerability matching.
+
+    python -m app.cli.cve_audit --scan-id <scan id> [--out docs/accuracy/cve-audit-<id>.json]
+
+What it does (only public NVD data is contacted; the only things sent are a product name with a version, and CVE ids):
+  1. Rebuilds the software the scan identified (ports, banners, headers, technologies) and what it could tell about the server (distribution, Windows).
+  2. For every product, asks NVD for ALL CVEs that mention it, including those where it is only what another product "runs on". This is wider than
+     what the scanner asks, so wrong-product cases stay visible. It also asks the way the scanner does (only CVEs where the product is the vulnerable one).
+  3. Fetches each CVE by its own id and checks, with a version comparison written separately from the scanner's: the id exists, is not rejected,
+     NVD lists the product as vulnerable, the version is inside a listed range, NVD's "running on / with" conditions against what we know about the
+     server, and the score against NVD's primary score.
+  4. Compares with what the scanner would show. `engine_shows_but_wrong` and `engine_hides_but_valid` must both be empty.
+Exit code 0: clean. 4: the scanner shows something the audit says is wrong, or hides something valid. 2: could not run.
+Without an NVD key NVD allows 5 requests per 30 seconds, so about 10 minutes per 100 CVEs. Progress is saved after every request and a rerun continues.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from app.db.session import SessionLocal
+from app.models.scan import Scan, ScanPort, ScanTechnology
+from app.models.website import Website
+from app.services import conditions, cve_audit, engine_vulns, identify_items, vuln_sources
+from app.services.detect_versions import PortProbe, WebPage
+from sqlalchemy import select
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def items_from_scan(db, scan: Scan) -> list:
+    """The software items (with distribution family) exactly as the scanner's vulnerability step would have built them from this scan's stored data."""
+    website = db.get(Website, scan.website_id)
+    probes = []
+    for row in db.scalars(select(ScanPort).where(ScanPort.scan_id == scan.id)):
+        probe = PortProbe(port=row.port, service=row.service, product=row.product, version=row.version, banner=row.banner or "")
+        http = (row.details or {}).get("http")
+        if isinstance(http, dict):
+            probe.web = WebPage(port=row.port, tls=bool(http.get("over_tls")), status=http.get("status"), headers=http.get("headers") or {}, cookies=http.get("cookies") or [], body="")
+        probes.append(probe)
+    technologies = [{"name": t.name, "version": t.version, "port": t.port, "evidence": t.evidence, "category": t.category, "source": t.source}
+                    for t in db.scalars(select(ScanTechnology).where(ScanTechnology.scan_id == scan.id))]
+    return identify_items.collect(website.domain, probes, technologies)
+
+
+def nvd(params: dict) -> dict:
+    data = vuln_sources.http_json("nvd", "GET", "/rest/json/cves/2.0", params=params)
+    if not isinstance(data, dict) or not isinstance(data.get("vulnerabilities"), list):
+        raise vuln_sources.SourceError("malformed")
+    return data
+
+
+def save(out: Path, state: dict) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--scan-id", required=True)
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args(argv)
+    out = args.out or ROOT / "docs" / "accuracy" / f"cve-audit-{args.scan_id[:8]}.json"
+    with SessionLocal() as db:
+        scan = db.get(Scan, args.scan_id)
+        if scan is None or scan.status not in ("completed", "incomplete"):
+            print("That scan was not found or has not finished.")
+            return 2
+        items = [i for i in items_from_scan(db, scan) if i.ecosystem == "cpe" and i.version]
+    state = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {"candidates": {}, "rows": []}
+    state["scan_id"] = args.scan_id
+    done = {(r["product"], r["cve"]): r for r in state["rows"]}
+    print(f"{len(items)} products with a version to audit.", flush=True)
+    try:
+        for item in items:
+            facts = conditions.facts_for(item.family, item.context_text)
+            for vendor, product in item.entry["cpes"]:
+                key = f"{vendor}:{product}:{item.version}"
+                cpe = engine_vulns.cpe_for(vendor, product, item.version, item.entry.get("split_update", False))
+                if key not in state["candidates"]:
+                    wide = nvd({"cpeName": cpe, "resultsPerPage": 2000})
+                    narrow = nvd({"cpeName": cpe, "resultsPerPage": 2000, "isVulnerable": ""})
+                    state["candidates"][key] = {"all": sorted(v["cve"]["id"] for v in wide["vulnerabilities"]), "engine": sorted(v["cve"]["id"] for v in narrow["vulnerabilities"])}
+                    save(out, state)
+                cand = state["candidates"][key]
+                print(f"{item.display} {item.version}: {len(cand['all'])} CVEs mention it, {len(cand['engine'])} where it is the vulnerable one, family={item.family or 'unknown'}", flush=True)
+                for number, cve_id in enumerate(cand["all"], 1):
+                    if (key, cve_id) in done:
+                        continue
+                    data = nvd({"cveId": cve_id})
+                    record = data["vulnerabilities"][0] if data["vulnerabilities"] else None
+                    # what the SCANNER would do with this record: its own parsing, its own condition check, and only what its NVD question returns
+                    advisories = engine_vulns.normalize_nvd({"totalResults": 1, "vulnerabilities": [record]}, vendor, product)["advisories"] if record else []
+                    advisory = advisories[0] if advisories else None
+                    engine_status = conditions.assess(advisory, item.version, facts)["status"] if advisory else "not_used"
+                    engine_shows = bool(advisory) and cve_id in cand["engine"] and engine_status != "dropped"
+                    row = cve_audit.evaluate(record, cve_id, "", item.version, advisory["score"] if advisory else None, facts, (vendor, product))
+                    row.update(product=key, display=item.display, engine_query=cve_id in cand["engine"], engine_shows=engine_shows, engine_condition=engine_status,
+                               facts={"os": facts.os, "distro": facts.distro, "libc": facts.libc})
+                    done[(key, cve_id)] = row
+                    state["rows"] = list(done.values())
+                    save(out, state)
+                    print(f"  {number}/{len(cand['all'])} {cve_id} {cve_audit.outcome(row)}", flush=True)
+    except vuln_sources.SourceError as error:
+        print(f"Stopped: NVD did not answer ({error.reason}). Run the same command again to continue; nothing checked so far is lost.")
+        return 2
+    counts = cve_audit.final_counts(state["rows"])
+    state["final_counts"] = counts
+    save(out, state)
+    print(json.dumps(counts, indent=1))
+    return 4 if counts["engine_shows_but_wrong"] or counts["engine_hides_but_valid"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

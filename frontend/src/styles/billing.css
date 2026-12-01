@@ -28,3 +28,8 @@
 
 .sw-subscriptions { margin-bottom: var(--space-4); }
 .sw-subscriptions h3 { padding-top: var(--space-3); }
+
+
+/* "needs checking" rows show the published score */
+.sw-cvss-chip { font-size: var(--fs-small); font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--text-2); background: var(--surface); white-space: nowrap; }
+.sw-setup-chip { font-size: var(--fs-small); font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--warn-border); color: var(--warn-text); background: var(--warn-bg); white-space: nowrap; }

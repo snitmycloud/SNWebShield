@@ -134,10 +134,10 @@ def _enforce_test_target_quota(db, website: Website, now) -> None:
     """
     if website.domain not in settings.approved_test_targets:
         return
-    if _test_target_used(db, website, now) >= settings.test_target_scans_per_day:
+    if _test_target_used(db, website, now) >= settings.test_target_limit(website.domain):
         raise _scan_limit_error(
             f"Test target limit reached: {website.domain} can be scanned at most "
-            f"{settings.test_target_scans_per_day} times per day (UTC). Try again tomorrow.",
+            f"{settings.test_target_limit(website.domain)} times per day (UTC). Try again tomorrow.",
             scope="test_target", remaining=0, resets_at=_next_reset(now))
 
 
@@ -190,7 +190,7 @@ def scan_now_status(db, website: Website, account: Admin) -> dict:
     remaining = max(0, limit - used)
     test_remaining = None
     if website.domain in settings.approved_test_targets:
-        test_remaining = max(0, settings.test_target_scans_per_day - _test_target_used(db, website, now))
+        test_remaining = max(0, settings.test_target_limit(website.domain) - _test_target_used(db, website, now))
         remaining = min(remaining, test_remaining)
     status = {"limit": limit, "scope": scope, "remaining": remaining, "plan_label": plan["label"],
               "resets_at": _next_reset(now), "test_target_remaining": test_remaining,
@@ -208,8 +208,7 @@ def scan_now_status(db, website: Website, account: Admin) -> dict:
 
 def limit_message(plan: dict, scope: str, test_target: bool = False) -> str:
     if test_target:
-        return (f"This test target can be scanned at most {settings.test_target_scans_per_day} times per day (UTC). "
-                "Try again tomorrow.")
+        return "This test target has a low daily scan limit (UTC). Try again tomorrow."
     where = "for this website" if scope == "website" else "on your account"
     return (f"You have used all {plan.get('manual_scans_per_day')} manual scans {where} today on the {plan['label']} plan. "
             "They reset at 00:00 UTC. Upgrade for more scans.")

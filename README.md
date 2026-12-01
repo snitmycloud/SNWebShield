@@ -242,3 +242,8 @@ On 2026-11-27 the earlier analyst-led pipeline (clients, authorisation evidence,
 Full description, `.env` keys and webhook setup: `docs/PAYMENTS.md`. Summary: prices only from `plans.json` (+ `GST_MODE`); upgrade applies as soon as Razorpay confirms (webhook, reconcile job or the Check payment button, never the browser); downgrade and cancel at the end of the paid period; a failed payment gives a 7-day grace with emails on day 1, 4, 7 then Free; websites above the plan limit become read-only (never deleted; the owner chooses which 5 stay active within 7 days, else the 5 oldest); numbered invoices and receipt emails; Admin > Subscriptions. Migration `0023_payments`. Check the setup: `python -m app.cli.razorpay_check [--create]`. Screenshots: `docs/proof/phase7/`.
 
 **Billing is OFF by default (`BILLING_ENABLED=false`)** until the real Razorpay checkout has been verified: Upgrade shows "Paid plans coming soon", billing routes and the webhook refuse, the reconcile job does not run; plans and limits from `plans.json` still apply and admins can change a plan by hand. See `docs/PAYMENTS.md`.
+
+## Accuracy benchmark (feat/accuracy-benchmark)
+
+`docs/ACCURACY_LAB.md`: the fixed public test target list (scanme.nmap.org enabled; testphp.vulnweb.com and demo.testfire.net listed but DISABLED because no written permission was found; each has its own low daily limit), how to make a ground truth file from Nessus/OpenVAS exports (`python -m app.cli.import_ground_truth`) and how to run the benchmark (`python -m app.cli.benchmark`): detected, missed, wrong, unconfirmed and disputed per target, saved under `docs/accuracy/`. Lab mode with private IPs is not built.
+
