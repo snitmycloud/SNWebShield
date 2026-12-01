@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect
 
 from app.api.routes import alerts as alert_routes, admin_users, auth, billing as billing_routes, health, websites
+from app.core import environment
 from app.core.config import settings
 from app.core.headers import SecurityHeadersMiddleware
 from app.db.session import engine
@@ -63,31 +64,34 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(
-    title=settings.app_name,
-    version=settings.app_version,
-    description=(
-        "SNWebShield API. Customers sign up, add websites and prove ownership (DNS TXT, file or meta tag); "
-        "ownership verification is the only approval step and starts the first scan automatically."
-    ),
-    lifespan=lifespan,
-)
+def create_app() -> FastAPI:
+    """Built from ENVIRONMENT: in production there are no API documentation pages and debug output is off."""
+    production = environment.is_production()
+    environment.apply_logging()
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        description=(
+            "SNWebShield API. Customers sign up, add websites and prove ownership (DNS TXT, file or meta tag); "
+            "ownership verification is the only approval step and starts the first scan automatically."
+        ),
+        lifespan=lifespan,
+        debug=False,   # never, in any environment
+        docs_url=None if production else "/docs", redoc_url=None if production else "/redoc", openapi_url=None if production else "/openapi.json",
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
+        max_age=600,
+    )
+    # Added last so it is outermost and also decorates CORS preflight and error responses.
+    app.add_middleware(SecurityHeadersMiddleware)
+    for router in (health.router, auth.router, websites.router, admin_users.router, alert_routes.router, billing_routes.router):
+        app.include_router(router, prefix="/api/v1")
+    return app
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
-    max_age=600,
-)
-# Added last so it is outermost and also decorates CORS preflight and error responses.
-app.add_middleware(SecurityHeadersMiddleware)
 
-app.include_router(health.router, prefix="/api/v1")
-app.include_router(auth.router, prefix="/api/v1")
-app.include_router(websites.router, prefix="/api/v1")
-app.include_router(admin_users.router, prefix="/api/v1")
-app.include_router(alert_routes.router, prefix="/api/v1")
-app.include_router(billing_routes.router, prefix="/api/v1")
-
+app = create_app()

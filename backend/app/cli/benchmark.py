@@ -80,6 +80,9 @@ def run_scan(db, admin: Admin, target: str, wait: int) -> Scan:
 
 
 def main(argv=None) -> int:
+    from app.core import environment
+    if environment.refuse_in_production("benchmark"):
+        return 3
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--admin-email")
     parser.add_argument("--target", action="append", default=[])

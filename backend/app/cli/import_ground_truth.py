@@ -68,6 +68,9 @@ def import_scanners(args) -> int:
 
 
 def main(argv=None) -> int:
+    from app.core import environment
+    if environment.refuse_in_production("import_ground_truth"):
+        return 3
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target", required=True)
     parser.add_argument("--nmap", type=Path)

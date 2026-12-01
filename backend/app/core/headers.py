@@ -10,8 +10,9 @@ _DOC_PATHS = ("/docs", "/redoc")  # Swagger UI loads its own scripts, so it gets
 
 
 class SecurityHeadersMiddleware:
-    def __init__(self, app):
+    def __init__(self, app, secure_cookies: bool | None = None):
         self.app = app
+        self._secure_cookies = secure_cookies   # None: follow ENVIRONMENT at request time
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -40,6 +41,9 @@ class SecurityHeadersMiddleware:
                     wanted.append((b"strict-transport-security",
                                    f"max-age={settings.hsts_max_age_seconds}; includeSubDomains".encode()))
                 headers.extend(item for item in wanted if item[0] not in present)
+                secure = settings.environment == "production" if self._secure_cookies is None else self._secure_cookies
+                if secure:   # production: cookies are secure-only; the API sets none today, and any it ever sets gets the Secure attribute
+                    headers = [(n, v if n.lower() != b"set-cookie" or b"secure" in [t.strip().lower() for t in v.split(b";")] else v + b"; Secure") for n, v in headers]
                 message["headers"] = headers
             await send(message)
 

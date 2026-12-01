@@ -848,3 +848,15 @@ Not done / open: real Razorpay test-mode run needs the keys in backend/.env (tes
 
 Open: no real benchmark run yet (needs your Nessus/OpenVAS exports); testphp.vulnweb.com and demo.testfire.net stay disabled until their owners' terms are read and recorded; lab mode (private IPs) is not built and needs a `CLAUDE.md` change.
 
+## ENVIRONMENT setting (feat/environment)
+
+| Requirement | Where | Test |
+|---|---|---|
+| `ENVIRONMENT` = development (default) or production; anything else stops the start-up | `core/config.py` | `test_environment.py` (default, tidy-up, six bad values) |
+| Development-only tools refuse in production and do nothing (no network, no files): benchmark, cve_audit, import_ground_truth (a future dev token tool must do the same) | `core/environment.py`, the three CLIs | `test_development_only_tools_refuse_in_production_and_do_nothing`; tools needed in production are not blocked |
+| Lab mode is refused in production (lab mode itself is not built; it must call `lab_mode_allowed()`) | `core/environment.py` | `test_lab_mode_is_allowed_only_in_development` |
+| Debug output off in production: no API docs pages, `debug=False` always, quieter logs, generic errors | `main.py` (`create_app`) | `test_in_production_there_are_no_api_documentation_pages...`, logs, generic error |
+| Cookies secure-only in production (the API sets none today; any it sets gets `Secure`) | `core/headers.py` | cookie tests (production, development, explicit, none set today) |
+
+Not done: the dev-only login token tool (later, as agreed); a production start-up checklist (secrets, CORS origins) is not enforced by code yet.
+
