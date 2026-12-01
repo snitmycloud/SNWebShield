@@ -4,6 +4,8 @@ import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
 import { SEVERITY_LABEL, cvssText, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
 import FixFirst from "./FixFirst.jsx";
+import ResolvedByDistro from "./ResolvedByDistro.jsx";
+import { distroInfo } from "./lib/distro.js";
 import { KEV_LABEL, intelInfo } from "./lib/intel.js";
 import { REPORT_DISCLAIMER, certificateView, gradeView, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
 
@@ -21,6 +23,7 @@ function FindingBlock({ finding, possible }) {
       {finding.state && finding.state.status !== "open" && <div className="sw-fd-row"><dt>State</dt><dd>{stateText(finding)}{finding.state.accepted?.reason ? ` — ${finding.state.accepted.reason}` : ""}</dd></div>}
       {reportFields(finding).map(row => <div className="sw-fd-row" key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
       {finding.cvss_score != null && <div className="sw-fd-row"><dt>Score details</dt><dd>{cvssText(finding)}</dd></div>}
+      {distroInfo(finding) && <div className="sw-fd-row"><dt>Ubuntu security data</dt><dd><b>{distroInfo(finding).headline}.</b> {distroInfo(finding).lines.join(" · ")}</dd></div>}
       {intelInfo(finding)?.kev && <div className="sw-fd-row"><dt>{KEV_LABEL}</dt><dd>{intelInfo(finding).kev.note} {intelInfo(finding).kev.due}</dd></div>}
       {intelInfo(finding)?.epss && <div className="sw-fd-row"><dt>Chance of exploitation</dt><dd>{intelInfo(finding).epss.text.replace("Chance of exploitation in the next 30 days: ", "")} in the next 30 days</dd></div>}
       <div className="sw-fd-row"><dt>Source</dt><dd>{(finding.sources || []).map(sourceLabel).join(", ")}</dd></div>
@@ -94,6 +97,8 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     <p className="sw-note">We could not be sure these apply to your server, for example because your system may have fixed them without changing the version number. They are not counted in the score. Each one says how to check.</p>
     {needsChecking.slice(0, 20).map(f => <FindingBlock key={f.fingerprint} finding={f} possible />)}
     {needsChecking.length > 20 && <p className="sw-note">{needsChecking.length - 20} more lower-scored items are listed on the Vulnerabilities tab.</p>}
+
+    <ResolvedByDistro items={data.resolved_by_distro || []} print />
 
     <p className="sw-report-foot">{REPORT_DISCLAIMER}</p>
   </section>;

@@ -203,6 +203,7 @@ export const api = {
   adminReviewReport: (id, body) => jsonPost(`/admin/finding-reports/${encodeURIComponent(id)}/review`, body),
   adminReportsCsv: () => request("/admin/finding-reports/export", { binary: true }),
   adminIntel: () => request("/admin/intel"),
+  adminDistroData: () => request("/admin/distro-data"),
   adminSiteCheck: () => request("/admin/site-check"),
   billing: () => request("/billing"),
   billingInvoices: () => request("/billing/invoices"),

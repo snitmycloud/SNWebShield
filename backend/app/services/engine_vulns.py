@@ -15,7 +15,7 @@ import re
 from datetime import datetime, timezone
 
 from app.core.config import settings
-from app.services import conditions, cvss, distro, engines, identify_items, versions, vuln_cache, vuln_sources
+from app.services import conditions, cvss, distro, distro_match, engines, identify_items, versions, vuln_cache, vuln_sources
 from app.services.finding import Finding
 from app.data.severity_rules import RULES
 
@@ -174,11 +174,15 @@ def advisory_finding(item: identify_items.Item, advisory: dict, *, stale_at: dat
     return advisory_outcome(item, advisory, stale_at=stale_at)[0]
 
 
-def advisory_outcome(item: identify_items.Item, advisory: dict, *, stale_at: datetime | None = None) -> tuple[Finding | None, str]:
-    """(finding or None, "applies" | "conditional" | "dropped" | "range"): `dropped` when a condition clearly does not hold, `conditional` when it cannot be checked."""
+def advisory_outcome(item: identify_items.Item, advisory: dict, *, stale_at: datetime | None = None, dv=None) -> tuple[Finding | None, str]:
+    """(finding or None, "applies" | "conditional" | "dropped" | "resolved" | "range"): `dropped` when a condition clearly does not hold, `conditional` when it
+    cannot be checked, `resolved` when the distribution's own data says it is fixed (or does not affect) the package this server reports.
+    `dv` is the distro_match.Verdict for this CVE, when there is one."""
     verdict = conditions.assess(advisory, item.version, conditions.facts_for(item.family, item.context_text))
     if verdict["status"] == "dropped":
         return None, "dropped"
+    if dv is not None and dv.status in distro_match.FIXED_KINDS:
+        return None, "resolved"
     ok, matched = verify(item.version, advisory)
     severity, score = _severity(advisory)
     reasons = []
@@ -206,6 +210,21 @@ def advisory_outcome(item: identify_items.Item, advisory: dict, *, stale_at: dat
         reasons.append("unscored")
     if stale_at is not None:
         caveat = (caveat + " " if caveat else "") + f"The vulnerability database could not be reached, so this uses data from {stale_at.date().isoformat()}."
+    distro_details = None
+    if dv is not None and dv.status != "unknown":
+        distro_details = dv.as_details()
+        binary = distro.PACKAGES.get(item.key, dv.package)
+        if dv.status in distro_match.CONFIRM_KINDS:
+            # The distribution's own data settles it: the package IS affected. Backport doubt, an unverifiable NVD range and platform conditions no longer apply.
+            reasons = [r for r in reasons if r not in ("distro", "range_not_verified", "needs_other_component")]
+            ended = distro_match.ended_text(dv.release)
+            caveat = " ".join(part for part in (dv.note, ended if dv.status == "unfixed" else "", "Update the package, or move to a supported release." if dv.status != "unfixed" else
+                                                "Upgrade the operating system.") if part)
+            setup = None
+        elif dv.status == "fix_exists_version_unknown":
+            caveat = ((caveat + " ") if caveat else "") + (f"Ubuntu fixed this in package version {dv.fixed_in}" + (" (only for Ubuntu Pro, ESM)" if dv.fixed_by_pro else "") +
+                                                          f". Your server does not show its exact package version. On the server run `apt-cache policy {binary}`: "
+                                                          f"version {dv.fixed_in} or newer means it is fixed.")
     confident = not any(r in reasons for r in ("distro", "proxy", "range_not_verified", "disputed", "needs_other_component", "unscored"))
     first_fixed = (matched or {}).get("end_excluding") or next((r.get("end_excluding") for r in advisory.get("ranges", []) if r.get("end_excluding")), None)
     ranged = versions.describe_range(**{k: (matched or {}).get(k) for k in ("start_including", "start_excluding", "end_including", "end_excluding")},
@@ -222,8 +241,19 @@ def advisory_outcome(item: identify_items.Item, advisory: dict, *, stale_at: dat
                    " Then run the scan again.",
         evidence=f"Your server reports {item.display} {item.version}.", caveat=caveat, sources=[advisory["source"]],
         details={"reasons": reasons, "aliases": advisory.get("aliases", []), **({"data_date": stale_at.date().isoformat()} if stale_at else {}),
-                 **({"setup": setup} if setup else {})})
+                 **({"setup": setup} if setup else {}), **({"distro": distro_details} if distro_details else {})})
     return finding, verdict["status"] if verdict["status"] in ("conditional", "applies") else "range"
+
+
+def resolved_record(item: identify_items.Item, advisory: dict, dv) -> dict:
+    """One line of "Resolved by Ubuntu": a CVE the distribution's data says is fixed in (or does not affect) the package this server reports."""
+    if dv.status == "fixed":
+        reason = f"Fixed according to the version your server reports ({dv.installed}): Ubuntu fixed it in {dv.fixed_in}."
+    else:
+        reason = dv.note
+    severity, score = _severity(advisory)
+    return {"cve": advisory["id"], "title": f"{item.display} {item.version} ({advisory['id']})", "severity": severity, "cvss_score": score, "status": dv.status, "installed": dv.installed,
+            "fixed_in": dv.fixed_in, "release": dv.release, "package": dv.package, "source": dv.source, "reason": reason[:300], "pro_only": dv.fixed_by_pro}
 
 
 def hidden_version_finding(item: identify_items.Item) -> Finding:
@@ -281,6 +311,8 @@ class VulnerabilityEngine(engines.Engine):
         found: list[Finding] = []
         failed, checked, stale = [], 0, 0
         dropped = relabelled = 0   # CVEs left out because their conditions do not hold / kept under "applies only in specific setups"
+        resolved: list[dict] = []   # fixed (or not affecting) according to the distribution's data: listed under "Resolved by Ubuntu", not as findings
+        distro_summary = {"items": 0, "data": "not_ubuntu", "confirmed": 0, "version_unknown": 0, "unknown": 0, "fallback_requests": 0, "budget_exhausted": 0}
         for number, item in enumerate(items, 1):
             guard.check()
             if getattr(ctx, "progress", None) and item.version:
@@ -313,12 +345,33 @@ class VulnerabilityEngine(engines.Engine):
                 checked += 1
             ordered = sorted(advisories.values(), key=lambda a: -(a.get("score") or 0))
             kept = []
+            resolution = None
+            if item.family == "ubuntu" and ordered:
+                listed_first = await engines.run_blocking(_listed_on_kev, sessions, [a["id"] for a in ordered])
+                priority = [a["id"] for a in ordered if a["id"] in listed_first] + [a["id"] for a in ordered]
+                resolution = await engines.run_blocking(distro_match.resolve_many, sessions, item, [a["id"] for a in ordered], _hints(), priority=priority,
+                                                       deadline=distro_deadline())
+                if resolution.detected is not None:
+                    distro_summary["items"] += 1
+                    distro_summary["data"] = resolution.data
+                    distro_summary["fallback_requests"] += resolution.fallback_requests
+                    distro_summary["budget_exhausted"] += resolution.budget_exhausted
             for advisory in ordered:
-                finding, outcome = advisory_outcome(item, advisory, stale_at=stale_at)
+                dv = resolution.verdicts.get(advisory["id"]) if resolution is not None else None
+                finding, outcome = advisory_outcome(item, advisory, stale_at=stale_at, dv=dv)
+                if finding is None and outcome == "resolved":   # the distribution's own data: fixed in (or not affecting) the package this server reports
+                    resolved.append(resolved_record(item, advisory, dv))
+                    continue
                 if finding is None:   # NVD's own conditions clearly do not hold for this server (for example: Alpine-only, and this is Ubuntu)
                     dropped += 1
                     continue
                 relabelled += outcome == "conditional"
+                if dv is not None and dv.status in distro_match.CONFIRM_KINDS and finding.confidence == "confirmed":
+                    distro_summary["confirmed"] += 1
+                elif dv is not None and dv.status == "fix_exists_version_unknown":
+                    distro_summary["version_unknown"] += 1
+                elif resolution is not None and resolution.detected is not None and (dv is None or dv.status == "unknown"):
+                    distro_summary["unknown"] += 1
                 kept.append(finding)
             # CISA-listed (actively exploited) matches are never cut by the per-software limit: they come first and always stay in the list.
             listed = await engines.run_blocking(_listed_on_kev, sessions, [f.cve_id for f in kept])
@@ -334,8 +387,26 @@ class VulnerabilityEngine(engines.Engine):
                 except Exception:
                     pass
         detail = {"items": len(items), "checked": checked, "failed": failed, "findings": len(found),
-                  "dropped_by_condition": dropped, "applies_only_in_specific_setups": relabelled}
+                  "dropped_by_condition": dropped, "applies_only_in_specific_setups": relabelled,
+                  "distro": {**distro_summary, "resolved": len(resolved)}, "resolved_by_distro": resolved[:RESOLVED_LIMIT]}
         return engines.EngineResult("could_not_check" if failed else "ok", found, detail)
+
+
+RESOLVED_LIMIT = 400
+_HINTS = {}
+
+
+def _hints() -> dict:
+    if not _HINTS:
+        from app.services import engine_eol
+        _HINTS.update(engine_eol.load()[1])
+    return _HINTS
+
+
+def distro_deadline() -> float:
+    """The look-ups of one scan to Ubuntu's website stop after this many seconds (the rest stay "needs checking")."""
+    import time
+    return time.monotonic() + 150.0
 
 
 def _listed_on_kev(sessions, cve_ids) -> set:

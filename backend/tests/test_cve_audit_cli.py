@@ -71,10 +71,12 @@ def scan_of_an_ubuntu_openssh(status="completed"):
         return scan.id
 
 
-def fake_nvd(monkeypatch, records, narrow, sent):
+def fake_nvd(monkeypatch, records, narrow, sent, tracker=None):
     by_id = {r["cve"]["id"]: r for r in records}
 
     def fake(source, method, path, *, params=None, **kw):
+        if source == "ubuntu_web":   # Ubuntu's per-CVE record (the distro audit); nothing known unless the test says so
+            return (tracker or {}).get(path.rsplit("/", 1)[-1][:-5], {"packages": []})
         sent.append(dict(params))
         if "cveId" in params:
             found = by_id.get(params["cveId"])
@@ -131,3 +133,69 @@ def test_an_nvd_failure_stops_the_audit_cleanly_and_a_rerun_continues(tmp_path, 
 def test_an_unfinished_or_missing_scan_is_refused(tmp_path):
     assert cli.main(["--scan-id", "no-such-scan", "--out", str(tmp_path / "x.json")]) == 2
     assert cli.main(["--scan-id", scan_of_an_ubuntu_openssh("queued"), "--out", str(tmp_path / "y.json")]) == 2
+
+
+# ---- distro verdicts against Ubuntu's own tracker ---------------------------------------------------------------------------------------------
+
+from datetime import timedelta
+from app.models.distro import DistroFix, DistroSource
+
+
+def seed_ubuntu_data(*rows, fresh=True):
+    with SessionLocal() as db:
+        db.add_all(rows)
+        if fresh:
+            db.merge(DistroSource(source="ubuntu_osv", last_success_at=utc_now(), last_attempt_at=utc_now(), records=len(rows) or 1))
+        db.commit()
+
+
+def ubuntu_fix(cve, version, pro=False):
+    return DistroFix(distro="ubuntu", release="14.04", package="openssh", cve_id=cve, pro=pro, fixed_version=version, ambiguous=False)
+
+
+def tracker_says(status, description="", pocket="security"):
+    return {"packages": [{"name": "openssh", "statuses": [{"release_codename": "trusty", "status": status, "description": description, "pocket": pocket}]}]}
+
+
+def test_the_scanner_and_ubuntus_tracker_agree_so_the_distro_audit_passes(tmp_path, monkeypatch, capsys):
+    scan_id = scan_of_an_ubuntu_openssh()
+    seed_ubuntu_data(ubuntu_fix("CVE-2016-0001", "1:6.6p1-2ubuntu2.11"), ubuntu_fix("CVE-2016-0009", "1:6.6p1-2ubuntu2.10"))   # the second only helps rebuild the package version
+    record = NORMAL
+    fake_nvd(monkeypatch, [record], ["CVE-2016-0001"], [], tracker={"CVE-2016-0001": tracker_says("released", "1:6.6p1-2ubuntu2.11")})
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "a.json")]) == 0
+    saved = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
+    row = saved["rows"][0]
+    assert (row["distro_engine"], row["distro_tracker"], row["distro_agree"]) == ("fixed", "fixed", "agree") and row["distro_installed"] == "1:6.6p1-2ubuntu2.13"
+    d = saved["final_counts"]["distro"]
+    assert d["audited"] == 1 and d["resolved"] == 1 and d["hard_disagreements"] == []
+    assert saved["final_counts"]["engine_hides_but_valid"] == []      # resolved by Ubuntu's data is not "hidden"
+    assert row["engine_shows"] is False
+
+
+def test_a_hard_disagreement_fails_the_audit_when_the_scanner_hides_what_the_tracker_says_is_vulnerable(tmp_path, monkeypatch):
+    scan_id = scan_of_an_ubuntu_openssh()
+    seed_ubuntu_data(ubuntu_fix("CVE-2016-0001", "1:6.6p1-2ubuntu2.11"), ubuntu_fix("CVE-2016-0009", "1:6.6p1-2ubuntu2.10"))
+    record = NORMAL
+    fake_nvd(monkeypatch, [record], ["CVE-2016-0001"], [], tracker={"CVE-2016-0001": tracker_says("needed")})     # bulk says fixed, the tracker says not fixed
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "b.json")]) == 4
+    assert json.loads((tmp_path / "b.json").read_text(encoding="utf-8"))["final_counts"]["distro"]["hard_disagreements"] == ["CVE-2016-0001"]
+
+
+def test_a_gap_in_coverage_is_reported_but_does_not_fail_the_audit(tmp_path, monkeypatch):
+    scan_id = scan_of_an_ubuntu_openssh()
+    seed_ubuntu_data(fresh=False)      # no fresh Ubuntu data: the scanner cannot resolve anything
+    record = NORMAL
+    fake_nvd(monkeypatch, [record], ["CVE-2016-0001"], [], tracker={"CVE-2016-0001": tracker_says("not-affected", "code not present")})
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "c.json")]) == 0
+    d = json.loads((tmp_path / "c.json").read_text(encoding="utf-8"))["final_counts"]
+    assert d["distro"]["scanner_left_unresolved"] == ["CVE-2016-0001"] and d["distro"]["hard_disagreements"] == [] and d["engine_hides_but_valid"] == []
+
+
+def test_the_comparison_rules():
+    from app.services import cve_audit as ca
+    assert ca.compare_distro("fixed", "fixed") == "agree" and ca.compare_distro("not_affected", "fixed") == "agree"      # both settled: the same direction
+    assert ca.compare_distro("fixed", "unfixed") == "hard_disagreement" and ca.compare_distro("not_affected", "vulnerable_fix_exists") == "hard_disagreement"
+    assert ca.compare_distro("unfixed", "fixed") == "hard_disagreement" and ca.compare_distro("esm_only", "not_affected") == "hard_disagreement"
+    assert ca.compare_distro("unfixed", "esm_only") == "agree" and ca.compare_distro("unknown", "unknown") == "agree"
+    assert ca.compare_distro("fixed", "unknown") == "engine_resolved_tracker_cannot_say" and ca.compare_distro("unknown", "fixed") == "scanner_left_unresolved"
+    assert ca.compare_distro("fix_exists_version_unknown", "unfixed") == "scanner_left_unresolved"

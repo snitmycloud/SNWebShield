@@ -46,3 +46,13 @@
 .sw-report-wrong { margin-top: var(--space-2); }
 .sw-link-button { background: none; border: 0; padding: 4px 0; color: var(--accent-text); font-weight: 700; font-size: var(--fs-small); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; text-decoration: underline; }
 @media print { .sw-report-wrong { display: none; } }
+
+/* Resolved by Ubuntu */
+.sw-resolved { border: 1px solid var(--good-border); background: var(--good-bg); border-radius: var(--radius); padding: var(--space-3) var(--space-4); margin: var(--space-4) 0; color: var(--text); }
+.sw-resolved summary { cursor: pointer; font-weight: 700; color: var(--good-text); display: flex; align-items: center; gap: 6px; }
+.sw-resolved-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+.sw-resolved-list li { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); }
+.sw-resolved-list li.kev { border-color: var(--bad-border); }
+.sw-resolved-list p { margin: 4px 0; font-size: var(--fs-small); }
+.sw-resolved-list small { color: var(--text-2); font-size: var(--fs-small); }
+.sw-resolved-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

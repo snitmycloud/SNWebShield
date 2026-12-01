@@ -21,7 +21,9 @@ from pathlib import Path
 from app.db.session import SessionLocal
 from app.models.scan import Scan, ScanPort, ScanTechnology
 from app.models.website import Website
-from app.services import conditions, cve_audit, engine_vulns, identify_items, vuln_sources
+from types import SimpleNamespace
+
+from app.services import conditions, cve_audit, distro_data, distro_match, engine_eol, engine_vulns, identify_items, vuln_sources
 from app.services.detect_versions import PortProbe, WebPage
 from sqlalchemy import select
 
@@ -59,6 +61,38 @@ def nvd(params: dict) -> dict:
 def save(out: Path, state: dict) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
+
+
+def audit_distro(item, key: str, cand: dict, done: dict, state: dict, out: Path) -> None:
+    """Ubuntu servers: compare the scanner's distro verdict (bulk data plus the budgeted fallback) with the verdict taken independently from Ubuntu's own
+    per-CVE record, for every CVE the scanner would consider. Only CVE ids are sent. A hard disagreement fails the audit."""
+    if item.family != "ubuntu":
+        return
+    ids = [c for c in cand["engine"] if (key, c) in done and done[(key, c)]["verdict"] == "ok" and done[(key, c)].get("condition") != "dropped"]
+    if not ids or all("distro_engine" in done[(key, c)] for c in ids):
+        return
+    resolution = distro_match.resolve_many(SessionLocal, item, ids, engine_eol.load()[1], priority=ids)
+    det = resolution.detected
+    if det is None:
+        return
+    print(f"  Ubuntu data for {item.display}: release {det.release}, package {det.package}, installed {det.installed or 'not visible'}, data {resolution.data}", flush=True)
+    for number, cve in enumerate(ids, 1):
+        row = done[(key, cve)]
+        if "distro_engine" in row:
+            continue
+        verdict = resolution.verdicts.get(cve)
+        try:
+            record = vuln_sources.http_json("ubuntu_web", "GET", f"/security/cves/{cve}.json")
+            status, fixed, pocket, note = distro_data.parse_cve_record(record, distro_data.CODENAMES[det.release], det.package)
+            tracker = distro_match.decide(det, [], SimpleNamespace(status=status, fixed_version=fixed, pocket=pocket, note=note)).status
+        except vuln_sources.SourceError:
+            tracker = "unknown"
+        engine_status = verdict.status if verdict else "unknown"
+        row.update(distro_engine=engine_status, distro_tracker=tracker, distro_agree=cve_audit.compare_distro(engine_status, tracker), distro_installed=det.installed,
+                   distro_fixed_in=(verdict.fixed_in if verdict else None), distro_data=resolution.data, engine_shows=bool(row.get("engine_shows")) and engine_status not in distro_match.FIXED_KINDS)
+        state["rows"] = list(done.values())
+        save(out, state)
+        print(f"  distro {number}/{len(ids)} {cve} scanner={engine_status} tracker={tracker} {row['distro_agree']}", flush=True)
 
 
 def main(argv=None) -> int:
@@ -110,6 +144,7 @@ def main(argv=None) -> int:
                     state["rows"] = list(done.values())
                     save(out, state)
                     print(f"  {number}/{len(cand['all'])} {cve_id} {cve_audit.outcome(row)}", flush=True)
+                audit_distro(item, key, cand, done, state, out)
     except vuln_sources.SourceError as error:
         print(f"Stopped: NVD did not answer ({error.reason}). Run the same command again to continue; nothing checked so far is lost.")
         return 2
@@ -117,7 +152,7 @@ def main(argv=None) -> int:
     state["final_counts"] = counts
     save(out, state)
     print(json.dumps(counts, indent=1))
-    return 4 if counts["engine_shows_but_wrong"] or counts["engine_hides_but_valid"] else 0
+    return 4 if counts["engine_shows_but_wrong"] or counts["engine_hides_but_valid"] or counts.get("distro", {}).get("hard_disagreements") else 0
 
 
 if __name__ == "__main__":

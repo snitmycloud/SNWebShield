@@ -252,3 +252,7 @@ Full description, `.env` keys and webhook setup: `docs/PAYMENTS.md`. Summary: pr
 
 CISA KEV ("Actively exploited – fix first") and EPSS (chance of exploitation) on findings, a "Fix first" list, KEV alerts (own email for a confirmed match, one grouped email per website per day for the rest), and a "Report a wrong result" button with an admin review list. Details: `docs/EXPLOIT_DATA_AND_REPORTS.md`. Migration `0024_intel_reports`.
 
+## Distro-aware matching (feat/distro-matching)
+
+Ubuntu's own security data (bulk file, downloaded only when changed and streamed in memory; per-CVE fallback rate-limited) decides whether a CVE is fixed in the package a server reports: fixed / not affected are listed under "Resolved by Ubuntu", affected ones are confirmed, the rest stay under "Needs checking". Details, rules and limits: `docs/DISTRO_MATCHING.md`. Migration `0025_distro_data`. Commands: `python -m app.cli.distro_refresh`, `python -m app.cli.replay_findings`, `python -m app.cli.cve_audit`.
+

@@ -1,0 +1,37 @@
+# Distro-aware matching (Ubuntu first)
+
+Linux distributions fix security problems **without changing the upstream version number** ("backporting"): "Apache 2.4.7 (Ubuntu)" may already be patched against a CVE that NVD lists for "Apache before 2.4.26". Before this work every such CVE stayed under "Needs checking". Now Ubuntu's own security data decides, where it can.
+
+## Data (official, bulk, no customer data)
+- **Bulk:** `security-metadata.canonical.com/osv/osv-all.tar.xz` (Ubuntu's OSV export, about 66 MB; about 13 GB uncompressed, 67,753 CVE records). It lists, per CVE, release, source package and Ubuntu Pro (ESM) flag, the package version that fixed it.
+  - Downloaded **only when it changed** (ETag / Last-Modified), **streamed through the decompressor and the tar reader in memory, never written or extracted to disk**, byte-, time- and member-limited, only records named `UBUNTU-CVE-*.json` are read, names with `..` are skipped, a broken or partial download changes nothing.
+  - It is slow (about 6 minutes of CPU), so the monitor role runs it in a **separate low-priority process** (`python -m app.cli.distro_refresh`) once a day.
+- **Fallback:** the bulk file only lists CVEs that have a fix. A release with no entry means "not affected" **or** "no fix yet", and only Ubuntu's per-CVE record says which. So for a CVE the bulk file does not settle, `ubuntu.com/security/cves/<id>.json` is asked: **only the CVE id is sent, at most about one request a second, at most 100 per scan, cached 7 days, with the shared client's backoff**, newest/most dangerous (CISA-listed first) first. What is not reached in time stays under "Needs checking".
+- **Why not the bulk tracker repository?** Ubuntu's complete tracker (with the not-affected statuses) is only available as a git repository: its snapshot download is refused (HTTP 400) and `git clone` would add a git dependency. Its filtered list API timed out (504/503). The bulk OVAL and OSV files hold fixed versions only. So: bulk for fixed versions, per-CVE only as the fallback.
+- **Fail safe:** data never loaded, or older than 14 days, is **unavailable**: nothing is called fixed.
+
+## What the banner gives us
+- `SSH-2.0-OpenSSH_6.6.1p1 Ubuntu-2ubuntu2.13` -> release 14.04 and the **exact package version** `1:6.6p1-2ubuntu2.13` (epoch and upstream part rebuilt from Ubuntu's own version list; the banner's "6.6.1p1" is not the package's "6.6p1"). PHP shows its revision in `X-Powered-By` too.
+- `Server: Apache/2.4.7 (Ubuntu)` -> release 14.04, package version **unknown** (no revision in the banner).
+- A `+esm` in the revision means the server has Ubuntu Pro updates.
+
+## The rules
+| Ubuntu's data says | Exact package version known | Version unknown (Apache, nginx) |
+|---|---|---|
+| Not affected on this release | **Resolved** (dropped) | **Resolved** |
+| Fixed in F | installed >= F: **resolved**; older: **confirmed** (update) | stays **Needs checking** with the exact command |
+| Fixed only for Ubuntu Pro (ESM) | banner without `+esm`: **confirmed** ("fixed only in Ubuntu Pro"); with `+esm`: compared | stays Needs checking |
+| Affected, no fix (needed, deferred, ignored: release ended) | **Confirmed** | **Confirmed** (affected whatever the version) |
+| No data, ambiguous, cannot compare | stays Needs checking | stays Needs checking |
+- Never "probably fixed". "Fixed" always means **"fixed according to the version your server reports"**.
+- **Resolved by Ubuntu (N)**: resolved CVEs are not findings and not counted, but are listed (collapsed) in the Findings tab and in the report with the installed version, the fixed-in or not-affected status and the source. A **CISA-listed** one leaves "Fix first" but stays there with its badge and the reason, so nobody thinks it was missed.
+- **Confirmed** by Ubuntu's data counts in the score like any confirmed finding. End-of-life releases say so ("Ubuntu 14.04 stopped receiving free security updates in April 2019. Fixes after that exist only with Ubuntu Pro (ESM)").
+- A server behind a proxy/CDN, a disputed CVE or an unscored one is never confirmed by this.
+
+## Checking it
+- `python -m app.cli.replay_findings --scan-id <id>`: before/after on a stored scan (resolved, confirmed, still unknown, the new Fix first list).
+- `python -m app.cli.cve_audit --scan-id <id>`: besides the NVD checks, it compares the scanner's Ubuntu verdict for every CVE with the verdict taken independently from **Ubuntu's own per-CVE record**. A scanner that hides something the tracker says is vulnerable, or confirms something it says is fixed, is a **hard disagreement** and the audit fails (exit 4). Gaps in coverage are listed but do not fail it.
+- Admin page: "Distro data" shows when Ubuntu's data was last updated and warns when it is stale.
+
+## Not done yet
+Debian (the security tracker JSON is 95 MB and needs streaming) is the follow-up branch. Red Hat family and Alpine are not covered; those servers keep the "may already be fixed" doubt.

@@ -3,6 +3,7 @@ import { Download, Flag, ShieldAlert } from "lucide-react";
 import { api } from "./lib/api.js";
 import { REVIEW_OUTCOMES, STATUS_WORDS, checkSummaryLine, csvFileName } from "./lib/reports.js";
 import { exploitDataView } from "./lib/intel.js";
+import { distroDataView } from "./lib/distro.js";
 
 // Admin > Wrong-result reports: the list, filters, the review form and the CSV. A review never changes scan logic: it is a list for a person to decide.
 // All reporter text is shown as escaped text.
@@ -15,6 +16,15 @@ export function ExploitDataPanel() {
   return <section className={`panel sw-site-check ${view.tone}`} data-testid="exploit-data" role={view.tone === "bad" ? "alert" : undefined}>
     <h3><ShieldAlert size={15} /> Exploit data (CISA KEV, EPSS)</h3>
     <ul>{view.rows.map(r => <li key={r.key}>{r.text}</li>)}</ul></section>;
+}
+
+export function DistroDataPanel() {
+  const [state, setState] = useState(null);
+  useEffect(() => { api.adminDistroData().then(setState).catch(() => setState(null)); }, []);
+  const view = distroDataView(state);
+  if (!view) return null;
+  return <section className={`panel sw-site-check ${view.tone}`} data-testid="distro-data" role={view.tone === "bad" ? "alert" : undefined}>
+    <h3><ShieldAlert size={15} /> Distro data (Ubuntu security data)</h3><p>{view.text}</p></section>;
 }
 
 export default function ReportReview() {
