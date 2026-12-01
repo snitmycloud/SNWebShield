@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, Text, func, text
+from sqlalchemy import Boolean, JSON, DateTime, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -41,6 +41,8 @@ class Website(Base):
     verification_result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Set when the owner removes the website: it leaves their account and frees a plan slot.
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Phase 7: a website above the plan limit is read-only: its history stays, but no new scans, uptime checks or alerts. Never deleted.
+    read_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("0"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     client: Mapped["Client"] = relationship(back_populates="websites")

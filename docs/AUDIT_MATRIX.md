@@ -816,3 +816,24 @@ Open items: the legal text is a draft and needs a lawyer; domain, registration n
 
 | Price safety: landing page prices vs plans.json | `services/site_check.py`, `main.py` (start-up log), `/admin/site-check`, Admin warning, `SiteWatch` in the supervisor | `test_site_check.py` (ok, mismatch, currency, could-not-check, logged error, admin-only, page built from this repo, supervisor rebuild/interval/no loop), `site.test.js` marker, `monitor.test.js` warning view |
 
+## Phase 7: payments (Razorpay, test mode)
+
+| Requirement | Where | Test |
+|---|---|---|
+| Prices from plans.json only (never the page or the browser); GST modes | `services/billing.py` (`charge_paise`), `routes/billing.py` (`extra=forbid`) | `test_billing.py` (checkout charges plans.json price; cannot be given an amount; uses plans.json even if the landing page differs; GST) |
+| Payment status never from the browser | `/billing/refresh` ignores the body and asks Razorpay | `test_the_browser_cannot_make_a_plan_active_only_razorpay_can`, `billing.test.js` (no price/status sent) |
+| Webhook: signature first, replay-safe, confirmed with Razorpay, unknown subscriptions ignored | `billing.handle_webhook`, `razorpay_client.verify_webhook_signature` | `test_webhook_*`, `test_a_valid_signed_webhook_applies_the_plan_once_and_a_replay_is_ignored` |
+| Plan and limits apply immediately on confirmed payment; older subscription replaced | `apply_subscription` | `test_a_paid_plan_gets_a_numbered_invoice...`, `test_upgrading_replaces_the_old_subscription...` |
+| Downgrade and cancel at period end | `change_plan`, `cancel`, `tick` | `test_cancel_keeps_the_plan_until_the_paid_period_ends`, `test_a_downgrade_is_scheduled...` |
+| Failure: 7-day grace, reminders day 1/4/7, then Free, nothing deleted | `tick` | `test_a_failed_payment_keeps_the_plan_for_the_grace_period...` |
+| Extra websites read-only (never deleted), user chooses 5, else 5 oldest after 7 days, restored on upgrade | `apply_limits`, `choose_active`, scans/scheduling/uptime skip `read_only` | `test_the_owner_chooses...`, `test_without_a_choice...`, `test_upgrading_again...`, `test_scheduled_scans_skip_read_only_websites` |
+| Other users' invoices unreachable; admin-only subscriptions view; refresh audited | `routes/billing.py` | `test_another_users_invoice...`, `test_the_admin_subscriptions_view...` |
+| Keys never in responses, logs, audit records or emails | `config.py` (SecretStr), client | `test_keys_and_secrets_never_appear...` |
+| Live keys refused unless allowed; payments off when not configured | `razorpay_client.configured` | `test_payments_not_configured_fails_closed_and_live_keys_are_refused` |
+| Reconcile with no webhook; provider outage changes nothing | `billing.tick` in the monitor role | `test_the_reconcile_job_*` |
+| Migration 0023 additive | `0023_payments.py` | `test_migrations.py` |
+
+Not done / open: real Razorpay test-mode run needs the keys in backend/.env (tests use a fake transport); webhook needs a public address (reconcile covers it meanwhile); refunds policy text is a placeholder; Slack webhook alerts for Business are not built.
+
+**Real Razorpay checkout not yet verified. Billing stays off until it is.** `BILLING_ENABLED` defaults to false. While it is false: the Upgrade buttons say "Paid plans coming soon"; checkout, check payment, cancel, change plan, the webhook and the admin refresh all refuse with a plain message and never contact Razorpay; the reconcile job does not run. Plans and limits from `plans.json` still apply (an admin can change a user's plan by hand; the 7-day choice of which websites stay active still works). Tests: `tests/test_billing_off.py`, `billing.test.js`. To switch it on after a successful real checkout: set `BILLING_ENABLED=true` in `backend/.env` and restart.
+

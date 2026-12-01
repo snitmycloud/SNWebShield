@@ -79,7 +79,7 @@ def run_due(db, now: datetime | None = None, limit: int | None = None) -> dict:
     now = now or utc_now()
     limit = limit or settings.scheduled_scans_per_tick
     result = {"queued": 0, "skipped": 0, "errors": 0}
-    sites = db.scalars(select(Website).where(Website.verification_status == "verified", Website.removed_at.is_(None),
+    sites = db.scalars(select(Website).where(Website.verification_status == "verified", Website.removed_at.is_(None), Website.read_only.is_(False),
                                              Website.owner_id.is_not(None), Website.domain.is_not(None)).order_by(Website.id))
     for website in list(sites):
         if result["queued"] >= limit:

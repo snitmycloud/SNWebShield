@@ -128,6 +128,7 @@ export function scanNowText(scanNow) {
   if (!scanNow) return "";
   if (scanNow.reason === "not_verified") return "Verify ownership to scan.";
   if (scanNow.reason === "scan_running") return "A scan is running.";
+  if (scanNow.reason === "read_only") return "Read-only: above your plan limit.";
   const left = scanNow.remaining;
   if (left <= 0) return "No scans left today";
   return `${left} of ${scanNow.limit} scan${scanNow.limit === 1 ? "" : "s"} left today`;

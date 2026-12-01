@@ -45,8 +45,8 @@ test("links from alert emails open the website, the finding or the alert setting
   assert.deepEqual(parseHash("#/websites/3/tab/report/print"), { page: "websites", openId: 3, finding: null, tab: "report", print: true });
   assert.equal(parseHash("#/websites/3/tab/detect/print").print, false);   // only the report can open the print dialog
   assert.equal(parseHash("#/websites/3/tab/nonsense").tab, null);
-  assert.deepEqual(parseHash("#/settings/alerts/site_down_up"), { page: "settings", alert: "site_down_up" });
-  assert.deepEqual(parseHash("#/settings"), { page: "settings", alert: null });
+  assert.deepEqual(parseHash("#/settings/alerts/site_down_up"), { page: "settings", alert: "site_down_up", billing: false });
+  assert.deepEqual(parseHash("#/settings"), { page: "settings", alert: null, billing: false });
   for (const bad of ["", "#", "#/admin", "#/websites/x", "#/websites/", "#/../etc"]) assert.equal(parseHash(bad), null);
 });
 

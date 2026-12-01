@@ -45,7 +45,7 @@ export function parseHash(hash) {
     const tab = parts[2] === "tab" && SITE_TABS.includes(parts[3]) ? parts[3] : parts[2] === "findings" ? "vulnerabilities" : null;
     return { page: "websites", openId: Number(parts[1]), finding: parts[2] === "findings" ? parts[3] || null : null, tab, print: tab === "report" && parts[4] === "print" };
   }
-  if (parts[0] === "settings") return { page: "settings", alert: parts[1] === "alerts" ? parts[2] || null : null };
+  if (parts[0] === "settings") return { page: "settings", alert: parts[1] === "alerts" ? parts[2] || null : null, billing: parts[1] === "billing" };
   return null;
 }
 
