@@ -860,3 +860,17 @@ Open: no real benchmark run yet (needs your Nessus/OpenVAS exports); testphp.vul
 
 Not done: the dev-only login token tool (later, as agreed); a production start-up checklist (secrets, CORS origins) is not enforced by code yet.
 
+## Exploit data and wrong-result reports (feat/intel-and-reports, migration 0024)
+
+| Requirement | Where | Test |
+|---|---|---|
+| CISA KEV and EPSS from fixed hosts with the NVD safeguards; only CVE ids sent; daily refresh; failure keeps old data; a collapsed list is rejected | `vuln_sources.py` (HOSTS), `services/intel.py`, monitor `intel` job | `test_intel.py` (refresh, broken entries, shrink guard, batches of 100, partial failure, tick timing, host list) |
+| No data or data older than 7 days is "unavailable", never "not exploited" | `intel.annotate` | `test_without_data_or_with_old_data...`, API stale test, admin view |
+| Findings carry KEV/EPSS, KEV first, score and counts unchanged | `routes/websites.py` | `test_findings_carry_kev_and_epss...` |
+| ONE grouped KEV alert per website per day for Needs checking; own alert for confirmed; announced once; off switch; no data no alert | `alerts.kev_after_scan` | `test_many_matches_under_needs_checking...`, next-day, switched-off, stale |
+| Report a wrong result: owner only, every finding, one open per finding, 20 a day, untrusted comment, audited, never changes scan | `services/finding_reports.py`, `routes/finding_reports.py` | `test_finding_reports.py` |
+| Admin review list, per-check summary, CSV safe against formulas, admin only | same | review and export tests |
+| UI: badge, EPSS, Fix first, report form, admin review, exploit data panel | `FindingsPanel.jsx`, `FixFirst.jsx`, `ReportWrong.jsx`, `ReportReview.jsx` | `intel.test.js` |
+
+Open: KEV/EPSS data is only as good as the two public sources; EPSS gives no score for very new CVEs ("missing").
+

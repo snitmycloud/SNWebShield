@@ -17,7 +17,7 @@ from app.models.scan import Scan, ScanFinding, ScanObservation, ScanPort, ScanTe
 from app.models.website import Website
 from app.schemas.website import AcceptRiskRequest, ManualVerifyRequest, RemoveRequest, ScanRequest, VerifyRequest, WebsiteCreate
 from app.services import job_engine as engine
-from app.services import comparison, finding_states, ownership, plans, scans, score_history, scheduling, scoring, uptime
+from app.services import comparison, finding_states, intel, ownership, plans, scans, score_history, scheduling, scoring, uptime
 from app.services.domains import DomainError, normalize_domain
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
@@ -46,6 +46,14 @@ def scan_summary(db: Session, scan: Scan | None) -> dict | None:
         return bool(state and (state.status == "fixed" or finding_states.accepted_active(state, now)))
     summary = scoring.summarize([{"severity": r[0], "confidence": r[1], "group": r[2], "fingerprint": r[3]} for r in rows],
                                 incomplete=scan.status == "incomplete", excluded=set_aside)
+    cves = [c for c in db.scalars(select(ScanFinding.cve_id).where(ScanFinding.scan_id == scan.id, ScanFinding.cve_id.is_not(None)))]
+    if cves:   # actively exploited (CISA KEV) matches, shown beside the counts; never part of the score
+        listed = intel.listed_cves(db, cves)
+        listed_rows = db.execute(select(ScanFinding.confidence, ScanFinding.fingerprint).where(ScanFinding.scan_id == scan.id, ScanFinding.cve_id.in_(listed))).all() if listed else []
+        listed_rows = [r for r in listed_rows if not set_aside({"fingerprint": r[1]})]
+        summary["kev"] = {"confirmed": sum(1 for r in listed_rows if r[0] == "confirmed"), "possible": sum(1 for r in listed_rows if r[0] != "confirmed")}
+    else:
+        summary["kev"] = {"confirmed": 0, "possible": 0}
     summary["accepted"] = sum(1 for r in rows if finding_states.accepted_active(states.get(r[3]), now))
     summary["fixed"] = sum(1 for r in rows if (states.get(r[3]) is not None and states[r[3]].status == "fixed"))
     summary["changes"] = comparison.compare(db, scan)["counts"] if scan.status in ("completed", "incomplete") else None
@@ -336,6 +344,7 @@ def scan_detail(website_id: int, scan_id: str, account: Admin = Depends(get_curr
     is_latest = latest is not None and latest.id == scan.id
     states = finding_states.states_for(db, website.id) if is_latest else {}
     now = utc_now()
+    intel_by_cve = intel.annotate(db, [f.cve_id for f in stored], now)   # CISA KEV and EPSS, read now (a list entry added today shows today, without a rescan)
     findings = sorted(({"id": f.id, "fingerprint": f.fingerprint, "kind": f.kind, "check_id": f.check_id, "title": f.title,
                         "location": f.location, "port": f.port, "severity": f.severity, "confidence": f.confidence, "group": f.group,
                         "scored": f.confidence == "confirmed" and f.severity != "info" and (f.fingerprint not in states or finding_states.view(states[f.fingerprint], now)["status"] == "open"),
@@ -344,8 +353,8 @@ def scan_detail(website_id: int, scan_id: str, account: Admin = Depends(get_curr
                         "you_should_have": f.you_should_have, "cve_id": f.cve_id, "cvss_score": f.cvss_score,
                         "cvss_vector": f.cvss_vector, "affected_range": f.affected_range, "first_fixed": f.first_fixed,
                         "why": f.why, "how_to_fix": f.how_to_fix, "evidence": f.evidence, "caveat": f.caveat,
-                        "sources": f.sources or [], "details": f.details or {}} for f in stored),
-                      key=lambda f: (SEVERITY_ORDER.get(f["severity"], 9), f["group"] != "findings", -(f["cvss_score"] or 0), f["title"]))
+                        "sources": f.sources or [], "details": f.details or {}, "intel": intel_by_cve.get(f.cve_id)} for f in stored),
+                      key=lambda f: ((f["intel"] or {}).get("kev_status") != "listed", SEVERITY_ORDER.get(f["severity"], 9), f["group"] != "findings", -(f["cvss_score"] or 0), f["title"]))
     return {
         "scan": scans.serial(scan), "domain": website.domain, "findings": findings, "summary": scan_summary(db, scan), "test_target": scans.is_test_target(website),
         "ports": [{"port": p.port, "state": p.state, "service": p.service, "product": p.product, "version": p.version,

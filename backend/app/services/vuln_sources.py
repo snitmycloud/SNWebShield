@@ -24,8 +24,10 @@ from app.core.config import settings
 from app.services import ip_policy
 from app.services.ownership import _PinnedHTTPS
 
-HOSTS = {"nvd": "services.nvd.nist.gov", "osv": "api.osv.dev"}
-USER_AGENT = "SNWebShield/1.0 (vulnerability look-up; software name and version only)"
+HOSTS = {"nvd": "services.nvd.nist.gov", "osv": "api.osv.dev",
+         "kev": "www.cisa.gov",       # CISA Known Exploited Vulnerabilities: one public list, nothing is sent about any website
+         "epss": "api.first.org"}    # FIRST EPSS: only CVE ids are sent
+USER_AGENT = "SNWebShield/1.0 (vulnerability look-up; software name and version, CVE ids and public lists only)"
 MAX_RETRIES = 2
 RETRY_AFTER_CAP = 10.0
 BREAKER_FAILURES = 3

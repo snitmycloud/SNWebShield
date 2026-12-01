@@ -3,6 +3,8 @@ import Logo from "./Logo.jsx";
 import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
 import { SEVERITY_LABEL, cvssText, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
+import FixFirst from "./FixFirst.jsx";
+import { KEV_LABEL, intelInfo } from "./lib/intel.js";
 import { REPORT_DISCLAIMER, certificateView, gradeView, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
 
 // The website report. Everything from a scan is untrusted text and is shown escaped (React escapes it).
@@ -19,6 +21,8 @@ function FindingBlock({ finding, possible }) {
       {finding.state && finding.state.status !== "open" && <div className="sw-fd-row"><dt>State</dt><dd>{stateText(finding)}{finding.state.accepted?.reason ? ` — ${finding.state.accepted.reason}` : ""}</dd></div>}
       {reportFields(finding).map(row => <div className="sw-fd-row" key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
       {finding.cvss_score != null && <div className="sw-fd-row"><dt>Score details</dt><dd>{cvssText(finding)}</dd></div>}
+      {intelInfo(finding)?.kev && <div className="sw-fd-row"><dt>{KEV_LABEL}</dt><dd>{intelInfo(finding).kev.note} {intelInfo(finding).kev.due}</dd></div>}
+      {intelInfo(finding)?.epss && <div className="sw-fd-row"><dt>Chance of exploitation</dt><dd>{intelInfo(finding).epss.text.replace("Chance of exploitation in the next 30 days: ", "")} in the next 30 days</dd></div>}
       <div className="sw-fd-row"><dt>Source</dt><dd>{(finding.sources || []).map(sourceLabel).join(", ")}</dd></div>
     </dl>
   </article>;
@@ -68,6 +72,8 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     {(result.notes || []).map((note, i) => <p key={i} className={`sw-note-line ${note.tone || "info"}`}><Info size={15} />{note.text}</p>)}
     {unfinished.length > 0 && <div className="sw-cnc"><h4><AlertTriangle size={14} /> Could not check</h4>
       <ul>{unfinished.map(p => <li key={p.key}><b>{p.label}:</b> {p.text}</li>)}</ul></div>}
+
+    <FixFirst findings={data.findings || []} print />
 
     <h3 className="sw-report-h">{problemsHeading(problems.length)}</h3>
     {problems.length === 0 ? <p className="sw-none" data-testid="report-none">No confirmed problems from these checks. This does not prove that your website has no weaknesses.</p>

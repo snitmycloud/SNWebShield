@@ -15,6 +15,7 @@ import TrendChart from "./TrendChart.jsx";
 import AuditHistory from "./AuditHistory.jsx";
 import AlertSettings from "./AlertSettings.jsx";
 import BillingPanel, { BillingBanner, SubscriptionsPanel } from "./BillingPanel.jsx";
+import ReportReview, { ExploitDataPanel } from "./ReportReview.jsx";
 import WorkersPanel, { SitePricesPanel } from "./WorkersPanel.jsx";
 import Logo from "./Logo.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
@@ -453,6 +454,8 @@ function AdminView({ account }) {
     <Heading eyebrow="ADMIN" title="Users" text="Change plans and disable accounts. Every change is recorded in the audit log." />
     <SitePricesPanel />
     <SubscriptionsPanel />
+    <ExploitDataPanel />
+    <ReportReview />
     <WorkersPanel />
     {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
     <section className="panel table-panel"><div className="table-scroll"><table>

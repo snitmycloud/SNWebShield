@@ -48,7 +48,9 @@ export function vulnerabilitiesPillar(websites) {
   const scanned = websites.filter(s => verified(s) && s.summary);
   const counts = { critical: 0, high: 0, medium: 0, low: 0 };
   let needsChecking = 0;
+  const kev = { confirmed: 0, possible: 0 };
   for (const s of scanned) {
+    kev.confirmed += s.summary.kev?.confirmed || 0; kev.possible += s.summary.kev?.possible || 0;
     for (const level of Object.keys(counts)) counts[level] += s.summary.counts?.[level] || 0;
     needsChecking += s.summary.needs_checking || 0;
   }
@@ -56,7 +58,7 @@ export function vulnerabilitiesPillar(websites) {
   const worst = [...scanned].sort((a, b) => weight(b) - weight(a))[0] || null;
   const confirmed = counts.critical + counts.high + counts.medium + counts.low;
   return {
-    key: "vulnerabilities", title: "VULNERABILITIES", scanned: scanned.length, counts, needsChecking, confirmed,
+    key: "vulnerabilities", title: "VULNERABILITIES", scanned: scanned.length, counts, needsChecking, confirmed, kev,
     headline: scanned.length === 0 ? "Not scanned yet" : confirmed === 0 ? "No confirmed findings" : `${confirmed} open finding${confirmed === 1 ? "" : "s"}`,
     tone: scanned.length === 0 ? "muted" : counts.critical || counts.high ? "bad" : confirmed ? "warn" : "good",
     link: worst ? { id: worst.id, tab: "vulnerabilities" } : null,
