@@ -8,11 +8,16 @@ const STATUS_WORDS = {
   fixed: "Fixed by Ubuntu",
   not_affected: "Not affected on your Ubuntu release",
   not_applicable: "Does not apply to this server",
+  condition_not_met: "Its conditions are not met on this server",
   vulnerable_fix_exists: "Ubuntu has a fix; your version is older",
   esm_only: "Fixed only for Ubuntu Pro (ESM)",
   unfixed: "No fix from Ubuntu for your release",
   fix_exists_version_unknown: "Ubuntu has a fix; we cannot see your exact version",
 };
+
+// The source of each resolved line, in the words shown to the customer.
+const SOURCE_WORDS = { fixed: "Fixed by Ubuntu", not_affected: "Not affected (Ubuntu)", condition_not_met: "Condition not met (NVD)", not_applicable: "Not applicable (SNwebshield reviewed rule)" };
+export const sourceWords = status => SOURCE_WORDS[status] || "Resolved";
 
 export const statusWords = status => STATUS_WORDS[status] || "";
 
@@ -34,7 +39,7 @@ export function resolvedLine(item) {
   const epss = item?.intel?.epss_status === "available" ? epssText(item.intel.epss.score) : "";
   return {
     cve: item.cve, title: item.title || item.cve, severity: SEVERITY_ORDER.includes(item.severity) ? item.severity : "medium", cvss: typeof item.cvss_score === "number" ? item.cvss_score : null,
-    status: STATUS_WORDS[item.status] || "Resolved", installed: item.installed || "", fixedIn: item.fixed_in || "", source: item.source || "Ubuntu security data",
+    status: STATUS_WORDS[item.status] || "Resolved", installed: item.installed || "", fixedIn: item.fixed_in || "", source: sourceWords(item.status),
     reason: item.reason || "", kev, kevText: kev ? `${KEV_LABEL.replace(" – fix first", "")} (CISA) – but not applicable here: ${item.reason || STATUS_WORDS[item.status]}` : "", epss,
   };
 }
@@ -48,11 +53,13 @@ export function resolvedItems(list) {
 
 export function resolvedSummary(items) {
   if (!items.length) return "";
-  const fixed = items.filter(i => i.status === STATUS_WORDS.fixed).length, notAffected = items.length - fixed;
-  const kev = items.filter(i => i.kev).length;
+  const count = status => items.filter(i => i.status === STATUS_WORDS[status]).length;
   const parts = [];
-  if (fixed) parts.push(`${fixed} fixed according to the version your server reports`);
-  if (notAffected) parts.push(`${notAffected} not affecting your release`);
+  if (count("fixed")) parts.push(`${count("fixed")} fixed according to the version your server reports`);
+  if (count("not_affected")) parts.push(`${count("not_affected")} not affecting your release`);
+  if (count("condition_not_met")) parts.push(`${count("condition_not_met")} whose conditions are not met on this server`);
+  if (count("not_applicable")) parts.push(`${count("not_applicable")} not applicable (reviewed rule)`);
+  const kev = items.filter(i => i.kev).length;
   return `${parts.join(", ")}${kev ? `. ${kev} of them ${kev === 1 ? "is" : "are"} on CISA's actively exploited list, so you can see we did not miss ${kev === 1 ? "it" : "them"}` : ""}.`;
 }
 

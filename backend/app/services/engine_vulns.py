@@ -260,6 +260,7 @@ def resolved_record(item: identify_items.Item, advisory: dict, dv) -> dict:
 # --- Unpatched CVEs of one product: one grouped finding, scored once ------------------------------------------------------------------------
 
 GROUP_LIMIT = 100
+UNCLASSIFIED_CRITICAL_CVSS = 9.0
 
 
 def fold_into_group(item: identify_items.Item, finding: Finding, dv, decision) -> dict:
@@ -296,6 +297,9 @@ def group_finding(item: identify_items.Item, entries: list[dict], listed: set, d
         entry["kev"] = entry["cve"] in listed
     reasons = [f"{e['cve']}: " + ("on the CISA list of actively exploited vulnerabilities" if e["kev"] else "affects the service itself in its default setup")
                for e in entries if e["kev"] or e["component"] == "server_default"]
+    # a CVE nobody has classified yet might be the service itself in its default setup: a critical score is not left at High
+    reasons += [f"{e['cve']}: includes a critical vulnerability not yet classified" for e in entries
+                if e["component"] is None and not e["kev"] and isinstance(e["cvss_score"], (int, float)) and e["cvss_score"] >= UNCLASSIFIED_CRITICAL_CVSS]
     severity = "critical" if reasons else "high"
     by_part = {name: sum(1 for e in entries if e["component"] == name) for name in ("server_default", "configured", "client")}
     by_part["not_classified"] = sum(1 for e in entries if e["component"] is None)
@@ -313,6 +317,16 @@ def group_finding(item: identify_items.Item, entries: list[dict], listed: set, d
         caveat="The list inside shows which of these are about client tools or need a feature switched on." if by_part["client"] or by_part["configured"] else None,
         sources=["snwebshield"],
         details={"group": {"count": n, "items": entries[:GROUP_LIMIT], "by_part": by_part, "critical_because": reasons, "release": getattr(dv, "release", None), "package": getattr(dv, "package", None)}})
+
+
+def condition_record(item: identify_items.Item, advisory: dict) -> dict:
+    """One line of the resolved list for a CVE whose NVD conditions clearly do not hold for this server (for example Alpine-only, and this is Ubuntu)."""
+    verdict = conditions.assess(advisory, item.version, conditions.facts_for(item.family, item.context_text))
+    words = [w for w in verdict.get("dropped_because", []) if isinstance(w, str)]
+    reason = ("NVD says this applies only " + ("if " + " and ".join(words) if words else "in a setup") + ", which is not the case for this server.")
+    severity, score = _severity(advisory)
+    return {"cve": advisory["id"], "title": f"{item.display} {item.version} ({advisory['id']})", "severity": severity, "cvss_score": score, "status": "condition_not_met",
+            "installed": None, "fixed_in": None, "release": None, "package": None, "source": "NVD conditions", "reason": reason[:300], "pro_only": False}
 
 
 def not_applicable_record(item: identify_items.Item, advisory: dict, decision, dv) -> dict:
@@ -434,6 +448,7 @@ class VulnerabilityEngine(engines.Engine):
                     continue
                 if finding is None:   # NVD's own conditions clearly do not hold for this server (for example: Alpine-only, and this is Ubuntu)
                     dropped += 1
+                    resolved.append(condition_record(item, advisory))      # listed, with the reason: nothing is silently left out
                     continue
                 decision = cve_components.classify(advisory["id"], advisory.get("description"), item.key)
                 if decision is not None and decision.component == "not_applicable":   # only a reviewed per-CVE override can do this

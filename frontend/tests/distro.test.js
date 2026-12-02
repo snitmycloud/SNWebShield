@@ -21,14 +21,14 @@ test("each Ubuntu verdict has plain words and the technical details show the ins
   for (const odd of [null, undefined, {}, { details: {} }, { details: { distro: "x" } }, { details: { distro: { status: "something-new" } } }]) assert.equal(distroInfo(odd), null);
 });
 
-test("the Resolved by Ubuntu list says 'fixed according to the version your server reports' and shows installed, fixed-in or not-affected, and the source", () => {
+test("the Resolved or not applicable list says 'fixed according to the version your server reports' and shows installed, fixed-in or not-affected, and the source", () => {
   const line = resolvedLine({ cve: "CVE-2018-15473", title: "OpenSSH 6.6.1p1 (CVE-2018-15473)", severity: "medium", cvss_score: 5.3, status: "fixed", installed: "1:6.6p1-2ubuntu2.13", fixed_in: "1:6.6p1-2ubuntu2.11",
     source: "Ubuntu security data", reason: "Fixed according to the version your server reports (1:6.6p1-2ubuntu2.13): Ubuntu fixed it in 1:6.6p1-2ubuntu2.11." });
   assert.equal(line.status, "Fixed by Ubuntu");
   assert.match(line.reason, /Fixed according to the version your server reports/);
   assert.equal(line.installed, "1:6.6p1-2ubuntu2.13");
   assert.equal(line.fixedIn, "1:6.6p1-2ubuntu2.11");
-  assert.equal(line.source, "Ubuntu security data");
+  assert.equal(line.source, "Fixed by Ubuntu");
   assert.equal(line.kev, false);
   const na = resolvedLine({ cve: "CVE-2021-40438", status: "not_affected", reason: "Ubuntu says 14.04 is not affected (code not present).", source: "Ubuntu security tracker", severity: "critical", intel: kev });
   assert.equal(na.status, "Not affected on your Ubuntu release");
@@ -64,12 +64,12 @@ test("the admin sees when Ubuntu's data was updated and a loud warning when it i
   assert.match(stale.text, /STALE: older than 14 days, not used/);
 });
 
-test("the pages show Resolved by Ubuntu and the Ubuntu details, and never say 'probably fixed'", () => {
+test("the pages show Resolved or not applicable and the Ubuntu details, and never say 'probably fixed'", () => {
   const read = name => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf-8");
   assert.match(read("FindingsPanel.jsx"), /<ResolvedByDistro items=\{resolved\} \/>/);
   assert.match(read("ReportView.jsx"), /<ResolvedByDistro items=\{data\.resolved_by_distro \|\| \[\]\} print \/>/);
   assert.match(read("Console.jsx"), /resolved=\{data\.resolved_by_distro \|\| \[\]\}/);
-  assert.match(read("ResolvedByDistro.jsx"), /Resolved by Ubuntu \(\{items\.length\}\)/);
+  assert.match(read("ResolvedByDistro.jsx"), /Resolved or not applicable \(\{items\.length\}\)/);
   for (const file of ["lib/distro.js", "ResolvedByDistro.jsx", "FindingsPanel.jsx", "ReportView.jsx"]) assert.ok(!/probably fixed/i.test(read(file)), file);
   assert.ok(!/dangerouslySetInnerHTML/.test(read("ResolvedByDistro.jsx")));
 });
@@ -92,4 +92,16 @@ test("a not-applicable resolved line says why, and a grouped finding lists its C
   const read = name => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf-8");
   assert.match(read("FindingsPanel.jsx"), /data-testid="group-list"/);
   assert.ok(!/dangerouslySetInnerHTML/.test(read("FindingsPanel.jsx")) && !/dangerouslySetInnerHTML/.test(read("ReportView.jsx")));
+});
+
+test("each resolved item shows its own source in the agreed words and the summary counts each kind", async () => {
+  const { sourceWords } = await import("../src/lib/distro.js");
+  assert.deepEqual(["fixed", "not_affected", "condition_not_met", "not_applicable", "something-new"].map(sourceWords),
+    ["Fixed by Ubuntu", "Not affected (Ubuntu)", "Condition not met (NVD)", "Not applicable (SNwebshield reviewed rule)", "Resolved"]);
+  const items = resolvedItems([{ cve: "CVE-2019-0001", status: "fixed" }, { cve: "CVE-2019-0002", status: "not_affected" }, { cve: "CVE-2026-123158", status: "condition_not_met", reason: "NVD says this applies only if the server runs Alpine Linux, which is not the case for this server." },
+    { cve: "CVE-2026-59998", status: "not_applicable", reason: "Windows AD only" }]);
+  assert.deepEqual(Object.fromEntries(items.map(i => [i.cve, i.source])), { "CVE-2019-0001": "Fixed by Ubuntu", "CVE-2019-0002": "Not affected (Ubuntu)", "CVE-2026-123158": "Condition not met (NVD)", "CVE-2026-59998": "Not applicable (SNwebshield reviewed rule)" });
+  assert.equal(items.find(i => i.cve === "CVE-2026-123158").status, "Its conditions are not met on this server");
+  const summary = resolvedSummary(items);
+  assert.match(summary, /1 fixed according to the version your server reports, 1 not affecting your release, 1 whose conditions are not met on this server, 1 not applicable \(reviewed rule\)/);
 });

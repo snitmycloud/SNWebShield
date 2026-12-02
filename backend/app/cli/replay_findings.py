@@ -88,7 +88,7 @@ def main(argv=None) -> int:
         resolved = after.detail["resolved_by_distro"]
         print(f"Replay of scan {args.scan_id[:8]} on {site.domain}. Ubuntu data: {distro_data.state_view(db)['ubuntu']['records']} records, fresh={distro_data.fresh(db)}.\n")
         print(f"BEFORE (Ubuntu data off): {len(b)} CVE findings: confirmed {sum(f.confidence == 'confirmed' for f in b)}, possible (Needs checking) {sum(f.confidence != 'confirmed' for f in b)}.")
-        print(f"AFTER  (Ubuntu data on):  {len(a)} CVE findings shown + {len(resolved)} resolved by Ubuntu.")
+        print(f"AFTER  (Ubuntu data on):  {len(a)} CVE findings shown + {len(resolved)} resolved or not applicable.")
         print(f"   still Needs checking: {sum(f.confidence != 'confirmed' for f in a)}  (package version not visible: {d['version_unknown']}, no Ubuntu data for it: {d['unknown']})")
         print(f"   unpatched according to Ubuntu (no fix / fix only in Pro / older than the fix): {d['confirmed']}, counted ONCE in a grouped finding per product")
         comp = after.detail.get("components", {})
@@ -97,7 +97,7 @@ def main(argv=None) -> int:
             print(f"   GROUPED FINDING [{g.severity.upper()}, scored once]: {g.title}")
             for i in g.details["group"]["items"]:
                 print(f"      {i['cve']}  {i['severity']:8}  {i['component'] or 'not classified':14}  {i['label'] or '-'}  ({i['feature'] or 'no feature named'}){'  CISA' if i.get('kev') else ''}")
-        print(f"   resolved: fixed {sum(r['status'] == 'fixed' for r in resolved)}, not affected {sum(r['status'] == 'not_affected' for r in resolved)}, not applicable (reviewed rule) {sum(r['status'] == 'not_applicable' for r in resolved)}")
+        print(f"   resolved: fixed {sum(r['status'] == 'fixed' for r in resolved)}, not affected {sum(r['status'] == 'not_affected' for r in resolved)}, not applicable (reviewed rule) {sum(r['status'] == 'not_applicable' for r in resolved)}, condition not met (NVD) {sum(r['status'] == 'condition_not_met' for r in resolved)}")
         print(f"   lookups to Ubuntu's website: {d['fallback_requests']} ({d.get('fallback_failed', 0)} failed or timed out; budget left unused for {d['budget_exhausted']} CVEs); dropped by NVD conditions: {after.detail.get('dropped_by_condition')}")
         print(f"\nWebsite score (all checks: {len(stored_other)} findings from the other checks + the CVE findings above):")
         for label, sm in (("BEFORE", before_summary), ("AFTER", after_summary)):

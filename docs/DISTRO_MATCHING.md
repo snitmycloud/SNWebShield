@@ -24,7 +24,7 @@ Linux distributions fix security problems **without changing the upstream versio
 | Affected, no fix (needed, deferred, ignored: release ended) | **Confirmed** | **Confirmed** (affected whatever the version) |
 | No data, ambiguous, cannot compare | stays Needs checking | stays Needs checking |
 - Never "probably fixed". "Fixed" always means **"fixed according to the version your server reports"**.
-- **Resolved by Ubuntu (N)**: resolved CVEs are not findings and not counted, but are listed (collapsed) in the Findings tab and in the report with the installed version, the fixed-in or not-affected status and the source. A **CISA-listed** one leaves "Fix first" but stays there with its badge and the reason, so nobody thinks it was missed.
+- **Resolved or not applicable (N)**: resolved CVEs are not findings and not counted, but are listed (collapsed) in the Findings tab and in the report with the installed version, the status and the source of each one: "Fixed by Ubuntu", "Not affected (Ubuntu)", "Condition not met (NVD)" or "Not applicable (SNwebshield reviewed rule)". A **CISA-listed** one leaves "Fix first" but stays there with its badge and the reason, so nobody thinks it was missed.
 - **Confirmed** by Ubuntu's data counts in the score like any confirmed finding. End-of-life releases say so ("Ubuntu 14.04 stopped receiving free security updates in April 2019. Fixes after that exist only with Ubuntu Pro (ESM)").
 - A server behind a proxy/CDN, a disputed CVE or an unscored one is never confirmed by this.
 
@@ -55,3 +55,7 @@ Ubuntu's data says a CVE is **not fixed on this server** (no fix, fix only in Ub
 - **Labels** (Needs checking, not scored): *"Affects client tools on the server, not the SSH service itself"* and *"Applies only if this feature is configured"* (with the feature named, for example "GSSAPI (Kerberos) login").
 - **One grouped finding per product:** "OpenSSH has N known vulnerabilities that are not fixed on this server – update OpenSSH or upgrade the OS". Confirmed, scored **once**, **High**; **Critical** if any of them is on the CISA KEV list or a reviewed override says it affects the service itself in its default setup (`server_default`). A CVE with no rule is counted in the group and listed, never hidden; the group shows how many are "not classified". The individual CVEs stay listed (Needs checking, with their label, CISA-listed ones first so "Fix first" keeps them) and inside the group.
 - Proof on the stored scanme scan: `docs/proof/component-replay.txt` (8 CVEs grouped: 4 client tools, 4 configuration-dependent; CVE-2026-59998, Windows AD only, resolved with its reason; **7 confirmed problems, score 63, grade C**).
+
+### Follow-up (component-v2)
+- An **unclassified** CVE (no override, no keyword rule) with CVSS 9.0 or higher makes the group Critical, with the reason "includes a critical vulnerability not yet classified". Classified ones (reviewed as client tool or configuration-dependent) never do.
+- The list is now headed **"Resolved or not applicable (N)"**, and CVEs that NVD's own conditions rule out (for example Alpine-only on an Ubuntu server) are listed there with the reason instead of only being counted.

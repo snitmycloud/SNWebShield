@@ -1,7 +1,7 @@
 Replay of scan d37166b0 on scanme.nmap.org. Ubuntu data: 7537 records, fresh=True.
 
 BEFORE (Ubuntu data off): 100 CVE findings: confirmed 0, possible (Needs checking) 100.
-AFTER  (Ubuntu data on):  80 CVE findings shown + 32 resolved by Ubuntu.
+AFTER  (Ubuntu data on):  80 CVE findings shown + 39 resolved or not applicable.
    still Needs checking: 80  (package version not visible: 91, no Ubuntu data for it: 37)
    unpatched according to Ubuntu (no fix / fix only in Pro / older than the fix): 8, counted ONCE in a grouped finding per product
    by part: client tools 4, only if a feature is configured 4, dropped as not applicable 1
@@ -14,7 +14,7 @@ AFTER  (Ubuntu data on):  80 CVE findings shown + 32 resolved by Ubuntu.
       CVE-2026-59995  medium    client          Affects client tools on the server, not the SSH service itself  (the sftp command)
       CVE-2026-59997  medium    configured      Applies only if this feature is configured  (the built-in SFTP service (internal-sftp))
       CVE-2026-73282  medium    client          Affects client tools on the server, not the SSH service itself  (the ssh command (remote forwarding))
-   resolved: fixed 15, not affected 16, not applicable (reviewed rule) 1
+   resolved: fixed 15, not affected 16, not applicable (reviewed rule) 1, condition not met (NVD) 7
    lookups to Ubuntu's website: 0 (0 failed or timed out; budget left unused for 0 CVEs); dropped by NVD conditions: 7
 
 Website score (all checks: 11 findings from the other checks + the CVE findings above):
@@ -29,6 +29,7 @@ Fix first (AFTER):
    CVE-2024-38475  EPSS 78%  may apply  Apache HTTP Server 2.4.7 has a known vulnerability (CVE
 
 CISA-listed but resolved by Ubuntu (still visible under Resolved by Ubuntu):
+   CVE-2026-123158  condition_not_met: NVD says this applies only if the server runs Alpine Linux, which is not the case for this server.
    CVE-2021-40438  not_affected: Ubuntu says 14.04 is not affected (code not present).
 
 Wrote C:\Users\nalav\AppData\Local\Temp\claude\cde164632b0f4e69\16d727b5-4fbb-4912-adce-8df77f9d5178\scratchpad\replay_distro.json
