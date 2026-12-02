@@ -1,5 +1,6 @@
 """Matching WordPress components against Wordfence records, the findings built from them, and the engine (not applicable / could not check / findings / limits)."""
 import asyncio
+import json
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -101,7 +102,8 @@ def test_an_unknown_version_with_published_vulnerabilities_is_needs_checking_nev
     assert a.status == "unknown_version" and not a.confident
     f = wp_match.build_finding(a, "example.com", 443, set())
     assert f.confidence == "possible" and f.severity == "medium" and "could not read its version" in f.title and not f.scored
-    assert f.details["setup"]["label"] == "Version not visible" and "check the installed version" in f.how_to_fix
+    assert f.details["setup"]["label"] == "Version unknown – includes up to High vulnerabilities" and "check the installed version" in f.how_to_fix      # R1 is 6.4, R2 is 8.8
+    assert f.details["wp"]["worst_severity"] == "high" and "The worst published problem for some versions of this plugin is High." in f.caveat
 
 
 def test_informational_records_are_never_matched_or_scored():
@@ -336,3 +338,25 @@ def test_a_hostile_page_cannot_make_the_wordpress_check_slow():
     for page in pages:
         wp_detect.parse_page(page, "example.com")
     assert time.process_time() - started < 5      # bounded work: the two markers are looked for, and at most 300 characters are read each way
+
+
+@pytest.mark.parametrize("records, kev, worst", [
+    ([rec(1, 9.8, "Critical")], set(), "Critical"),
+    ([rec(1, 3.1), rec(2, 9.0)], set(), "Critical"),
+    ([rec(1, 7.5), rec(2, 5.0)], set(), "High"),
+    ([rec(1, 5.5), rec(2, 3.0)], set(), "Medium"),
+    ([rec(1, 3.0)], set(), "Low"),
+    ([rec(1, 3.1, cve="CVE-2026-0001")], {"CVE-2026-0001"}, "Critical"),      # a CISA-listed record makes the worst Critical
+])
+def test_an_unknown_version_finding_shows_the_worst_possible_severity_as_a_label_but_stays_medium_and_unscored(records, kev, worst):
+    f = wp_match.build_finding(wp_match.assess(comp(None, source=None), records), "example.com", 443, kev)
+    assert f.details["setup"]["label"] == f"Version unknown – includes up to {worst} vulnerabilities"
+    assert f.details["wp"]["worst_severity"] == worst.lower()
+    assert f.severity == "medium" and f.confidence == "possible" and not f.scored and f.group == "needs_checking"
+    assert f"is {worst}." in f.caveat and f.details["setup"]["text"] == f.caveat
+    assert ("actively exploited" in f.caveat) == bool(kev)
+
+
+def test_a_known_version_finding_does_not_get_that_label():
+    f = wp_match.build_finding(wp_match.assess(comp("3.1.0"), [rec(1, 9.8, "Critical")]), "example.com", 443, set())
+    assert "Version unknown" not in json.dumps(f.details) and f.severity == "critical"

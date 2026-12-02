@@ -53,7 +53,7 @@ def main(argv=None) -> int:
             else:
                 print(f"WordPress vulnerability data: FAILED ({result['reason']}); the old data is kept")
                 return 2
-        print(json.dumps({**wordfence_data.state_view(db), "requests_last_2_hours": wordfence_data.requests_since(db, 2),
+        print(json.dumps({**wordfence_data.state_view(db), "data": wordfence_data.data_facts(db), "requests_last_2_hours": wordfence_data.requests_since(db, 2),
                           "recent_requests": wordfence_data.recent_requests(db, 10)}, indent=1))
     return 0
 

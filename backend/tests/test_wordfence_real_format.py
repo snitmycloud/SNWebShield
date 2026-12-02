@@ -266,3 +266,33 @@ def test_the_real_format_sample_loads_through_the_download_and_the_core_record_m
         rows = [wd.row_dict(r) for r in wd.lookup(db, "core", "wordpress")]
     a = wp_match.assess(comp("wordpress", "6.4.2", "core", "generator"), rows)
     assert a.fixed_in == "6.4.15" and a.confident
+
+
+def test_status_facts_tell_a_version_2_load_from_an_old_one_and_say_when_the_next_download_is_due():
+    from datetime import timezone
+    data = feed_bytes(*ALL)
+    now = utc_now()
+    with SessionLocal() as db:
+        wd._state(db)
+        old = db.get(WpFeedState, "wordfence")
+        old.parser_version, old.last_attempt_at = 1, now - timedelta(hours=3)
+        db.commit()
+        before = wd.data_facts(db)
+        assert before["parser_version"] == 1 and before["expected_parser_version"] == 2 and before["loaded_at"] is None and before["longest_patched_list_stored"] == 0
+        assert before["next_download_due_at"] == (now - timedelta(hours=3) + timedelta(hours=24)).isoformat()
+        wd.refresh(db, now, opener=opener_for(CountingStream(data, headers={"content-length": str(len(data))})))
+        after = wd.data_facts(db)
+        assert after["parser_version"] == 2 and after["loaded_at"] == now.astimezone(timezone.utc).isoformat() and after["longest_patched_list_stored"] == 25 and after["longest_range_list_stored"] == 25
+        assert after["next_download_due_at"] == (now + timedelta(hours=24)).isoformat()
+
+
+def test_the_status_command_shows_the_data_facts_and_the_download_numbers(capsys):
+    from app.cli import wordfence_refresh as cli
+    data = feed_bytes(*ALL)
+    with SessionLocal() as db:
+        wd.refresh(db, opener=opener_for(CountingStream(data, headers={"content-length": str(len(data))})))
+    assert cli.main(["--status"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["data"]["parser_version"] == 2 and status["data"]["longest_patched_list_stored"] == 25 and status["wordfence"]["records"] == 7
+    last = status["recent_requests"][0]
+    assert last["bytes"] == len(data) and last["total_seconds"] is not None and last["records"] == 7 and last["outcome"] == "ok" and last["seconds_to_headers"] is not None

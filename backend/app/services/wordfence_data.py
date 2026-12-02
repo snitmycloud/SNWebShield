@@ -431,6 +431,29 @@ def fresh(db, now: datetime | None = None) -> bool:
     return bool(state and state.last_success_at and state.records and now - as_utc(state.last_success_at) < timedelta(days=STALE_DAYS))
 
 
+def next_download_at(db, now: datetime | None = None) -> datetime | None:
+    """When the monitor will start the next download: after the wait Wordfence asked for, otherwise a day after the last attempt (6 hours after a failed one)."""
+    state = db.get(WpFeedState, SOURCE)
+    wait = active_wait(db, now)
+    if wait is not None:
+        return wait
+    if state is None or state.last_attempt_at is None:
+        return None
+    return as_utc(state.last_attempt_at) + timedelta(hours=RETRY_AFTER_FAILURE_HOURS if state.last_error else 24)
+
+
+def data_facts(db) -> dict:
+    """What tells which parser loaded the rows: its version, when the last FULL download was, and the longest patched-version and range lists stored (the old parser cut
+    them at 10 and 50; real core records have 25 patched versions)."""
+    state = db.get(WpFeedState, SOURCE)
+    longest = lambda column: max((len(v or []) for v in db.scalars(select(column))), default=0)
+    next_at = next_download_at(db)
+    return {"parser_version": (state.parser_version if state else None), "expected_parser_version": PARSER_VERSION,
+            "loaded_at": as_utc(state.loaded_at).isoformat() if state and state.loaded_at else None,
+            "longest_patched_list_stored": longest(WpVulnerability.patched_versions), "longest_range_list_stored": longest(WpVulnerability.affected),
+            "next_download_due_at": next_at.isoformat() if next_at else None, "next_download_due_at_local": local_clock(next_at) if next_at else None}
+
+
 def recent_requests(db, limit: int = 10) -> list[dict]:
     return [{"at": as_utc(r.at).isoformat(), "trigger": r.trigger, "pid": r.pid, "outcome": r.outcome, "retry_after": r.retry_after, "seconds_to_headers": r.seconds,
              "bytes": r.bytes_read, "total_seconds": r.total_seconds, "records": r.records}
