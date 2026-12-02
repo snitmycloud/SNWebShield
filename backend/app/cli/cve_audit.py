@@ -15,7 +15,9 @@ Without an NVD key NVD allows 5 requests per 30 seconds, so about 10 minutes per
 """
 import argparse
 import json
+import os
 import time
+from datetime import datetime, timezone
 import sys
 from pathlib import Path
 
@@ -59,9 +61,16 @@ def nvd(params: dict) -> dict:
     return data
 
 
+def write_atomic(path: Path, text: str) -> None:
+    """Write a file so that a reader (or a cut-off run) sees either the old complete file or the new complete one: temp file, then rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(text, encoding="utf-8")
+    os.replace(temp, path)
+
+
 def save(out: Path, state: dict) -> None:
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
+    write_atomic(out, json.dumps(state, indent=1) + "\n")
 
 
 RETRY_UNREACHABLE = {"on": False}
@@ -109,21 +118,25 @@ def audit_distro(item, key: str, cand: dict, done: dict, state: dict, out: Path)
     return unreachable
 
 
-def main(argv=None) -> int:
+def _run(argv, result: dict) -> int:
     from app.core import environment
     if environment.refuse_in_production("cve_audit"):
+        result["reason"] = "refused_in_production"
         return 3
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scan-id", required=True)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--runs-dir", type=Path, help="where each run's log and summary go (default docs/accuracy/runs)")
     parser.add_argument("--retry-unreachable", action="store_true", help="ask Ubuntu again for the CVEs it could not answer in an earlier run")
     args = parser.parse_args(argv)
     RETRY_UNREACHABLE["on"] = args.retry_unreachable
+    result["scan_id"] = args.scan_id
     out = args.out or ROOT / "docs" / "accuracy" / f"cve-audit-{args.scan_id[:8]}.json"
     with SessionLocal() as db:
         scan = db.get(Scan, args.scan_id)
         if scan is None or scan.status not in ("completed", "incomplete"):
             print("That scan was not found or has not finished.")
+            result["reason"] = "scan_not_found_or_not_finished"
             return 2
         items = [i for i in items_from_scan(db, scan) if i.ecosystem == "cpe" and i.version]
     state = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {"candidates": {}, "rows": []}
@@ -164,6 +177,7 @@ def main(argv=None) -> int:
                 unverified += audit_distro(item, key, cand, done, state, out)
     except vuln_sources.SourceError as error:
         print(f"Stopped: NVD did not answer ({error.reason}). Run the same command again to continue; nothing checked so far is lost.")
+        result["reason"] = f"nvd_unavailable:{error.reason}"
         return 2
     if unverified:
         print(f"WARNING: Ubuntu's tracker did not answer for {unverified} CVEs (listed under tracker_unreachable): the scanner's verdict for them could NOT be compared. Run again later to fill the gap.")
@@ -171,7 +185,67 @@ def main(argv=None) -> int:
     state["final_counts"] = counts
     save(out, state)
     print(json.dumps(counts, indent=1))
-    return 4 if counts["engine_shows_but_wrong"] or counts["engine_hides_but_valid"] or counts.get("distro", {}).get("hard_disagreements") else 0
+    result["counts"] = counts
+    result["unreachable_count"] = len(counts.get("distro", {}).get("tracker_unreachable", []))
+    wrong = counts["engine_shows_but_wrong"] or counts["engine_hides_but_valid"] or counts.get("distro", {}).get("hard_disagreements")
+    result["reason"] = "disagreements_found" if wrong else ("completed_clean_with_unreachable_tracker_answers" if result["unreachable_count"] else "completed_clean")
+    return 4 if wrong else 0
+
+
+class _Tee:
+    """Everything printed goes to the screen and to this run's own log file (flushed per line, so a cut-off run leaves a readable log)."""
+    def __init__(self, screen, handle):
+        self.screen, self.handle = screen, handle
+
+    def write(self, text):
+        self.screen.write(text)
+        self.handle.write(text)
+        self.handle.flush()
+        return len(text)
+
+    def flush(self):
+        self.screen.flush()
+        self.handle.flush()
+
+
+def main(argv=None) -> int:
+    """One run = one new log file and one summary file (written atomically at the very end, with the exit code and the reason).
+    A run that is cut off has a log but no summary, so a missing or old summary can never be mistaken for this run's result."""
+    import traceback
+    from app.core import environment
+    if environment.refuse_in_production("cve_audit"):      # nothing is written in production, not even a log
+        return 3
+    argv = list(sys.argv[1:] if argv is None else argv)
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--scan-id")
+    pre.add_argument("--runs-dir", type=Path)
+    pre.add_argument("--out", type=Path)
+    known, _ = pre.parse_known_args(argv)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    runs = known.runs_dir or ((known.out.parent / "runs") if known.out else ROOT / "docs" / "accuracy" / "runs")
+    base = f"cve-audit-{(known.scan_id or 'unknown')[:8]}-{stamp}"
+    runs.mkdir(parents=True, exist_ok=True)
+    result = {"scan_id": known.scan_id, "started_at": stamp, "arguments": [a for a in argv if not a.startswith("--scan-id")], "reason": "interrupted"}
+    code = 1
+    screen = sys.stdout
+    with open(runs / f"{base}.log", "w", encoding="utf-8") as log:
+        sys.stdout = _Tee(screen, log)
+        try:
+            code = _run(argv, result)
+        except SystemExit as stop:      # argparse errors and the like
+            code = int(stop.code) if isinstance(stop.code, int) else 2
+            result["reason"] = "bad_arguments"
+        except KeyboardInterrupt:
+            code, result["reason"] = 130, "interrupted"
+        except Exception as error:
+            code, result["reason"] = 1, f"crashed:{type(error).__name__}"
+            print(traceback.format_exc(limit=3), flush=True)
+        finally:
+            sys.stdout = screen
+    result.update(exit_code=code, finished_at=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"), log_file=f"{base}.log")
+    write_atomic(runs / f"{base}.summary.json", json.dumps(result, indent=1) + "\n")
+    print(f"Run log: {runs / (base + '.log')}\nRun summary: {runs / (base + '.summary.json')}  (exit {code}: {result['reason']})")
+    return code
 
 
 if __name__ == "__main__":

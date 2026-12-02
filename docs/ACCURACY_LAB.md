@@ -67,6 +67,8 @@ Private lab targets (Metasploitable, DVWA, Juice Shop, old WordPress and old ser
 ```
 python -m app.cli.cve_audit --scan-id <scan id>
 ```
+Each run writes `runs/cve-audit-<id>-<time>.log` and, only at the very end and atomically, `runs/cve-audit-<id>-<time>.summary.json` (exit code and reason, counts). No summary file means the run was cut off. `--retry-unreachable` asks Ubuntu again for CVEs it could not answer earlier.
+
 Run it on a finished scan of a test target (for example the latest `scanme.nmap.org` scan) before each release, and after any change to vulnerability matching, conditions or scoring. It rebuilds the software the scan identified (ports, banners, headers, technologies) and what it could tell about the server (Ubuntu, Windows, ...), then:
 1. asks NVD for **all** CVEs that mention each product, including those where it is only what another product "runs on" (wider than what the scanner asks), and also asks the way the scanner does (`isVulnerable`);
 2. fetches every CVE by its own id and checks, with a version comparison written separately from the scanner's: the id exists, is not rejected, NVD lists the product as vulnerable, the version is inside a listed range, NVD's "running on / with" conditions against what we know about the server, and the score against NVD's primary score;

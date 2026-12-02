@@ -221,3 +221,33 @@ def test_a_tracker_that_does_not_answer_is_listed_as_not_compared_never_as_agree
     assert json.loads((tmp_path / "d.json").read_text(encoding="utf-8"))["final_counts"]["distro"]["tracker_unreachable"] == ["CVE-2016-0001"]
     assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "d.json"), "--retry-unreachable"]) == 0
     assert json.loads((tmp_path / "d.json").read_text(encoding="utf-8"))["final_counts"]["distro"]["tracker_unreachable"] == []
+
+
+def test_every_run_writes_its_own_log_and_an_atomic_summary_with_the_exit_reason(tmp_path, monkeypatch):
+    scan_id = scan_of_an_ubuntu_openssh()
+    seed_ubuntu_data(ubuntu_fix("CVE-2016-0001", "1:6.6p1-2ubuntu2.11"), ubuntu_fix("CVE-2016-0009", "1:6.6p1-2ubuntu2.10"))
+    fake_nvd(monkeypatch, [NORMAL], ["CVE-2016-0001"], [], tracker={"CVE-2016-0001": tracker_says("released", "1:6.6p1-2ubuntu2.11")})
+    monkeypatch.setattr(cli, "datetime", type("D", (), {"now": staticmethod(lambda tz=None: __import__("datetime").datetime(2026, 12, 2, 10, 0, int(next(clock)), tzinfo=tz))}))
+    clock = iter(range(10, 50))
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "a.json")]) == 0
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "a.json")]) == 0
+    summaries = sorted((tmp_path / "runs").glob("*.summary.json"))
+    logs = sorted((tmp_path / "runs").glob("*.log"))
+    assert len(summaries) == 2 and len(logs) == 2 and not list((tmp_path / "runs").glob("*.tmp"))      # a new file each run, no temp file left behind
+    s = json.loads(summaries[-1].read_text(encoding="utf-8"))
+    assert s["exit_code"] == 0 and s["reason"] == "completed_clean" and s["counts"]["distro"]["hard_disagreements"] == [] and s["log_file"] == logs[-1].name
+    assert "products with a version to audit" in logs[-1].read_text(encoding="utf-8")
+
+
+def test_a_disagreement_a_missing_scan_and_a_crash_are_each_named_in_the_summary(tmp_path, monkeypatch):
+    scan_id = scan_of_an_ubuntu_openssh()
+    seed_ubuntu_data(ubuntu_fix("CVE-2016-0001", "1:6.6p1-2ubuntu2.11"), ubuntu_fix("CVE-2016-0009", "1:6.6p1-2ubuntu2.10"))
+    fake_nvd(monkeypatch, [NORMAL], ["CVE-2016-0001"], [], tracker={"CVE-2016-0001": tracker_says("needed")})
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "x" / "a.json")]) == 4
+    assert cli.main(["--scan-id", "no-such-scan", "--out", str(tmp_path / "y" / "a.json")]) == 2
+    def boom(*a, **k):
+        raise RuntimeError("secret internals")
+    monkeypatch.setattr(cli, "items_from_scan", boom)
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "z" / "a.json")]) == 1
+    reasons = [json.loads(next((tmp_path / d / "runs").glob("*.summary.json")).read_text(encoding="utf-8"))["reason"] for d in ("x", "y", "z")]
+    assert reasons == ["disagreements_found", "scan_not_found_or_not_finished", "crashed:RuntimeError"]
