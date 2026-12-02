@@ -261,3 +261,11 @@ Passive detection of WordPress core, plugins and themes from the home page and a
 
 ## Compatibility with real websites
 SNwebshield aims never to give a false clean report: a maintenance, login, error or firewall-blocked page gives an **incomplete** scan with **no score**; rate limits are respected and the scan stops when blocked; same-site redirects are followed (max 3). Matrix and rules: `docs/COMPATIBILITY.md`. The scanner identifies itself as `SNwebshield-Scanner/<version> (+https://<SITE_DOMAIN>/scanner)`; set `SERVER_PUBLIC_IPS` in `backend/.env` to publish its addresses on `/scanner` (rebuild the frontend).
+
+## Run folder (the running app is separate from the editing folder)
+The app runs from `C:\SNWebShield-Run`, a second checkout that only ever holds `main` (its own Python environment, web build, `.env` and database).
+- One-time setup (no administrator): `scripts\setup-run-folder.ps1`
+- Switch the scheduled task (administrator): `C:\SNWebShield-Run\scripts\switch-to-run-folder.ps1 -Show` to preview, then without `-Show`
+- After a merge to main: `C:\SNWebShield-Run\scripts\update-run.ps1` (backs up the database, updates, rebuilds, migrates, restarts, checks health)
+
+After the switch the live data is the run folder's database; the editing folder keeps its own copy for development. Run status commands about the live app from `C:\SNWebShield-Run\backend`.
