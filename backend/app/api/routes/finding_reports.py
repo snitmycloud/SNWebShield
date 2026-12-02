@@ -77,6 +77,6 @@ def exploit_data(admin: Admin = Depends(require_platform_admin), db: Session = D
 @router.get("/admin/distro-data")
 def distro_data_state(admin: Admin = Depends(require_platform_admin), db: Session = Depends(get_db)):
     """Ubuntu security data used to decide whether a CVE is fixed in the package a server runs: freshness, records, last error."""
-    from app.services import distro_data
-    return distro_data.state_view(db)
+    from app.services import distro_data, wordfence_data
+    return {**distro_data.state_view(db), **wordfence_data.state_view(db)}
 

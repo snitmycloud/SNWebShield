@@ -893,3 +893,17 @@ Open: KEV/EPSS data is only as good as the two public sources; EPSS gives no sco
 
 Open: Debian follow-up; Red Hat family and Alpine not covered; Apache/nginx on Ubuntu mostly stay under Needs checking when only a "fixed in F" entry exists (the package version is not visible from outside).
 
+## WordPress plugins, themes and core (feat/wordpress, migration 0026, phases 1-3)
+
+| Requirement | Where | Tests |
+|---|---|---|
+| Wordfence Intelligence v3 feed: at most one download a day (failed attempt retried after 6 h), only when changed, stream-parsed in memory (any chunk border, multi-byte characters), per-record and total limits, 429 backoff with Retry-After (capped), all-or-nothing, shrink refusal, 14-day staleness, separate low-priority process, monitor job | `services/wordfence_data.py`, `cli/wordfence_refresh.py`, `monitor_role.py` | `test_wordfence_data.py` (39) |
+| The API key is only in `backend/.env` as `WORDFENCE_API_KEY`, sent only in the Authorization header to the fixed host `www.wordfence.com`, never logged, stored, printed or part of an error; nothing about any website is sent; no key = nothing requested | `config.py`, `vuln_sources.py`, `wordfence_data.refresh` | `test_wordfence_data.py` (key never appears in state, errors, rows, logs or output; no key makes no request) |
+| Every feed field is validated and clipped; unreadable ranges give no row (never "affects everything"); links only https on expected hosts | `wordfence_data.normalize` | `test_wordfence_data.py` |
+| Passive detection: home page assets (own host only), single GETs of public files through the pinned IP, validated slugs only, 120-request cap, cancellable, content-validated, soft-404 safe, unknown stays unknown | `services/wp_detect.py` | `test_wp_detect.py` (28, incl. a real loopback server through the pinned-IP fetcher) |
+| Matching: confirmed only from the software's own file, no conflict, in range, scored; labels for a file-address number, conflicting sources, unreadable ranges, unscored records, unknown version; the fix covers all records; no-fix text; informational never matched; WordPress version comparison | `services/wp_match.py`, `services/wpversion.py` | `test_wp_match.py` (32) |
+| One finding per component, scored once; Critical if CISA-listed; Info inventory line; step is "could not check" without data or at a limit; not applicable for non-WordPress | `engine_wordpress.py`, `identify.py` | `test_wp_match.py`, `test_detect_pipeline.py` (a WordPress site without data is incomplete, never clean) |
+| KEV/EPSS for the CVEs inside a plugin finding; counts; Fix first; owner-only access | `intel.combine`, `routes/websites.py` | `test_wp_api.py` |
+| Attribution: record links, Defiant and MITRE notices and the terms link in the findings panel, the report and the PDF; hostile values shown as text; admin sees the data state, never the key | `WpDetails.jsx`, `lib/wordpress.js`, `ReportView.jsx`, `ReportReview.jsx` | `wordpress.test.js` |
+
+Open: phase 4 (measurement on sncyberacademy.com once verified; NVD cross-check); the exact v3 feed field names are taken from Wordfence's published record format and are checked against the first real download.

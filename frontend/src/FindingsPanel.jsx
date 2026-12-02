@@ -7,6 +7,7 @@ import ResolvedByDistro from "./ResolvedByDistro.jsx";
 import { distroInfo } from "./lib/distro.js";
 import ReportWrong from "./ReportWrong.jsx";
 import { KEV_LABEL, epssText, intelInfo } from "./lib/intel.js";
+import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
 import { groupItems, rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
 
 // Every field here came from our own rules or from public vulnerability databases. It is untrusted text and is shown as
@@ -54,6 +55,8 @@ function FindingCard({ finding, possible, site, onChanged, reportSite, report, o
         <Detail label="First fixed in">{finding.first_fixed}</Detail>
         <Detail label="Source">{(finding.sources || []).map(sourceLabel).join(", ")}</Detail>
       </dl>
+      <WpRecords finding={finding} />
+      <WpInventory finding={finding} />
       {groupItems(finding) && <div className="sw-group" data-testid="group-list">
         {groupItems(finding).because.length > 0 && <p className="sw-note" data-testid="group-critical">Critical because: {groupItems(finding).because.join("; ")}.</p>}
         <p className="sw-note">The {groupItems(finding).count} known vulnerabilities are counted once, here. Each is also listed under Needs checking, without a score of its own.</p>
@@ -108,6 +111,7 @@ export default function FindingsPanel({ findings, resolved = [], result, running
     </div>}
 
     <ResolvedByDistro items={resolved} />
+    <WpAttribution findings={findings} />
 
     {accepted.length > 0 && <div className="sw-accepted" data-testid="accepted-section">
       <h4>Accepted risks ({accepted.length})</h4>

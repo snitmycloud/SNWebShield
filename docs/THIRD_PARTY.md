@@ -27,6 +27,17 @@ Backend: only the standard library plus the packages already listed in `backend/
 
 What is sent: Nuclei only ever talks to the verified website of the scan, through the local egress proxy, at that scan's one pinned IP. Nothing is sent to ProjectDiscovery (no cloud, no update checks, no OAST/interactsh servers).
 
+## WordPress vulnerability data (Wordfence Intelligence v3) and CVE data (MITRE)
+
+| Source | What we use | Where it is used | Terms | What is sent |
+|---|---|---|---|---|
+| **Wordfence Intelligence**, Defiant Inc., `www.wordfence.com` (vulnerability data feed v3, "production" feed) | Published vulnerabilities in WordPress core, plugins and themes: affected version ranges, patched versions, CVE id, CVSS score, title, short description, and the link to each record | **Not at scan time.** A separate low-priority process (`python -m app.cli.wordfence_refresh`, started by the monitor role) downloads the whole public feed **at most once a day** (a failed attempt is retried after 6 hours), only when it changed (ETag / Last-Modified), stream-parses it in memory (over 100 MB, never written to disk) and stores compact rows in `wp_vulnerabilities`. A scan only reads those rows | Free for personal **and commercial** use with an API key from a wordfence.com account (Wordfence's launch announcement and v3 feed documentation, read 2026-12-02; the full current terms, updated 2026-01-26, must be read by the account holder before launch: `https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/`). **Attribution is required**: a link to the record, Defiant's copyright notice and licence text, and (where a record carries it) the MITRE copyright. The API key must stay confidential | **Nothing about any website or customer.** The request is a plain download of the public feed. The key (`WORDFENCE_API_KEY`, only in `backend/.env`) goes only in the `Authorization: Bearer` header to `www.wordfence.com` (a fixed host in `vuln_sources.py`), and is never logged, stored or shown |
+| **MITRE CVE** (The MITRE Corporation), `cve.org` | CVE ids and descriptions that Wordfence records carry | Same records | CVE Terms of Use: perpetual, royalty-free licence with the MITRE copyright notice kept. The notice is shown wherever a record that carries it is shown | Nothing |
+
+**How the attribution is shown (required, tested):** every vulnerability listed in a WordPress finding is a link to its Wordfence record; under the findings panel, in the report and in the PDF (the report's print view) a block shows *"Vulnerability data: ... Copyright 2012-... Defiant Inc."* with the licence text and the link to the Wordfence Intelligence terms, plus the MITRE copyright and the CVE Terms of Use link when a record carries them. The notices are stored with each record exactly as the feed gives them; when a record carries none, the standard Defiant line and the terms link are still shown.
+
+We do **not** use WPScan (its terms bar storing or caching its data and using it in a competing service, and commercial use needs a quoted Enterprise contract) or Patchstack (custom contract). NVD is not used for WordPress at scan time; a cross-check of Wordfence's CVE ids against NVD is part of the accuracy audit (phase 4).
+
 ## Updating this file
 
 Any change that adds a data source, a package or a service updates this table in the same commit, with the licence and what is sent.

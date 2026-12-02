@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     # --- Identification (Phase 3A): vulnerability databases ---
     # Optional. Works without a key (slower: 5 requests per 30 s). Put the key ONLY in backend/.env; it is never logged.
     nvd_api_key: SecretStr = SecretStr("")
+    # Wordfence Intelligence (WordPress plugin, theme and core vulnerabilities): free for commercial use with an API key from wordfence.com.
+    # Put the key ONLY in backend/.env as WORDFENCE_API_KEY. It is sent only in the Authorization header to www.wordfence.com and is never logged or stored.
+    wordfence_api_key: SecretStr = SecretStr("")
     vuln_cache_hours: int = Field(default=24, ge=1, le=168)
     vuln_http_timeout_seconds: float = Field(default=10.0, ge=1, le=30)
     vuln_max_response_bytes: int = Field(default=8 * 1024 * 1024, ge=65536, le=32 * 1024 * 1024)

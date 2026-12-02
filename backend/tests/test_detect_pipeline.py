@@ -1,4 +1,4 @@
-﻿"""One whole scan through every DETECT step against local servers, and what the results API returns."""
+"""One whole scan through every DETECT step against local servers, and what the results API returns."""
 import asyncio
 import json
 
@@ -74,7 +74,32 @@ def run_scan(client, headers, ports, monkeypatch, domain="example.com"):
     return site, scan_id, status
 
 
+def wordfence_data_loaded():
+    """The WordPress vulnerability data a scan of a WordPress site needs (one record for a plugin this site does not use)."""
+    from app.models.wordpress import WpFeedState, WpVulnerability
+    with SessionLocal() as db:
+        db.add(WpVulnerability(record_id="aaaaaaaa-0000-0000-0000-000000000001", software_type="plugin", slug="some-other-plugin", title="x", affected=[{"from": "*", "from_inclusive": True, "to": "1.0", "to_inclusive": True}],
+                               patched_versions=["1.1"], informational=False, record_url="https://www.wordfence.com/threat-intel/vulnerabilities/id/aaaaaaaa-0000-0000-0000-000000000001", attribution={}))
+        db.merge(WpFeedState(source="wordfence", last_success_at=utc_now(), last_attempt_at=utc_now(), records=1))
+        db.commit()
+
+
+def test_a_wordpress_site_without_vulnerability_data_is_incomplete_never_clean(client, monkeypatch):
+    fake_dns(monkeypatch)
+    fake_crtsh(monkeypatch)
+    with BackgroundServer(http_handler(SITE)) as web:
+        _, _, headers = account_headers(client)
+        site, scan_id, status = run_scan(client, headers, [web.port], monkeypatch)
+    assert status == "incomplete"
+    body = client.get(f"{W}/{site['id']}/scans/{scan_id}", headers=headers).json()
+    step = body["scan"]["result"]["steps"]["wordpress"]
+    assert step["state"] == "could_not_check" and step["reason"] == "wordpress_data_unavailable" and step["wordpress"]["core"]["version"] == "6.4.2"
+    assert [f["check_id"] for f in body["findings"] if f["check_id"].startswith("wp-")] == ["wp-inventory"]
+    assert "WordPress plugins and themes" in body["scan"]["message"] or "wordpress" in str(body["scan"]["result"]).lower()
+
+
 def test_a_whole_scan_finds_ports_versions_technologies_dns_files_and_subdomains(client, monkeypatch):
+    wordfence_data_loaded()
     fake_dns(monkeypatch)
     fake_crtsh(monkeypatch)
     greeting = (30).to_bytes(3, "little") + b"\x00\x0a" + b"8.0.32-0ubuntu0.22.04\x00" + b"\x02" * 12

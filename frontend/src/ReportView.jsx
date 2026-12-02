@@ -4,6 +4,7 @@ import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
 import { SEVERITY_LABEL, cvssText, groupItems, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
 import FixFirst from "./FixFirst.jsx";
+import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
 import ResolvedByDistro from "./ResolvedByDistro.jsx";
 import { distroInfo } from "./lib/distro.js";
 import { KEV_LABEL, intelInfo } from "./lib/intel.js";
@@ -29,6 +30,8 @@ function FindingBlock({ finding, possible }) {
       {groupItems(finding) && <div className="sw-fd-row" data-testid="report-group"><dt>The {groupItems(finding).count} vulnerabilities (counted once)</dt><dd><ul>{groupItems(finding).items.map(i => <li key={i.cve}><b>{i.cve}</b> ({SEVERITY_LABEL[i.severity]}{i.cvss !== null ? `, CVSS ${i.cvss.toFixed(1)}` : ""}){i.kev ? ", actively exploited (CISA)" : ""}: {i.status}{i.label ? ` – ${i.label}` : ""}{i.feature ? ` (${i.feature})` : ""}</li>)}</ul></dd></div>}
       <div className="sw-fd-row"><dt>Source</dt><dd>{(finding.sources || []).map(sourceLabel).join(", ")}</dd></div>
     </dl>
+    <WpRecords finding={finding} />
+    <WpInventory finding={finding} />
   </article>;
 }
 
@@ -100,6 +103,7 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     {needsChecking.length > 20 && <p className="sw-note">{needsChecking.length - 20} more lower-scored items are listed on the Vulnerabilities tab.</p>}
 
     <ResolvedByDistro items={data.resolved_by_distro || []} print />
+    <WpAttribution findings={data.findings || []} print />
 
     <p className="sw-report-foot">{REPORT_DISCLAIMER}</p>
   </section>;

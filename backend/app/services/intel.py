@@ -195,6 +195,20 @@ def annotate(db, cve_ids, now: datetime | None = None) -> dict:
     return out
 
 
+def combine(infos: list[dict]) -> dict | None:
+    """One intel summary for a finding that lists several CVEs (a WordPress plugin with several known vulnerabilities): CISA-listed if ANY is, the highest EPSS
+    score, and "unavailable" (never "not listed") when the data for any of them is missing. None when there is no CVE at all."""
+    infos = [i for i in infos if i]
+    if not infos:
+        return None
+    listed = [i for i in infos if i["kev_status"] == "listed"]
+    scored = [i for i in infos if i["epss_status"] == "available" and i.get("epss")]
+    best = max(scored, key=lambda i: i["epss"]["score"]) if scored else None
+    kev_status = "listed" if listed else "unavailable" if any(i["kev_status"] == "unavailable" for i in infos) else "not_listed"
+    epss_status = "available" if best else "unavailable" if any(i["epss_status"] == "unavailable" for i in infos) else "missing"
+    return {"kev_status": kev_status, "kev": listed[0]["kev"] if listed else None, "epss_status": epss_status, "epss": best["epss"] if best else None}
+
+
 def listed_cves(db, cve_ids, now: datetime | None = None) -> set[str]:
     """The CVE ids that are on the KEV list (empty when the list is unavailable: no claim is made without data)."""
     return {cve for cve, info in annotate(db, cve_ids, now).items() if info["kev_status"] == "listed"}

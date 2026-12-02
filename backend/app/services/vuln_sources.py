@@ -28,7 +28,8 @@ HOSTS = {"nvd": "services.nvd.nist.gov", "osv": "api.osv.dev",
          "kev": "www.cisa.gov",       # CISA Known Exploited Vulnerabilities: one public list, nothing is sent about any website
          "epss": "api.first.org",    # FIRST EPSS: only CVE ids are sent
          "ubuntu_meta": "security-metadata.canonical.com",   # Ubuntu's bulk security data (one public file; nothing is sent)
-         "ubuntu_web": "ubuntu.com"}                         # Ubuntu's per-CVE record: only a CVE id is sent
+         "ubuntu_web": "ubuntu.com",                         # Ubuntu's per-CVE record: only a CVE id is sent
+         "wordfence": "www.wordfence.com"}                   # Wordfence Intelligence: the whole public feed is downloaded; nothing about any website is sent
 USER_AGENT = "SNWebShield/1.0 (vulnerability look-up; software name and version, CVE ids and public lists only)"
 MAX_RETRIES = 2
 RETRY_AFTER_CAP = 10.0
@@ -41,9 +42,10 @@ WINDOW_SECONDS = 30.0
 class SourceError(Exception):
     """A look-up that did not give an answer. `reason` is a short code, safe to store and show."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, retry_after: float | None = None):
         super().__init__(reason)
         self.reason = reason
+        self.retry_after = retry_after      # seconds the other side asked us to wait (HTTP 429 / 503), when it said so
 
 
 # --- Test seams ---------------------------------------------------------------------------------------------
@@ -282,7 +284,11 @@ def open_stream(source: str, path: str, *, headers: dict | None = None, max_byte
     if status != 200:
         connection.close()
         _breaker_record(source, False)
-        raise SourceError(f"http_{status}")
+        try:
+            wait = min(float(reply.get("retry-after") or 0), 900.0) or None
+        except ValueError:
+            wait = None
+        raise SourceError(f"http_{status}", retry_after=wait)
     try:
         length = int(reply.get("content-length", "0") or 0)
     except ValueError:
