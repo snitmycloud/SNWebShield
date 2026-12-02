@@ -15,7 +15,7 @@ import TrendChart from "./TrendChart.jsx";
 import AuditHistory from "./AuditHistory.jsx";
 import AlertSettings from "./AlertSettings.jsx";
 import BillingPanel, { BillingBanner, SubscriptionsPanel } from "./BillingPanel.jsx";
-import ReportReview, { ExploitDataPanel } from "./ReportReview.jsx";
+import ReportReview, { DistroDataPanel, ExploitDataPanel } from "./ReportReview.jsx";
 import WorkersPanel, { SitePricesPanel } from "./WorkersPanel.jsx";
 import Logo from "./Logo.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
@@ -297,7 +297,7 @@ function ScanTabs({ site, scan, plan, initialTab, autoPrint }) {
       <button key={t.id} role="tab" aria-selected={tab === t.id} data-testid={`tab-${t.id}`} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>{t.label}</button>)}</div>
     {tab === "monitor" && <MonitorTab site={site} data={data} refreshKey={scan.id} />}
     {tab === "detect" && <DetectSections data={data} running={running} />}
-    {tab === "vulnerabilities" && <><ChangesPanel site={site} scan={scan} data={data} /><FindingsPanel findings={data.findings || []} result={data.scan.result || {}} running={running} site={site} onChanged={refresh} /></>}
+    {tab === "vulnerabilities" && <><ChangesPanel site={site} scan={scan} data={data} /><FindingsPanel findings={data.findings || []} resolved={data.resolved_by_distro || []} result={data.scan.result || {}} running={running} site={site} onChanged={refresh} /></>}
     {tab === "report" && <ReportView site={site} data={data} plan={plan} scan={scan} autoPrint={autoPrint} />}
   </>;
 }
@@ -455,6 +455,7 @@ function AdminView({ account }) {
     <SitePricesPanel />
     <SubscriptionsPanel />
     <ExploitDataPanel />
+    <DistroDataPanel />
     <ReportReview />
     <WorkersPanel />
     {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}

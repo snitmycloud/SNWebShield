@@ -355,7 +355,11 @@ def scan_detail(website_id: int, scan_id: str, account: Admin = Depends(get_curr
                         "why": f.why, "how_to_fix": f.how_to_fix, "evidence": f.evidence, "caveat": f.caveat,
                         "sources": f.sources or [], "details": f.details or {}, "intel": intel_by_cve.get(f.cve_id)} for f in stored),
                       key=lambda f: ((f["intel"] or {}).get("kev_status") != "listed", SEVERITY_ORDER.get(f["severity"], 9), f["group"] != "findings", -(f["cvss_score"] or 0), f["title"]))
+    vuln_step = ((scan.result or {}).get("steps") or {}).get("vulnerabilities") or {}
+    resolved_info = intel.annotate(db, [r.get("cve") for r in vuln_step.get("resolved_by_distro") or []], now)   # a resolved CISA-listed issue keeps its badge
+    resolved = [{**r, "intel": resolved_info.get(r.get("cve"))} for r in vuln_step.get("resolved_by_distro") or []]
     return {
+        "resolved_by_distro": resolved, "distro": vuln_step.get("distro"),
         "scan": scans.serial(scan), "domain": website.domain, "findings": findings, "summary": scan_summary(db, scan), "test_target": scans.is_test_target(website),
         "ports": [{"port": p.port, "state": p.state, "service": p.service, "product": p.product, "version": p.version,
                    "banner": p.banner, **{k: (p.details or {}).get(k) for k in ("tls", "http", "service_guess", "notes")}}

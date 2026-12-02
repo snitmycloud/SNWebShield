@@ -152,8 +152,57 @@ def final_counts(rows: list[dict]) -> dict:
         engine_shows = bool(row.get("engine_shows"))
         if engine_shows and kind in ("wrong_product", "wrong_version", "wrong_id", "dropped_by_condition"):
             shows_wrong.append(row["cve"])
-        if not engine_shows and kind in ("valid", "conditional"):
+        from app.services import distro_match
+        if not engine_shows and kind in ("valid", "conditional") and row.get("distro_engine") not in distro_match.FIXED_KINDS:   # resolved by Ubuntu's data is not "hidden"
             hides_valid.append(row["cve"])
         if "score_differs" in row.get("hints", []):
             score_differs.append(row["cve"])
-    return {"checked": len(rows), **counts, "engine_shows_but_wrong": sorted(shows_wrong), "engine_hides_but_valid": sorted(hides_valid), "score_differs": sorted(score_differs)}
+    result = {"checked": len(rows), **counts, "engine_shows_but_wrong": sorted(shows_wrong), "engine_hides_but_valid": sorted(hides_valid), "score_differs": sorted(score_differs)}
+    if any(r.get("distro_engine") is not None for r in rows):
+        result["distro"] = distro_counts(rows)
+    return result
+
+
+# ---- distro verdicts against Ubuntu's own per-CVE tracker ----------------------------------------------------------------------------------------
+
+def compare_distro(engine: str, tracker: str) -> str:
+    """How the scanner's distro verdict (from the bulk data and the budgeted fallback) compares with the verdict taken from Ubuntu's per-CVE record.
+    hard_disagreement is the only failure: the scanner hid something the tracker says is vulnerable, or confirmed something the tracker says is fixed."""
+    from app.services import distro_match as dm
+    fixed, confirm = dm.FIXED_KINDS, dm.CONFIRM_KINDS
+    if tracker == "unreachable":
+        return "tracker_unreachable"      # not compared: never counted as agreement
+    if (engine in fixed and tracker in confirm) or (engine in confirm and tracker in fixed):
+        return "hard_disagreement"
+    if engine == tracker:
+        return "agree"
+    if engine in fixed and tracker not in fixed + confirm:
+        return "engine_resolved_tracker_cannot_say"
+    if engine not in fixed + confirm and tracker in fixed + confirm:
+        return "scanner_left_unresolved"      # a gap in coverage, not a wrong answer
+    return "agree"                             # both settled in the same direction or both unsettled
+
+
+def distro_counts(rows: list[dict]) -> dict:
+    out = {"audited": 0, "resolved": 0, "confirmed": 0, "version_unknown": 0, "unknown": 0, "hard_disagreements": [], "engine_resolved_tracker_cannot_say": [], "scanner_left_unresolved": [], "tracker_unreachable": []}
+    from app.services import distro_match as dm
+    for row in rows:
+        verdict = row.get("distro_engine")
+        if verdict is None:
+            continue
+        out["audited"] += 1
+        if verdict in dm.FIXED_KINDS:
+            out["resolved"] += 1
+        elif verdict in dm.CONFIRM_KINDS:
+            out["confirmed"] += 1
+        elif verdict == "fix_exists_version_unknown":
+            out["version_unknown"] += 1
+        else:
+            out["unknown"] += 1
+        key = {"hard_disagreement": "hard_disagreements", "engine_resolved_tracker_cannot_say": "engine_resolved_tracker_cannot_say", "scanner_left_unresolved": "scanner_left_unresolved", "tracker_unreachable": "tracker_unreachable"}.get(row.get("distro_agree"))
+        if key:
+            out[key].append(row["cve"])
+    for key in ("hard_disagreements", "engine_resolved_tracker_cannot_say", "scanner_left_unresolved", "tracker_unreachable"):
+        out[key] = sorted(out[key])
+    return out
+

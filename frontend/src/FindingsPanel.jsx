@@ -3,6 +3,8 @@ import { api } from "./lib/api.js";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
 import FindingActions from "./FindingActions.jsx";
 import FixFirst from "./FixFirst.jsx";
+import ResolvedByDistro from "./ResolvedByDistro.jsx";
+import { distroInfo } from "./lib/distro.js";
 import ReportWrong from "./ReportWrong.jsx";
 import { KEV_LABEL, epssText, intelInfo } from "./lib/intel.js";
 import { rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
@@ -19,6 +21,7 @@ function Detail({ label, children }) {
 function FindingCard({ finding, possible, site, onChanged, reportSite, report, onReported }) {
   const tier = lifecycleTier(finding);
   const intel = intelInfo(finding);
+  const distroData = distroInfo(finding);
   return <li className={`sw-finding sev-${finding.severity}${possible ? " possible" : ""}`} data-testid="finding">
     <details>
       <summary>
@@ -40,6 +43,7 @@ function FindingCard({ finding, possible, site, onChanged, reportSite, report, o
         {intel?.kev && <Detail label={KEV_LABEL}>{intel.kev.note} {intel.kev.due} {intel.kev.ransomware ? "It has been used in ransomware attacks." : ""}</Detail>}
         {intel?.epss && <Detail label="Chance of exploitation">{intel.epss.text.replace("Chance of exploitation in the next 30 days: ", "")} in the next 30 days (EPSS)</Detail>}
         {intel && intel.unavailable.length > 0 && <Detail label="Exploit data">{intel.unavailable.join(" ")}</Detail>}
+        {distroData && <Detail label="Ubuntu security data"><b>{distroData.headline}.</b> {distroData.lines.join(" · ")} (Source: {distroData.source})</Detail>}
         <Detail label="What you have">{finding.you_have}</Detail>
         <Detail label="What you should have">{finding.you_should_have}</Detail>
         <Detail label="Why it matters">{finding.why}</Detail>
@@ -57,7 +61,7 @@ function FindingCard({ finding, possible, site, onChanged, reportSite, report, o
   </li>;
 }
 
-export default function FindingsPanel({ findings, result, running, site, onChanged }) {
+export default function FindingsPanel({ findings, resolved = [], result, running, site, onChanged }) {
   const { confirmed, needsChecking, info, accepted, fixed } = groupFindings(findings);
   const [reports, setReports] = useState({});
   const loadReports = useCallback(() => { if (site?.scan_now) api.findingReports(site.id).then(d => setReports(Object.fromEntries(d.reports.map(r => [r.fingerprint, r])))).catch(() => {}); }, [site?.id, site?.scan_now]);
@@ -97,6 +101,8 @@ export default function FindingsPanel({ findings, result, running, site, onChang
         <ul className="sw-flist">{needsChecking.slice(SHOWN_FIRST).map(f => <FindingCard key={f.fingerprint} finding={f} possible report={reports[f.fingerprint]} {...shared} />)}</ul>
       </details>}
     </div>}
+
+    <ResolvedByDistro items={resolved} />
 
     {accepted.length > 0 && <div className="sw-accepted" data-testid="accepted-section">
       <h4>Accepted risks ({accepted.length})</h4>

@@ -26,11 +26,14 @@ from app.services.ownership import _PinnedHTTPS
 
 HOSTS = {"nvd": "services.nvd.nist.gov", "osv": "api.osv.dev",
          "kev": "www.cisa.gov",       # CISA Known Exploited Vulnerabilities: one public list, nothing is sent about any website
-         "epss": "api.first.org"}    # FIRST EPSS: only CVE ids are sent
+         "epss": "api.first.org",    # FIRST EPSS: only CVE ids are sent
+         "ubuntu_meta": "security-metadata.canonical.com",   # Ubuntu's bulk security data (one public file; nothing is sent)
+         "ubuntu_web": "ubuntu.com"}                         # Ubuntu's per-CVE record: only a CVE id is sent
 USER_AGENT = "SNWebShield/1.0 (vulnerability look-up; software name and version, CVE ids and public lists only)"
 MAX_RETRIES = 2
 RETRY_AFTER_CAP = 10.0
 BREAKER_FAILURES = 3
+SLOW_SOURCES = {"ubuntu_web": 3}   # ubuntu.com answers in under a second or in 20+ seconds; a longer wait beats a failed lookup
 BREAKER_SECONDS = 60.0
 WINDOW_SECONDS = 30.0
 
@@ -100,6 +103,8 @@ def reset_state() -> None:
 def _limit_for(source: str) -> int:
     if source == "nvd":
         return 50 if settings.nvd_api_key.get_secret_value() else 5
+    if source == "ubuntu_web":
+        return 25   # about one request a second: Ubuntu's website is not an API service
     return 100
 
 
@@ -147,7 +152,7 @@ def _http_json_impl(source, method, path, *, params=None, body=None, deadline=No
     failure = "unavailable"
     for attempt in range(MAX_RETRIES + 1):
         _windows[source].acquire(_limit_for(source), deadline)
-        timeout = settings.vuln_http_timeout_seconds
+        timeout = settings.vuln_http_timeout_seconds * SLOW_SOURCES.get(source, 1)
         if deadline is not None:
             timeout = min(timeout, deadline - _monotonic())
             if timeout <= 0.2:
@@ -205,3 +210,85 @@ def _http_json_impl(source, method, path, *, params=None, body=None, deadline=No
             _sleep(pause)
     _breaker_record(source, False)
     raise SourceError(failure)
+
+
+# --- Streaming a large public file (never written to disk) ------------------------------------------------------------------------------------------
+
+class StreamResult:
+    """The body of a big download as a read-only stream: counted against a byte limit and a time limit. Nothing is written anywhere."""
+
+    def __init__(self, status: int, headers: dict, response, connection, max_bytes: int, max_seconds: float):
+        self.status, self.headers, self._response, self._connection = status, headers, response, connection
+        self._max_bytes, self._deadline, self.bytes_read = max_bytes, _monotonic() + max_seconds, 0
+
+    def read(self, size: int = -1) -> bytes:
+        if self._response is None:
+            return b""
+        if _monotonic() > self._deadline:
+            raise SourceError("too_slow")
+        try:
+            chunk = self._response.read(size if size and size > 0 else 65536)
+        except (socket.timeout, TimeoutError):
+            raise SourceError("timeout") from None
+        except (ssl.SSLError, OSError, http.client.HTTPException):
+            raise SourceError("connection") from None
+        self.bytes_read += len(chunk)
+        if self.bytes_read > self._max_bytes:
+            raise SourceError("too_large")
+        return chunk
+
+    def close(self) -> None:
+        for thing in (self._response, self._connection):
+            try:
+                if thing is not None:
+                    thing.close()
+            except Exception:
+                pass
+        self._response = None
+
+
+def open_stream(source: str, path: str, *, headers: dict | None = None, max_bytes: int, max_seconds: float = 3600.0) -> StreamResult:
+    """GET a public file from one of the fixed hosts with the same safeguards as every other request here (resolved once and pinned, certificate checked,
+    redirects refused, rate limit, circuit breaker). A conditional request (If-None-Match / If-Modified-Since) that answers 304 returns status 304 and no body."""
+    host = HOSTS.get(source)
+    if host is None or not path.startswith("/"):
+        raise SourceError("bad_request")
+    _breaker_check(source)
+    ip = _resolve(host)
+    _windows[source].acquire(_limit_for(source), None)
+    connection = None
+    try:
+        connection = _connect(host, ip, settings.vuln_http_timeout_seconds * 3)
+        connection.request("GET", path, headers={"Host": host, "User-Agent": USER_AGENT, "Accept-Encoding": "identity", **(headers or {})})
+        response = connection.getresponse()
+    except (socket.timeout, TimeoutError):
+        _breaker_record(source, False)
+        raise SourceError("timeout") from None
+    except (ssl.SSLError, OSError, http.client.HTTPException):
+        _breaker_record(source, False)
+        raise SourceError("connection") from None
+    finally:
+        pass
+    status = response.status
+    reply = {k.lower(): v for k, v in response.getheaders()}
+    if status == 304:
+        connection.close()
+        _breaker_record(source, True)
+        return StreamResult(304, reply, None, None, max_bytes, max_seconds)
+    if 300 <= status < 400:
+        connection.close()
+        _breaker_record(source, False)
+        raise SourceError("redirect")
+    if status != 200:
+        connection.close()
+        _breaker_record(source, False)
+        raise SourceError(f"http_{status}")
+    try:
+        length = int(reply.get("content-length", "0") or 0)
+    except ValueError:
+        length = 0
+    if length > max_bytes:
+        connection.close()
+        raise SourceError("too_large")
+    _breaker_record(source, True)
+    return StreamResult(200, reply, response, connection, max_bytes, max_seconds)

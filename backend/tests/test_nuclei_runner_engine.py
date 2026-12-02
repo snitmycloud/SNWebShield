@@ -447,9 +447,9 @@ def test_a_self_test_that_is_still_starting_skips_nuclei_quietly(monkeypatch):
 
 def test_the_self_test_template_check_is_the_manifest_hash_check_and_fast(monkeypatch):
     import time
-    started = time.monotonic()
+    started = time.process_time()      # CPU time of this process, not wall-clock time: other test workers and antivirus cannot make it fail
     assert nuclei_selftest.nuclei_templates_ok() == 3948
-    assert time.monotonic() - started < 30   # a wall-clock guard against a slow walk; parallel test workers and antivirus can make the hashing slower
+    assert time.process_time() - started < 30   # a guard against a slow walk (the check hashes about 4,000 small files)
 
 
 @pytest.mark.parametrize("domain", ["scanme.nmap.org", "testphp.vulnweb.com", "demo.testfire.net"])

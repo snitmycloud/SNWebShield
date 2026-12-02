@@ -874,3 +874,21 @@ Not done: the dev-only login token tool (later, as agreed); a production start-u
 
 Open: KEV/EPSS data is only as good as the two public sources; EPSS gives no score for very new CVEs ("missing").
 
+## Distro-aware matching, Ubuntu (feat/distro-matching, migration 0025)
+
+| Requirement | Where | Test |
+|---|---|---|
+| Official Ubuntu bulk data downloaded only when changed (ETag/Last-Modified), streamed in memory, never extracted to disk, size/time/member limits, hostile members skipped, all-or-nothing | `services/distro_data.py`, `vuln_sources.open_stream`, `cli/distro_refresh.py` | `test_distro_data.py` |
+| Per-CVE fallback: CVE id only, ~1 request a second, 100 per scan, cached 7 days, priority order, backoff, failures not cached | `distro_data.fetch_status`, `distro_match.resolve_many` | `test_distro_data.py`, `test_distro_match.py` |
+| dpkg version comparison | `services/debversion.py` | `test_debversion.py` (41 cases incl. real Ubuntu versions) |
+| Release and exact package from the banner; the verdict table (fixed / not affected / confirmed / ESM only / unfixed / version unknown / unknown); unknown version never "probably fixed"; ESM-only not fixed without +esm | `services/distro_match.py` | `test_distro_match.py` |
+| Engine: resolved items leave the findings and are listed with installed version, status and source; confirmed items count; CISA-listed resolved items stay visible | `engine_vulns.py`, `routes/websites.py` | `test_distro_match.py` (engine), `distro.test.js` |
+| No fresh data = nothing decided; monitor job runs the refresh in its own process, one at a time | `distro_data.tick`, `monitor_role.py` | `test_distro_data.py` |
+| `cve_audit` compares the scanner's Ubuntu verdicts with Ubuntu's own tracker; hard disagreements fail | `cli/cve_audit.py`, `services/cve_audit.py` | `test_cve_audit_cli.py` |
+| Each audit run writes its own log and a summary (temp file, then rename; exit code and reason) so a cut-off or stale summary cannot be mistaken for a result; unreachable tracker answers are "not compared" | `cve_audit.main`, `write_atomic`, `docs/accuracy/runs/` | `test_cve_audit_cli.py` |
+| Admin "Distro data" freshness | `/admin/distro-data`, `ReportReview.jsx` | `distro.test.js` |
+
+**Known gap in the audit (2026-12-02):** 30 of 168 CVEs not cross-checked (ubuntu.com 503); 5 of them have scanner verdicts: CVE-2023-38408, CVE-2026-35385, CVE-2026-35387, CVE-2026-35414, CVE-2026-59998. Re-run `python -m app.cli.cve_audit --scan-id d37166b0-823c-4914-be6f-ebce1ebb9239 --retry-unreachable` in a few days.
+
+Open: Debian follow-up; Red Hat family and Alpine not covered; Apache/nginx on Ubuntu mostly stay under Needs checking when only a "fixed in F" entry exists (the package version is not visible from outside).
+

@@ -1,0 +1,428 @@
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 1/52 CVE-2007-2768 scanner=unknown tracker=unknown agree
+  distro 2/52 CVE-2015-5352 scanner=fixed tracker=fixed agree
+  distro 3/52 CVE-2015-5600 scanner=fixed tracker=fixed agree
+  distro 4/52 CVE-2015-6563 scanner=fixed tracker=fixed agree
+  distro 5/52 CVE-2015-6564 scanner=fixed tracker=fixed agree
+  distro 6/52 CVE-2016-10009 scanner=fixed tracker=fixed agree
+  distro 7/52 CVE-2016-10010 scanner=not_affected tracker=not_affected agree
+  distro 8/52 CVE-2016-10011 scanner=fixed tracker=fixed agree
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 1/52 CVE-2007-2768 scanner=unknown tracker=unknown agree
+  distro 9/52 CVE-2016-10012 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 10/52 CVE-2016-10708 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 11/52 CVE-2016-1908 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 12/52 CVE-2016-20012 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 13/52 CVE-2016-3115 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 14/52 CVE-2017-15906 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 15/52 CVE-2018-15473 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 16/52 CVE-2018-15919 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 17/52 CVE-2018-20685 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 18/52 CVE-2019-6109 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 19/52 CVE-2019-6110 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 20/52 CVE-2019-6111 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 21/52 CVE-2020-14145 scanner=unknown tracker=not_affected scanner_left_unresolved
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 1/52 CVE-2007-2768 scanner=unknown tracker=unknown agree
+  distro 9/52 CVE-2016-10012 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 10/52 CVE-2016-10708 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 11/52 CVE-2016-1908 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 12/52 CVE-2016-20012 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 13/52 CVE-2016-3115 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 14/52 CVE-2017-15906 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 15/52 CVE-2018-15473 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 16/52 CVE-2018-15919 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 17/52 CVE-2018-20685 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 18/52 CVE-2019-6109 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 19/52 CVE-2019-6110 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 20/52 CVE-2019-6111 scanner=fixed tracker=fixed agree
+  distro 22/52 CVE-2020-15778 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 23/52 CVE-2021-36368 scanner=not_affected tracker=unreachable tracker_unreachable
+  distro 24/52 CVE-2021-41617 scanner=unknown tracker=unfixed scanner_left_unresolved
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 1/52 CVE-2007-2768 scanner=unknown tracker=unknown agree
+Apache HTTP Server 2.4.7: 138 CVEs mention it, 121 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for Apache HTTP Server: release 14.04, package apache2, installed not visible, data ok
+  distro 23/116 CVE-2017-7679 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 24/116 CVE-2017-9788 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 25/116 CVE-2017-9798 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 26/116 CVE-2018-1283 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 27/116 CVE-2018-1301 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 28/116 CVE-2018-1302 scanner=unknown tracker=not_affected scanner_left_unresolved
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 1/52 CVE-2007-2768 scanner=unknown tracker=unknown agree
+Apache HTTP Server 2.4.7: 138 CVEs mention it, 121 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for Apache HTTP Server: release 14.04, package apache2, installed not visible, data ok
+  distro 29/116 CVE-2018-1303 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 30/116 CVE-2018-1312 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 31/116 CVE-2018-17199 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 32/116 CVE-2019-0217 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 33/116 CVE-2019-0220 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 34/116 CVE-2019-10092 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 35/116 CVE-2019-10098 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 36/116 CVE-2019-17567 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 37/116 CVE-2020-11985 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 38/116 CVE-2020-1927 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 39/116 CVE-2020-1934 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 40/116 CVE-2020-35452 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 41/116 CVE-2021-26690 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 42/116 CVE-2021-26691 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 43/116 CVE-2021-34798 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 44/116 CVE-2021-39275 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 45/116 CVE-2021-40438 scanner=not_affected tracker=not_affected agree
+  distro 46/116 CVE-2021-44224 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 47/116 CVE-2021-44790 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 48/116 CVE-2022-22719 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 49/116 CVE-2022-22720 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 50/116 CVE-2022-22721 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 51/116 CVE-2022-23943 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 1/52 CVE-2007-2768 scanner=unknown tracker=unknown agree
+Apache HTTP Server 2.4.7: 138 CVEs mention it, 121 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for Apache HTTP Server: release 14.04, package apache2, installed not visible, data ok
+  distro 52/116 CVE-2022-26377 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 53/116 CVE-2022-28614 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 54/116 CVE-2022-28615 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 55/116 CVE-2022-29404 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 56/116 CVE-2022-30556 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 57/116 CVE-2022-31813 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 58/116 CVE-2022-36760 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 59/116 CVE-2022-37436 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 60/116 CVE-2023-25690 scanner=unknown tracker=unfixed scanner_left_unresolved
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 1/52 CVE-2007-2768 scanner=unknown tracker=unknown agree
+Apache HTTP Server 2.4.7: 138 CVEs mention it, 121 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for Apache HTTP Server: release 14.04, package apache2, installed not visible, data ok
+  distro 61/116 CVE-2023-31122 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 62/116 CVE-2023-38709 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 63/116 CVE-2024-24795 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 64/116 CVE-2024-38472 scanner=not_affected tracker=not_affected agree
+  distro 65/116 CVE-2024-38473 scanner=not_affected tracker=not_affected agree
+  distro 66/116 CVE-2024-38474 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 67/116 CVE-2024-38475 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 68/116 CVE-2024-38476 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree
+  distro 69/116 CVE-2024-38477 scanner=fix_exists_version_unknown tracker=unreachable tracker_unreachable
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+Apache HTTP Server 2.4.7: 138 CVEs mention it, 121 where it is the vulnerable one, family=ubuntu
+{
+ "checked": 192,
+ "valid": 168,
+ "conditional": 0,
+ "dropped_by_condition": 7,
+ "wrong_product": 17,
+ "wrong_version": 0,
+ "wrong_id": 0,
+ "unverified": 0,
+ "engine_shows_but_wrong": [],
+ "engine_hides_but_valid": [],
+ "score_differs": [],
+ "distro": {
+  "audited": 168,
+  "resolved": 25,
+  "confirmed": 9,
+  "version_unknown": 91,
+  "unknown": 43,
+  "hard_disagreements": [],
+  "engine_resolved_tracker_cannot_say": [
+   "CVE-2026-57941"
+  ],
+  "scanner_left_unresolved": [
+   "CVE-2018-1302",
+   "CVE-2019-10092",
+   "CVE-2019-10098",
+   "CVE-2019-17567",
+   "CVE-2020-11985",
+   "CVE-2020-14145",
+   "CVE-2020-15778",
+   "CVE-2020-1927",
+   "CVE-2020-1934",
+   "CVE-2021-41617",
+   "CVE-2022-36760",
+   "CVE-2023-25690",
+   "CVE-2026-106585",
+   "CVE-2026-106587",
+   "CVE-2026-73283"
+  ],
+  "tracker_unreachable": [
+   "CVE-2006-20001",
+   "CVE-2013-5704",
+   "CVE-2013-6438",
+   "CVE-2014-0098",
+   "CVE-2014-0117",
+   "CVE-2014-0118",
+   "CVE-2014-0226",
+   "CVE-2014-0231",
+   "CVE-2014-3581",
+   "CVE-2014-8109",
+   "CVE-2015-0228",
+   "CVE-2015-3183",
+   "CVE-2015-3185",
+   "CVE-2016-0736",
+   "CVE-2016-10012",
+   "CVE-2016-10708",
+   "CVE-2016-1908",
+   "CVE-2016-20012",
+   "CVE-2016-2161",
+   "CVE-2016-3115",
+   "CVE-2016-4975",
+   "CVE-2016-5387",
+   "CVE-2016-8612",
+   "CVE-2016-8743",
+   "CVE-2017-15710",
+   "CVE-2017-15715",
+   "CVE-2017-15906",
+   "CVE-2017-3167",
+   "CVE-2018-15473",
+   "CVE-2018-15919",
+   "CVE-2018-20685",
+   "CVE-2019-6109",
+   "CVE-2019-6110",
+   "CVE-2021-36368",
+   "CVE-2022-37436",
+   "CVE-2023-38408",
+   "CVE-2023-48795",
+   "CVE-2023-51385",
+   "CVE-2023-51767",
+   "CVE-2024-38477",
+   "CVE-2026-106552",
+   "CVE-2026-106553",
+   "CVE-2026-106555",
+   "CVE-2026-106582",
+   "CVE-2026-106583",
+   "CVE-2026-106584",
+   "CVE-2026-106586",
+   "CVE-2026-35385",
+   "CVE-2026-35387",
+   "CVE-2026-35388",
+   "CVE-2026-35414",
+   "CVE-2026-59995",
+   "CVE-2026-59996",
+   "CVE-2026-59997",
+   "CVE-2026-59998",
+   "CVE-2026-59999",
+   "CVE-2026-60000",
+   "CVE-2026-60001",
+   "CVE-2026-73281"
+  ]
+ }
+}
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+Apache HTTP Server 2.4.7: 138 CVEs mention it, 121 where it is the vulnerable one, family=ubuntu
+{
+ "checked": 192,
+ "valid": 168,
+ "conditional": 0,
+ "dropped_by_condition": 7,
+ "wrong_product": 17,
+ "wrong_version": 0,
+ "wrong_id": 0,
+ "unverified": 0,
+ "engine_shows_but_wrong": [],
+ "engine_hides_but_valid": [],
+ "score_differs": [],
+ "distro": {
+  "audited": 168,
+  "resolved": 25,
+  "confirmed": 9,
+  "version_unknown": 91,
+  "unknown": 43,
+  "hard_disagreements": [],
+  "engine_resolved_tracker_cannot_say": [
+   "CVE-2026-57941"
+  ],
+  "scanner_left_unresolved": [
+   "CVE-2018-1302",
+   "CVE-2019-10092",
+   "CVE-2019-10098",
+   "CVE-2019-17567",
+   "CVE-2020-11985",
+   "CVE-2020-14145",
+   "CVE-2020-15778",
+   "CVE-2020-1927",
+   "CVE-2020-1934",
+   "CVE-2021-41617",
+   "CVE-2022-36760",
+   "CVE-2023-25690",
+   "CVE-2026-106585",
+   "CVE-2026-106587",
+   "CVE-2026-73283"
+  ],
+  "tracker_unreachable": [
+   "CVE-2006-20001",
+   "CVE-2013-5704",
+   "CVE-2013-6438",
+   "CVE-2014-0098",
+   "CVE-2014-0117",
+   "CVE-2014-0118",
+   "CVE-2014-0226",
+   "CVE-2014-0231",
+   "CVE-2014-3581",
+   "CVE-2014-8109",
+   "CVE-2015-0228",
+   "CVE-2015-3183",
+   "CVE-2015-3185",
+   "CVE-2016-0736",
+   "CVE-2016-10012",
+   "CVE-2016-10708",
+   "CVE-2016-1908",
+   "CVE-2016-20012",
+   "CVE-2016-2161",
+   "CVE-2016-3115",
+   "CVE-2016-4975",
+   "CVE-2016-5387",
+   "CVE-2016-8612",
+   "CVE-2016-8743",
+   "CVE-2017-15710",
+   "CVE-2017-15715",
+   "CVE-2017-15906",
+   "CVE-2017-3167",
+   "CVE-2018-15473",
+   "CVE-2018-15919",
+   "CVE-2018-20685",
+   "CVE-2019-6109",
+   "CVE-2019-6110",
+   "CVE-2021-36368",
+   "CVE-2022-37436",
+   "CVE-2023-38408",
+   "CVE-2023-48795",
+   "CVE-2023-51385",
+   "CVE-2023-51767",
+   "CVE-2024-38477",
+   "CVE-2026-106552",
+   "CVE-2026-106553",
+   "CVE-2026-106555",
+   "CVE-2026-106582",
+   "CVE-2026-106583",
+   "CVE-2026-106584",
+   "CVE-2026-106586",
+   "CVE-2026-35385",
+   "CVE-2026-35387",
+   "CVE-2026-35388",
+   "CVE-2026-35414",
+   "CVE-2026-59995",
+   "CVE-2026-59996",
+   "CVE-2026-59997",
+   "CVE-2026-59998",
+   "CVE-2026-59999",
+   "CVE-2026-60000",
+   "CVE-2026-60001",
+   "CVE-2026-73281"
+  ]
+ }
+}
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 9/52 CVE-2016-10012 scanner=fixed tracker=fixed agree
+  distro 10/52 CVE-2016-10708 scanner=fixed tracker=fixed agree
+  distro 11/52 CVE-2016-1908 scanner=fixed tracker=fixed agree
+  distro 12/52 CVE-2016-20012 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 13/52 CVE-2016-3115 scanner=fixed tracker=fixed agree
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 14/52 CVE-2017-15906 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 15/52 CVE-2018-15473 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 16/52 CVE-2018-15919 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 17/52 CVE-2018-20685 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 18/52 CVE-2019-6109 scanner=fixed tracker=unreachable tracker_unreachable
+  distro 19/52 CVE-2019-6110 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 23/52 CVE-2021-36368 scanner=not_affected tracker=unreachable tracker_unreachable
+  distro 25/52 CVE-2023-38408 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 26/52 CVE-2023-48795 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 27/52 CVE-2023-51385 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 28/52 CVE-2023-51767 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 29/52 CVE-2026-106552 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 30/52 CVE-2026-106553 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 31/52 CVE-2026-106555 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 32/52 CVE-2026-106582 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 33/52 CVE-2026-106583 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 34/52 CVE-2026-106584 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 36/52 CVE-2026-106586 scanner=unknown tracker=unfixed scanner_left_unresolved
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 14/52 CVE-2017-15906 scanner=fixed tracker=fixed agree
+  distro 15/52 CVE-2018-15473 scanner=fixed tracker=fixed agree
+  distro 16/52 CVE-2018-15919 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 17/52 CVE-2018-20685 scanner=fixed tracker=fixed agree
+  distro 18/52 CVE-2019-6109 scanner=fixed tracker=fixed agree
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 16/52 CVE-2018-15919 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 19/52 CVE-2019-6110 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 23/52 CVE-2021-36368 scanner=not_affected tracker=unreachable tracker_unreachable
+  distro 25/52 CVE-2023-38408 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 26/52 CVE-2023-48795 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 27/52 CVE-2023-51385 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 28/52 CVE-2023-51767 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 38/52 CVE-2026-35385 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 39/52 CVE-2026-35387 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 40/52 CVE-2026-35388 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 41/52 CVE-2026-35414 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 42/52 CVE-2026-59995 scanner=esm_only tracker=esm_only agree
+  distro 43/52 CVE-2026-59996 scanner=not_affected tracker=not_affected agree
+  distro 44/52 CVE-2026-59997 scanner=esm_only tracker=esm_only agree
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 16/52 CVE-2018-15919 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 19/52 CVE-2019-6110 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 23/52 CVE-2021-36368 scanner=not_affected tracker=unreachable tracker_unreachable
+  distro 25/52 CVE-2023-38408 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 26/52 CVE-2023-48795 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 27/52 CVE-2023-51385 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 28/52 CVE-2023-51767 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 38/52 CVE-2026-35385 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 39/52 CVE-2026-35387 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 40/52 CVE-2026-35388 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 41/52 CVE-2026-35414 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 45/52 CVE-2026-59998 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 46/52 CVE-2026-59999 scanner=not_affected tracker=not_affected agree
+  distro 47/52 CVE-2026-60000 scanner=esm_only tracker=esm_only agree
+  distro 48/52 CVE-2026-60001 scanner=not_affected tracker=not_affected agree
+  distro 50/52 CVE-2026-73281 scanner=unknown tracker=unfixed scanner_left_unresolved
+Apache HTTP Server 2.4.7: 138 CVEs mention it, 121 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for Apache HTTP Server: release 14.04, package apache2, installed not visible, data ok
+  distro 1/116 CVE-2006-20001 scanner=unknown tracker=unfixed scanner_left_unresolved
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 19/52 CVE-2019-6110 scanner=unknown tracker=unfixed scanner_left_unresolved
+  distro 23/52 CVE-2021-36368 scanner=not_affected tracker=not_affected agree
+  distro 25/52 CVE-2023-38408 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 26/52 CVE-2023-48795 scanner=unknown tracker=unfixed scanner_left_unresolved
+2 products with a version to audit.
+OpenSSH 6.6.1p1: 54 CVEs mention it, 54 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for OpenSSH: release 14.04, package openssh, installed 1:6.6p1-2ubuntu2.13, data ok
+  distro 25/52 CVE-2023-38408 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 27/52 CVE-2023-51385 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 28/52 CVE-2023-51767 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 38/52 CVE-2026-35385 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 39/52 CVE-2026-35387 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 40/52 CVE-2026-35388 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 41/52 CVE-2026-35414 scanner=esm_only tracker=unreachable tracker_unreachable
+  distro 45/52 CVE-2026-59998 scanner=esm_only tracker=unreachable tracker_unreachable
+Apache HTTP Server 2.4.7: 138 CVEs mention it, 121 where it is the vulnerable one, family=ubuntu
+  Ubuntu data for Apache HTTP Server: release 14.04, package apache2, installed not visible, data ok
+  distro 2/116 CVE-2013-5704 scanner=fix_exists_version_unknown tracker=unreachable tracker_unreachable
+  distro 3/116 CVE-2013-6438 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 4/116 CVE-2014-0098 scanner=unknown tracker=unreachable tracker_unreachable
+  distro 5/116 CVE-2014-0117 scanner=fix_exists_version_unknown tracker=fix_exists_version_unknown agree

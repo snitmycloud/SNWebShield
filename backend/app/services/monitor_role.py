@@ -6,7 +6,7 @@ must not stop the others"). The role writes its own heartbeat (name `monitor`), 
 import time
 
 from app.db.session import SessionLocal
-from app.services import alerts, billing, finding_states, intel, scheduling, uptime
+from app.services import alerts, billing, distro_data, finding_states, intel, scheduling, uptime
 from app.services import job_engine as engine
 
 NAME = "monitor"
@@ -30,7 +30,8 @@ JOBS = (
     ("accepted_risk_expiry", 60, _expire),
     ("alert_sweeps", 300, _sweeps),
     ("billing", 60, lambda db: billing.tick(db)),
-    ("intel", 600, lambda db: intel.tick(db)),   # KEV and EPSS: the daily refresh when due, EPSS for CVEs not asked about yet
+    ("intel", 600, lambda db: intel.tick(db)),
+    ("distro_data", 600, lambda db: distro_data.tick(db)),   # Ubuntu security data: the daily refresh runs in its own process   # KEV and EPSS: the daily refresh when due, EPSS for CVEs not asked about yet
 )
 
 
