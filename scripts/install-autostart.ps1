@@ -42,12 +42,12 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
   -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings `
   -User $cred.UserName -Password $cred.GetNetworkCredential().Password -RunLevel Limited -Force `
-  -Description "Starts SNWebShield (API, web app, scan worker, monitor) at boot and keeps it running." | Out-Null
+  -Description "Starts SNWebShield (API, web app, scan worker, monitor) at boot and keeps it running." -ErrorAction Stop | Out-Null
 Write-Host "Task '$TaskName' registered: runs at boot, restarts if it stops."
 
 if (-not $NoStartNow) {
   Write-Host "Starting it now. If start-demo.ps1 processes are running, close them first (scripts\stop-demo.ps1)."
-  Start-ScheduledTask -TaskName $TaskName
+  Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop
   Start-Sleep -Seconds 12
   Get-ScheduledTask -TaskName $TaskName | Get-ScheduledTaskInfo | Select-Object LastRunTime, LastTaskResult | Format-List
 }

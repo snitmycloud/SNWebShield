@@ -16,7 +16,11 @@ $frontend = Join-Path $RunFolder "frontend"
 $python = Join-Path $backend ".venv\Scripts\python.exe"
 
 if (-not (Test-Path (Join-Path $RunFolder ".git"))) { throw "$RunFolder is not set up: run scripts\setup-run-folder.ps1 first." }
-if (git -C $RunFolder status --porcelain) { throw "$RunFolder has changed files. It is never edited by hand: look with 'git -C $RunFolder status' first. Nothing was changed." }
+$changes = git -C $RunFolder status --porcelain
+if ($LASTEXITCODE -ne 0) {
+  throw "Git cannot work in $RunFolder. If it says 'dubious ownership', the folder belongs to Administrators: in an ADMINISTRATOR window run  icacls $RunFolder /setowner $env:USERNAME /T /C /Q  and try again. Nothing was changed."
+}
+if ($changes) { throw "$RunFolder has changed files. It is never edited by hand: look with 'git -C $RunFolder status' first. Nothing was changed." }
 $previous = (git -C $RunFolder rev-parse HEAD).Trim()
 $target = (git -C $RunFolder rev-parse "$Ref^{commit}").Trim()
 if ($LASTEXITCODE -ne 0) { throw "Unknown ref $Ref." }
@@ -28,7 +32,10 @@ function Build {
   try { Step "npm ci" { cmd /c "npm ci" }; Step "npm run build" { cmd /c "npm run build" } } finally { Pop-Location }
 }
 
-if (-not $NoRestart) { Stop-ScheduledTask -TaskName $TaskName; Start-Sleep -Seconds 8 }
+if (-not $NoRestart) {
+  try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction Stop } catch { throw "Could not stop the task (run this as administrator). Nothing was changed. ($($_.Exception.Message))" }
+  Start-Sleep -Seconds 8
+}
 $upgrading = $false
 try {
   if (Test-Path (Join-Path $backend "snwebshield_dev.db")) { Push-Location $backend; try { Step "Database backup" { & $python -m app.cli.backup_database } } finally { Pop-Location } }
@@ -45,7 +52,7 @@ try {
   } else { Write-Warning "The database upgrade failed. Do not retry blindly: the backup made just now is in $env:USERPROFILE\SNWebShield-Backups." }
   throw
 } finally {
-  if (-not $NoRestart) { Start-ScheduledTask -TaskName $TaskName }
+  if (-not $NoRestart) { Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop }
 }
 Write-Host "Updated to $($target.Substring(0,7))."
 if ($NoRestart) { exit 0 }
