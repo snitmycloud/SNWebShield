@@ -8,7 +8,7 @@ import { distroInfo } from "./lib/distro.js";
 import ReportWrong from "./ReportWrong.jsx";
 import { KEV_LABEL, epssText, intelInfo } from "./lib/intel.js";
 import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
-import { groupItems, rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
+import { BLOCKED_LABEL, BLOCKED_NOTE, groupItems, rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
 
 // Every field here came from our own rules or from public vulnerability databases. It is untrusted text and is shown as
 // escaped plain text (React escapes it), never as HTML.
@@ -70,7 +70,7 @@ function FindingCard({ finding, possible, site, onChanged, reportSite, report, o
 }
 
 export default function FindingsPanel({ findings, resolved = [], result, running, site, onChanged }) {
-  const { confirmed, needsChecking, info, accepted, fixed } = groupFindings(findings);
+  const { confirmed, needsChecking, info, accepted, fixed, blocked } = groupFindings(findings);
   const [reports, setReports] = useState({});
   const loadReports = useCallback(() => { if (site?.scan_now) api.findingReports(site.id).then(d => setReports(Object.fromEntries(d.reports.map(r => [r.fingerprint, r])))).catch(() => {}); }, [site?.id, site?.scan_now]);
   useEffect(() => { loadReports(); }, [loadReports]);
@@ -117,6 +117,12 @@ export default function FindingsPanel({ findings, resolved = [], result, running
       <h4>Accepted risks ({accepted.length})</h4>
       <p className="sw-note">You chose to accept these for now. They are not counted in your score, and each one comes back as Open when its time is up.</p>
       <ul className="sw-flist">{accepted.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
+    </div>}
+
+    {blocked.length > 0 && <div className="sw-fixed" data-testid="blocked-section">
+      <h4>{BLOCKED_LABEL} ({blocked.length})</h4>
+      <p className="sw-note">These addresses now refuse us. They are not counted in your score. {BLOCKED_NOTE}</p>
+      <ul className="sw-flist">{blocked.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
     </div>}
 
     {fixed.length > 0 && <div className="sw-fixed" data-testid="fixed-section">

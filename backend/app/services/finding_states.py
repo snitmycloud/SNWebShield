@@ -72,6 +72,30 @@ def step_finished_ok(steps: dict | None, check_id: str) -> bool:
     return True
 
 
+BLOCKED = "blocked"      # "Access now blocked – likely fixed": the address that was exposed now answers 401 / 403. Not open, not counted, not called fixed.
+SET_ASIDE = ("fixed", BLOCKED)
+BLOCKED_NOTE = "A firewall could also cause this; check from another network."
+
+
+def access_blocked(steps: dict | None, check_id: str) -> bool:
+    """An exposed address that is now refused, in a scan that otherwise looked: the page was seen, the file check as a whole was not blocked, and exactly
+    this address answered 401 or 403. (A blanket block makes the step "could not check", and then nothing is concluded.)"""
+    steps = steps or {}
+    if not check_id.startswith("exposed:") or steps.get("exposed", {}).get("state") != "ok" or steps.get("configuration", {}).get("state") != "ok":
+        return False
+    if any(name in steps and steps[name].get("state") != "ok" for name in ("ports", "page")):
+        return False
+    return check_id.split(":", 2)[-1] in (steps["exposed"].get("refused_paths") or [])
+
+
+def mark_blocked(db, state: FindingState, scan, how: str, now=None) -> None:
+    now = now or utc_now()
+    state.status, state.fixed_at, state.fixed_scan_id, state.fixed_how = BLOCKED, now, scan.id, how
+    _clear_acceptance(state)
+    engine.event(db, "finding_access_blocked", resource_id=state.website_id, actor_id=None,
+                 detail={"fingerprint": state.fingerprint, "check_id": state.check_id, "how": how, "scan_id": scan.id})
+
+
 def recheckable(check_id: str, severity: str | None = None) -> bool:
     return step_for(check_id) is not None and not any(check_id.startswith(p) for p in NOT_RECHECKABLE)
 
@@ -96,6 +120,8 @@ def view(state: FindingState | None, now=None) -> dict:
     if state.status == "fixed":
         return {**base, "status": "fixed", "fixed_at": as_utc(state.fixed_at).isoformat() if state.fixed_at else None,
                 "fixed_how": state.fixed_how, "fixed_scan_id": state.fixed_scan_id}
+    if state.status == BLOCKED:
+        return {**base, "status": "access_blocked", "blocked_at": as_utc(state.fixed_at).isoformat() if state.fixed_at else None, "how": state.fixed_how, "note": BLOCKED_NOTE}
     if accepted_active(state, now):
         until = as_utc(state.accepted_until)
         days_left = max(0, (until - now).days)
@@ -131,7 +157,7 @@ def refresh_from_scan(db, scan, now=None) -> dict:
         seen.add(row.fingerprint)
         state = states.get(row.fingerprint)
         was_new = state is None
-        was_fixed = state is not None and state.status == "fixed"
+        was_fixed = state is not None and state.status in SET_ASIDE
         state = _upsert_seen(db, scan.website_id, row, scan, state, now)
         if was_new:
             changes["new"] += 1
@@ -142,7 +168,7 @@ def refresh_from_scan(db, scan, now=None) -> dict:
             engine.event(db, "finding_reopened", resource_id=scan.website_id, actor_id=None,
                          detail={"fingerprint": row.fingerprint, "check_id": row.check_id, "scan_id": scan.id})
     for fingerprint, state in states.items():
-        if fingerprint in seen or state.status != "open":
+        if fingerprint in seen or state.status not in ("open", BLOCKED):
             continue
         if step_finished_ok(steps, state.check_id):
             state.status, state.fixed_at, state.fixed_scan_id, state.fixed_how = "fixed", as_utc(scan.ended_at or now), scan.id, "full_scan"
@@ -150,6 +176,10 @@ def refresh_from_scan(db, scan, now=None) -> dict:
             changes["fixed"] += 1
             engine.event(db, "finding_fixed", resource_id=scan.website_id, actor_id=None,
                          detail={"fingerprint": fingerprint, "check_id": state.check_id, "how": "full_scan", "scan_id": scan.id})
+        elif access_blocked(steps, state.check_id):
+            if state.status != BLOCKED:
+                mark_blocked(db, state, scan, "full_scan", as_utc(scan.ended_at or now))
+                changes["access_blocked"] = changes.get("access_blocked", 0) + 1
         else:
             changes["could_not_confirm"] += 1
     expire_due(db, website_id=scan.website_id, now=now)
@@ -197,8 +227,8 @@ def accept(db, website, owner, fingerprint: str, reason: str, days: int = DEFAUL
     if days not in ACCEPT_DAYS:
         raise StateError("bad_days", "Choose 30, 90, 180 or 365 days.")
     state = ensure_state(db, website.id, fingerprint)
-    if state.status == "fixed":
-        raise StateError("already_fixed", "This finding is already fixed, so there is nothing to accept.")
+    if state.status in SET_ASIDE:
+        raise StateError("already_fixed", "This finding is no longer open, so there is nothing to accept.")
     renewing = accepted_active(state, now)
     state.accepted_reason, state.accepted_by_id, state.accepted_at = reason, owner.id, now
     state.accepted_days, state.accepted_until = days, now + timedelta(days=days)

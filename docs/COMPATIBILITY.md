@@ -7,13 +7,13 @@ Status: **Done** (locked by a test), **Open** (phase noted).
 
 | # | Case | Behaviour | Status |
 |---|---|---|---|
-| 1 | Maintenance, login, Basic-auth, error or missing home page | Step **Website page** is "could not check" with the reason; scan **incomplete**; **no score or grade**; a note says what we saw. A home page that is itself a login form is checked, with a note that what is behind it was not | Done (7 recordings) |
+| 1 | Maintenance, login, Basic-auth, error or missing home page | Maintenance, Basic auth (401 on the page), error or missing home page: step **Website page** is "could not check" with the reason; scan **incomplete**; **no score or grade**. A login page that loads normally (200), whether it is the home page or reached by a same-site redirect, is checked: scan **completed**, score shown, note "pages behind the login were not checked". A redirect to a login service on another domain is not followed (incomplete) | Done (9 recordings) |
 | 2 | Firewall blocking, 429 rate limiting, bot challenges | One pacer per scan: waits (Retry-After, capped at 30 s, 90 s in all), slows down, asks once more; after 3 pushbacks in a row nothing more is sent. 401/403/429/503 are never counted as checked. Blocked: **incomplete**, reason "blocked by the site's firewall", with the User-Agent and addresses to allow. A few refused paths (403) on an otherwise normal site are listed as not looked at | Done (6 recordings). Open: the port scan does not slow down; it re-connects to an open port afterwards and says "blocked" if that stops answering |
 | 3 | Redirect chains | Followed only on the same site (same host, or `example.com` / `www.example.com`), at most **3 hops**, only to hosts the verified domain covers, never https to http, only ports 80/443 (or one found open); a new host is resolved once, checked by the address policy and pinned. Anything else is not followed: note, incomplete, no score | Done (7 recordings + rule tests). Open: Nuclei and the port scan stay on the verified domain's own address |
 | 4 | Hosted platforms (Shopify, Wix, WordPress.com, Squarespace) | No exception to ownership verification. Platform detection, per-platform verification guide, no advice the customer cannot act on | Open (phase 3) |
 | 5 | Cloudflare, Akamai, Fastly, Sucuri | Named from headers and cookies; note that ports are the CDN's. Block and challenge pages handled as row 2 | Done. Answered: CDN edge ports (8080, 8443, 2052...) have no port rule, so they create **no findings** |
 | 6 | Soft-404 sites | A random-address baseline; every exposed-file signature checks the content | Done. Answered: a catch-all page that changes on every request (nonce) creates **no** finding |
-| 7 | JavaScript apps (React, Next.js, Angular) | Server headers and files are checked; the browser-built content is not | React and Angular recognised. Open (phase 3): **Next.js is not recognised** (strict xfail test); no "built in the browser" note |
+| 7 | JavaScript apps (React, Next.js, Angular) | Server headers and files are checked; the browser-built content is not | React and Angular recognised. **Phase 3 list:** Next.js detection (not recognised today; strict xfail test); no "built in the browser" note |
 | 8 | IPv6-only site | Refused before anything is contacted: "this site has only IPv6 addresses, which we do not support yet" | Done (existing test). IPv6 scanning itself is not supported |
 | 9 | Very slow or large sites | Request timeouts, read caps, scan time limit (stops cleanly, incomplete) | Open (phase 3): say what was cut |
 | 10 | www / bare | Separate websites; verifying the bare domain covers www | Redirects between them now followed. Open: hint for a bare domain with no address |
@@ -26,6 +26,9 @@ When the **Website page** step or the **Open ports** step is "could not check". 
 
 ## When is a finding called fixed?
 Only when its own step finished OK **and** the port check finished **and** (for anything read from the website) the page was seen; an exposed address that was refused, limited or did not answer is not "looked at". Single-finding rechecks say "could not check" whenever the page is not seen.
+
+## "Access now blocked – likely fixed"
+An exposed address that now answers **401 or 403**, in a scan that otherwise looked (page seen, file check not blocked), is neither open nor "fixed": it gets its own status, is **not counted** in the score, is listed apart with the note *"A firewall could also cause this; check from another network."* A later 404 makes it **fixed**; if it answers again it **reopens**. A blanket block, a 429, a challenge page or a 5xx concludes nothing.
 
 ## Our scanner
 User-Agent `SNwebshield-Scanner/<version> (+https://<SITE_DOMAIN>/scanner)` on every web request (Nuclei too). The public page `/scanner` explains what we do and lists `SERVER_PUBLIC_IPS` (public addresses only; read at build time). Block messages show both.

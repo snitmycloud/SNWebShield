@@ -133,6 +133,8 @@ async def run(ctx, state, guard) -> None:
         hit = [o for o in result.observations if o["key"] == path and (o["data"] or {}).get("signature") == signature]
         if hit:
             _outcome(state, "present", f"{path} is still reachable.")
+        elif (path in result.refused_paths and not result.everything_refused and not result.blocked and not state.pacer.tripped):
+            _outcome(state, "access_blocked", f"{path} is now refused. A firewall could also cause this; check from another network.")
         elif result.reason() or result.refused or result.checked == 0:
             _outcome(state, "could_not_check", "The page could not be fetched.")
         else:

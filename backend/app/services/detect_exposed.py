@@ -34,6 +34,7 @@ class ExposedResult:
     blocked: int = 0          # 429 or a firewall page
     unavailable: int = 0      # 503
     everything_refused: bool = False   # even a random address was refused, limited or unavailable
+    refused_paths: list = field(default_factory=list)   # answered 401 / 403 (not rate limited, not a challenge page)
     not_seen: list = field(default_factory=list)   # the paths we did not get to look at (refused, limited, unavailable, no answer)
 
     def reason(self) -> str | None:
@@ -163,6 +164,7 @@ async def check_exposed(fetch, *, guard=None, concurrency: int = 4, on_progress=
             kind_of = None if response is None else pacing.classify(response.status, response.headers, response.body)
             if kind_of in (pacing.REFUSED, pacing.AUTH):
                 result.refused += 1
+                result.refused_paths.append(path)
             elif kind_of in (pacing.RATE_LIMITED, pacing.BLOCKED):
                 result.blocked += 1
             elif kind_of == pacing.UNAVAILABLE:

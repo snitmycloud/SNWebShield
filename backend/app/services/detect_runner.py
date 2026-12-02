@@ -13,6 +13,7 @@ The guard is checked before every step and inside every step's loop; the watcher
 """
 import asyncio
 import time
+from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 
 from app.core.config import settings
@@ -219,13 +220,12 @@ async def visit_site(ctx: ScanContext, state: ScanState, guard) -> None:
         if followed.hops:
             probe.redirected_from, probe.web = probe.web, followed.page
     state.gate = web_page.gate(followed.page if followed else None, followed.stopped if followed else None)
-    if (state.gate is None and followed.hops and web_page.LOGIN_PATH.search(followed.hops[-1]) and web_page.looks_like_login(followed.page)):
-        state.gate = "login_required"      # we were sent to a login page instead of the website
     detail = {"host": followed.host if followed else ctx.domain, "redirects": followed.hops if followed else [], "status": followed.page.status if followed else None}
     if followed is not None and followed.target:
         detail["not_followed"] = followed.target
     if state.gate is None:
-        detail["login_page"] = web_page.looks_like_login(followed.page)
+        # a login page that loads normally IS what visitors see: it is checked, and we say that what is behind it was not
+        detail["login_page"] = web_page.looks_like_login(followed.page) or bool(followed.hops and web_page.LOGIN_PATH.search(urlsplit(followed.hops[-1]).path))
         state.steps["page"] = {"state": "ok", **detail}
     else:
         state.steps["page"] = {"state": "could_not_check", "reason": state.gate, **detail}
@@ -360,7 +360,7 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
         state.steps["exposed"] = {"state": "could_not_check", "reason": reason} if reason else {"state": "ok"}
         state.steps["exposed"].update(checked=result.checked, failed=result.failed, exposed=len(result.observations), refused=result.refused,
                                       blocked=result.blocked, unavailable=result.unavailable,
-                                      not_seen=sorted(result.not_seen))
+                                      not_seen=sorted(result.not_seen), refused_paths=sorted(result.refused_paths))
 
     if not ports_ok:
         state.steps["exposed"] = {"state": "skipped", "reason": "ports_not_checked"}

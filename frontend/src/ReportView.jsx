@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import Logo from "./Logo.jsx";
 import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
-import { SEVERITY_LABEL, cvssText, groupItems, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
+import { BLOCKED_LABEL, BLOCKED_NOTE, SEVERITY_LABEL, cvssText, groupItems, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
 import FixFirst from "./FixFirst.jsx";
 import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
 import ResolvedByDistro from "./ResolvedByDistro.jsx";
@@ -43,7 +43,7 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
   }, [autoPrint, Boolean(data), pdfAllowed(plan)]);
   if (!data) return <div className="loading-rows"><div /><div /></div>;
   const summary = data.summary, grade = gradeView(summary);
-  const { problems, information, needsChecking, accepted, fixed } = reportGroups(data.findings || []);
+  const { problems, information, needsChecking, accepted, fixed, blocked } = reportGroups(data.findings || []);
   const result = data.scan.result || {};
   const unfinished = checksNotFinished(result);
   const when = data.scan.ended_at ? new Date(data.scan.ended_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -94,6 +94,9 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     {accepted.length > 0 && <><h3 className="sw-report-h">Accepted risks ({accepted.length})</h3>
       <p className="sw-note">The owner accepted these for a set time. They are not counted in the score.</p>
       {accepted.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}</>}
+    {blocked.length > 0 && <div data-testid="report-blocked"><h3 className="sw-report-h">{BLOCKED_LABEL} ({blocked.length})</h3>
+      <p className="sw-note">These addresses now refuse us. They are not counted in the score. {BLOCKED_NOTE}</p>
+      {blocked.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}</div>}
     {fixed.length > 0 && <><h3 className="sw-report-h">Fixed ({fixed.length})</h3>
       {fixed.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}</>}
 

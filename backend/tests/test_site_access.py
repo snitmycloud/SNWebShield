@@ -358,3 +358,133 @@ def test_an_exposed_address_that_was_refused_is_not_called_fixed_and_older_scans
     assert not finding_states.step_finished_ok(refused, "exposed:env-file:/.env") and finding_states.step_finished_ok(refused, "exposed:git-head:/.git/HEAD")
     assert finding_states.step_finished_ok({"configuration": {"state": "ok"}}, "header:csp-missing")      # a scan from before there was a "page" step
     assert not finding_states.recheckable("wp-plugin:x") and not finding_states.recheckable("cve-group:openssh")
+
+
+# ---- "Access now blocked – likely fixed" ---------------------------------------------------------------------------------------------------------
+
+GIT = (200, {}, b"ref: refs/heads/main\n")
+PAGE = (200, {"Content-Type": "text/html"}, b"<html>hi</html>")
+
+
+class Site:
+    """One verified website, scanned several times against one local server whose answers the test changes between scans."""
+
+    def __init__(self, client, monkeypatch, server):
+        from account_helpers import account_headers
+        from app.core.time import utc_now
+        from app.models.website import Website
+        from test_robustness_report import W, fake_crtsh, fake_dns
+        fake_databases(monkeypatch)
+        fake_dns(monkeypatch)
+        fake_crtsh(monkeypatch)
+        self.client, self.server, self.w = client, server, W
+        _, _, self.headers = account_headers(client)
+        self.id = client.post(W, headers=self.headers, json={"domain": "example.com"}).json()["id"]
+        with SessionLocal() as db:
+            row = db.get(Website, self.id)
+            row.verification_status, row.verification_method = "verified", "dns"
+            row.verified_at = row.verification_checked_at = utc_now()
+            from app.models.scan import Scan
+            db.query(Scan).filter_by(website_id=row.id).delete()
+            db.commit()
+
+    def execute(self, scan_id):
+        from app.services import scans
+
+        async def detect(ctx, state, guard):
+            if ctx.scan_type == "recheck":
+                await recheck.run(ctx, state, guard)
+            else:
+                ctx.ports = (self.server.port,)
+                await detect_runner.run(ctx, state, guard)
+        with SessionLocal() as db:
+            claimed = scans.claim(db)
+        scans.execute(*claimed, resolve=lambda d: ["127.0.0.1"], verify=lambda db, w: (True, "cached"), detect=detect)
+        return self.client.get(f"{self.w}/{self.id}/scans/{scan_id}", headers=self.headers).json()
+
+    def scan(self):
+        from app.models.website import Website
+        from app.services import scans
+        with SessionLocal() as db:
+            scan = scans.request_scan(db, db.get(Website, self.id), "manual")
+            db.commit()
+            scan_id = scan.id
+        return self.execute(scan_id)
+
+    def state(self, check_id="exposed:git-head:/.git/HEAD"):
+        from sqlalchemy import select
+        from app.models.scan import FindingState
+        with SessionLocal() as db:
+            return db.scalar(select(FindingState).where(FindingState.website_id == self.id, FindingState.check_id == check_id))
+
+
+def test_a_403_after_a_fix_is_access_now_blocked_not_open_not_fixed_then_404_is_fixed_and_200_reopens(client, monkeypatch):
+    pages = {"/": PAGE, "/.git/HEAD": GIT}
+    with BackgroundServer(http_handler(pages)) as server:
+        site = Site(client, monkeypatch, server)
+        first = site.scan()
+        assert site.state().status == "open"
+        score_open = first["summary"]["score"]
+        pages["/.git/HEAD"] = (403, {}, b"Forbidden")
+        second = site.scan()
+        state = site.state()
+        assert second["scan"]["status"] == "completed" and (state.status, state.fixed_how) == ("blocked", "full_scan")
+        assert second["summary"]["score"] > score_open                                  # not counted in the score
+        assert not [f for f in second["findings"] if f["check_id"] == "exposed:git-head:/.git/HEAD"]      # not shown as open
+        changes = second["summary"]["changes"]
+        assert changes["access_blocked"] == 1 and changes["fixed"] == 0 and changes["could_not_confirm"] == 0
+        compare = client.get(f"{site.w}/{site.id}/scans/{second['scan']['id']}/comparison", headers=site.headers).json()
+        assert "firewall could also cause this" in compare["access_blocked_note"] and [f["title"] for f in compare["access_blocked"]]
+        site.scan()
+        assert site.state().status == "blocked"                                         # still refused: unchanged
+        pages["/.git/HEAD"] = (404, {}, b"gone")
+        site.scan()
+        assert site.state().status == "fixed"                                           # a 404 is fixed
+        pages["/.git/HEAD"] = GIT
+        site.scan()
+        assert site.state().status == "open" and site.state().reopened_count == 1
+
+
+def test_a_blocked_finding_that_answers_again_reopens_and_a_blanket_block_concludes_nothing(client, monkeypatch):
+    pages = {"/": PAGE, "/.git/HEAD": GIT}
+    handler_default = [(404, {}, b"x")]
+    with BackgroundServer(http_handler(pages)) as server:
+        site = Site(client, monkeypatch, server)
+        site.scan()
+        pages["/.git/HEAD"] = (403, {}, b"Forbidden")
+        site.scan()
+        pages["/.git/HEAD"] = GIT
+        site.scan()
+        assert site.state().status == "open" and site.state().reopened_count == 1
+        pages.clear()
+        pages.update({"/": (403, {}, b"Access Denied"), "/.git/HEAD": (403, {}, b"Forbidden")})
+        blocked = site.scan()
+        assert blocked["scan"]["status"] == "incomplete" and site.state().status == "open"      # the whole site refuses us: nothing is concluded
+
+
+@pytest.mark.parametrize("answer, outcome, state", [
+    ((403, {}, b"Forbidden"), "access_blocked", "blocked"),
+    ((401, {}, b"auth"), "access_blocked", "blocked"),
+    ((404, {}, b"gone"), "fixed", "fixed"),
+    ((429, {}, b"slow down"), "could_not_check", "open"),
+    ((503, {}, b"busy"), "could_not_check", "open"),
+])
+def test_a_single_recheck_of_an_exposed_file(client, monkeypatch, answer, outcome, state):
+    from app.models.website import Website
+    from app.models.admin import Admin
+    from app.services import scans
+    pages = {"/": PAGE, "/.git/HEAD": GIT}
+    with BackgroundServer(http_handler(pages)) as server:
+        site = Site(client, monkeypatch, server)
+        site.scan()
+        fingerprint = site.state().fingerprint
+        pages["/.git/HEAD"] = answer
+        with SessionLocal() as db:
+            website = db.get(Website, site.id)
+            scan = scans.request_recheck(db, website, db.get(Admin, website.owner_id), fingerprint)
+            db.commit()
+            scan_id = (scan[0] if isinstance(scan, tuple) else scan).id
+        body = site.execute(scan_id)
+    assert body["scan"]["result"]["recheck"]["outcome"] == outcome and site.state().status == state
+    if outcome == "access_blocked":
+        assert "likely fixed" in body["scan"]["message"] and "firewall could also cause this" in body["scan"]["message"]

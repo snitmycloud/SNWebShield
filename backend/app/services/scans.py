@@ -54,6 +54,7 @@ MESSAGES = {
                                    "SNWebShield only scans public addresses.",
     "recheck_fixed": "We re-checked this finding and it is no longer found. It is now marked as fixed.",
     "recheck_still_open": "We re-checked this finding and it is still there.",
+    "recheck_access_blocked": "Access now blocked – likely fixed. The address now refuses us; a firewall could also cause this, so check from another network.",
     "recheck_unconfirmed": "We could not finish the re-check, so we cannot tell whether this is fixed. That is not the same as fixed. Please try again.",
     "ipv6_only": "This website only has an IPv6 address, which SNWebShield does not support yet, so it was not scanned. "
                  "It is not a problem with your website's security.",
@@ -515,6 +516,11 @@ def _conclude_recheck(db, scan_id, token, website_id, state, guard) -> str:
         finding_states.mark_fixed_by_recheck(db, state_row, scan_row, now)
         recheck.outcome, recheck.detail = "fixed", info
         done(db, scan_id, token, "completed", "recheck_fixed", recheck={**info, "outcome": "fixed"})
+        return "completed"
+    if outcome == "access_blocked" and state_row is not None:
+        finding_states.mark_blocked(db, state_row, db.get(Scan, scan_id), "recheck", now)
+        recheck.outcome, recheck.detail = "access_blocked", info
+        done(db, scan_id, token, "completed", "recheck_access_blocked", recheck={**info, "outcome": "access_blocked"})
         return "completed"
     if outcome == "present":
         if state_row is not None:

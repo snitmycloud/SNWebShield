@@ -40,9 +40,13 @@ export function stateOf(finding) {
 
 const dateOnly = iso => (iso ? String(iso).slice(0, 10) : "");
 
+export const BLOCKED_LABEL = "Access now blocked – likely fixed";
+export const BLOCKED_NOTE = "A firewall could also cause this; check from another network.";
+
 export function stateText(finding) {
   const state = finding?.state || {};
   if (state.status === "fixed") return `Fixed on ${dateOnly(state.fixed_at)} ${state.fixed_how === "recheck" ? "(confirmed by a re-check)" : "(confirmed by a full scan)"}`;
+  if (state.status === "access_blocked") return `${BLOCKED_LABEL} (${dateOnly(state.blocked_at)})`;
   if (state.status === "accepted") return `Accepted risk until ${dateOnly(state.accepted?.until)}`;
   if (state.reopened) return "Open again (it came back after being fixed)";
   return "Open";
@@ -56,6 +60,7 @@ export function reviewSoon(finding) {
 export function changesText(changes) {
   if (!changes) return "";
   const parts = [`${changes.new || 0} new`, `${changes.fixed || 0} fixed`, `${changes.unchanged || 0} unchanged`];
+  if (changes.access_blocked) parts.push(`${changes.access_blocked} access now blocked (likely fixed)`);
   if (changes.first_checked) parts.push(`${changes.first_checked} checked for the first time`);
   if (changes.could_not_confirm) parts.push(`${changes.could_not_confirm} could not be confirmed`);
   return parts.join(", ");
@@ -72,7 +77,7 @@ export function reasonProblem(reason) {
 
 export function groupFindings(findings) {
   const all = Array.isArray(findings) ? findings : [];
-  const accepted = all.filter(f => stateOf(f) === "accepted"), fixed = all.filter(f => stateOf(f) === "fixed");
+  const accepted = all.filter(f => stateOf(f) === "accepted"), fixed = all.filter(f => stateOf(f) === "fixed"), blocked = all.filter(f => stateOf(f) === "access_blocked");
   // Fixed and accepted findings stay on the page but are not counted: they are listed in their own sections.
   const list = all.filter(f => stateOf(f) === "open");
   const rank = f => SEVERITIES.indexOf(f.severity) * 1000 - (f.cvss_score || 0);
@@ -80,7 +85,7 @@ export function groupFindings(findings) {
   const kevFirst = f => (f?.intel?.kev_status === "listed" ? 0 : 1);
   const sorted = [...list].sort((a, b) => kevFirst(a) - kevFirst(b) || rank(a) - rank(b) || String(a.title).localeCompare(String(b.title)));
   return {
-    accepted: [...accepted].sort((a, b) => rank(a) - rank(b)), fixed: [...fixed].sort((a, b) => rank(a) - rank(b)),
+    accepted: [...accepted].sort((a, b) => rank(a) - rank(b)), fixed: [...fixed].sort((a, b) => rank(a) - rank(b)), blocked: [...blocked].sort((a, b) => rank(a) - rank(b)),
     confirmed: sorted.filter(f => f.group === "findings" && f.severity !== "info"),
     needsChecking: sorted.filter(f => f.group === "needs_checking"),
     info: sorted.filter(f => f.group === "findings" && f.severity === "info"),

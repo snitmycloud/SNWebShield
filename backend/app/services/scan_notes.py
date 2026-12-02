@@ -36,7 +36,7 @@ def build(domain: str, *, ports_ok: bool, open_ports, probes, cdn: dict | None, 
         notes.append({"kind": "refused", "tone": "info", "text": (
             f"Your server refused {exposed['refused']} of the addresses we tried (403 or 401). We could not look at them, so they are not counted as checked.")})
     if page.get("login_page"):
-        notes.append({"kind": "login", "tone": "info", "text": "The home page is a login page. Its security settings were checked; what is behind the login was not."})
+        notes.append({"kind": "login", "tone": "info", "text": "Your website shows a login page first. That page was checked; pages behind the login were not checked."})
     if ports_ok and not list(open_ports):
         notes.append({"kind": "no_ports", "tone": "warn", "text": (
             "None of the ports we checked answered. The website may be offline, or a firewall may be blocking our scanner. "

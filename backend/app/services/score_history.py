@@ -19,7 +19,7 @@ def _score(db, scan: Scan, states: dict) -> dict:
 
     def set_aside(item):
         state = states.get(item["fingerprint"])
-        return bool(state and (state.status == "fixed" or finding_states.accepted_active(state, now)))
+        return bool(state and (state.status in finding_states.SET_ASIDE or finding_states.accepted_active(state, now)))
     return scoring.summarize([{"severity": r.severity, "confidence": r.confidence, "group": r.group, "fingerprint": r.fingerprint} for r in rows],
                              incomplete=scan.status == "incomplete", excluded=set_aside)
 

@@ -1,0 +1,41 @@
+{
+ "row": 1,
+ "about": "A redirect to a login service on another domain is not followed: the website was not seen.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 302,
+   "headers": {
+    "Location": "https://login.identity-provider.example.net/sso/login",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "redirects_elsewhere"
+  ],
+  "wordpress": [
+   "skipped",
+   "redirects_elsewhere"
+  ],
+  "notes": [
+   "redirect"
+  ],
+  "never_resolved": [
+   "login.identity-provider.example.net"
+  ]
+ }
+}

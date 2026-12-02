@@ -18,7 +18,7 @@ function useRecheck(site, finding, onChanged) {
         await new Promise(resolve => setTimeout(resolve, 2000));
         const done = await api.scanDetail(site.id, scan.id);
         if (!["queued", "running"].includes(done.scan.status)) {
-          if (alive.current) { setMessage(done.scan.message || ""); setTone(done.scan.result?.recheck?.outcome === "fixed" ? "good" : done.scan.status === "incomplete" ? "warn" : "info"); }
+          if (alive.current) { setMessage(done.scan.message || ""); setTone(done.scan.result?.recheck?.outcome === "fixed" ? "good" : done.scan.result?.recheck?.outcome === "access_blocked" ? "info" : done.scan.status === "incomplete" ? "warn" : "info"); }
           break;
         }
       }

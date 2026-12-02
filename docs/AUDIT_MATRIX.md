@@ -921,6 +921,8 @@ Open: phase 4 (measurement on sncyberacademy.com once verified; NVD cross-check)
 | Redirects: same site only, max 3 hops, covered by the verified domain, no https-to-http, each new host resolved once, policy-checked and pinned | `web_page.next_hop/follow` | `test_site_access.py` (17 address cases), 7 recordings |
 | A finding is "fixed" only when the scan looked: ports and page seen, exposed address not refused; rechecks of an unseen page are "could not check" | `finding_states.step_finished_ok`, `recheck.py` | `test_site_access.py` |
 | Ports that stop answering, or nothing answering at all, are could-not-check, not "closed" | `detect_runner` | `test_site_access.py` |
+| An exposed address now refused (401/403) is "Access now blocked – likely fixed": not open, not counted, not called fixed, with the firewall note; 404 is fixed; answering again reopens | `finding_states.access_blocked/mark_blocked`, `recheck.py`, `comparison.py`, `FindingsPanel.jsx`, `ReportView.jsx` | `test_site_access.py`, `findings.test.js` |
+| A login page reached by a same-site redirect is checked and noted, not incomplete | `detect_runner.visit_site` | `row1_redirect_to_login`, `row1_redirect_to_sso_login`, `row1_redirect_to_external_login` |
 | Fixed User-Agent (also Nuclei); public `/scanner` page lists only public `SERVER_PUBLIC_IPS` | `scanner_identity.py`, `site/pages.js` | `test_site_access.py`, `site.test.js` |
 
 Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health (phase 4); the port scan does not slow down. See `docs/COMPATIBILITY.md`.

@@ -42,16 +42,18 @@ def compare(db, scan: Scan) -> dict:
     new = [_brief(r) for fp, r in added if finding_states.step_finished_ok(before_steps, r.check_id)]
     first_checked = [_brief(r) for fp, r in added if not finding_states.step_finished_ok(before_steps, r.check_id)]
     unchanged = [_brief(r) for fp, r in now_rows.items() if fp in old_rows]
-    fixed, unsure = [], []
+    fixed, unsure, blocked = [], [], []
     for fp, row in old_rows.items():
         if fp in now_rows:
             continue
-        (fixed if finding_states.step_finished_ok(steps, row.check_id) else unsure).append(_brief(row))
+        group = fixed if finding_states.step_finished_ok(steps, row.check_id) else blocked if finding_states.access_blocked(steps, row.check_id) else unsure
+        group.append(_brief(row))
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
-    for group in (new, fixed, unchanged, unsure, first_checked):
+    for group in (new, fixed, unchanged, unsure, first_checked, blocked):
         group.sort(key=lambda f: (order.get(f["severity"], 9), f["title"]))
     return {
         "previous": {"scan_id": before.id, "scanned_at": as_utc(before.ended_at or before.requested_at).isoformat(), "status": before.status},
-        "counts": {"new": len(new), "fixed": len(fixed), "unchanged": len(unchanged), "could_not_confirm": len(unsure), "first_checked": len(first_checked)},
+        "counts": {"new": len(new), "fixed": len(fixed), "unchanged": len(unchanged), "could_not_confirm": len(unsure), "first_checked": len(first_checked), "access_blocked": len(blocked)},
+        "access_blocked": blocked[:MAX_LISTED], "access_blocked_note": finding_states.BLOCKED_NOTE,
         "first_checked": first_checked[:MAX_LISTED], "new": new[:MAX_LISTED], "fixed": fixed[:MAX_LISTED], "unchanged": unchanged[:MAX_LISTED], "could_not_confirm": unsure[:MAX_LISTED],
     }

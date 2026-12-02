@@ -147,7 +147,7 @@ class FindingState(Base):
     title: Mapped[str] = mapped_column(Text)
     location: Mapped[str] = mapped_column(String(300))
     severity: Mapped[str] = mapped_column(String(10))
-    status: Mapped[str] = mapped_column(String(10), default="open", server_default="open")   # open | fixed
+    status: Mapped[str] = mapped_column(String(10), default="open", server_default="open")   # open | fixed | blocked ("access now blocked – likely fixed")
     first_seen_scan_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_seen_scan_id: Mapped[str | None] = mapped_column(String(36), nullable=True)

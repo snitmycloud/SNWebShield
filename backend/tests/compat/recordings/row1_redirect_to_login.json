@@ -1,6 +1,6 @@
 {
  "row": 1,
- "about": "The home page sends visitors to a login page.",
+ "about": "The home page sends visitors to a login page that loads normally: it is checked, with a note.",
  "domain": "example.com",
  "pages": {
   "/": {
@@ -29,17 +29,17 @@
  "hosts": {},
  "private_hosts": [],
  "expect": {
-  "status": "incomplete",
+  "status": "completed",
   "page": [
-   "could_not_check",
-   "login_required"
+   "ok",
+   null
   ],
-  "wordpress": [
-   "skipped",
-   "login_required"
-  ],
+  "redirects": 1,
   "notes": [
-   "gate"
+   "login"
+  ],
+  "findings": [
+   "header:csp-missing"
   ]
  }
 }

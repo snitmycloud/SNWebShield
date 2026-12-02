@@ -47,8 +47,8 @@ export function reportFields(finding) {
 // "Problems to fix" (confirmed, Low and above: these are what the score counts), "Information" (confirmed Info items: not problems, not counted) and the
 // ones that need a human check. Needs-checking items never count in the score.
 export function reportGroups(findings) {
-  const { confirmed, needsChecking, info, accepted, fixed } = groupFindings(findings);
-  return { problems: confirmed, information: info, confirmed: [...confirmed, ...info], needsChecking, accepted, fixed };
+  const { confirmed, needsChecking, info, accepted, fixed, blocked } = groupFindings(findings);
+  return { problems: confirmed, information: info, confirmed: [...confirmed, ...info], needsChecking, accepted, fixed, blocked };
 }
 
 export const problemsHeading = count => `Problems to fix (${count})`;

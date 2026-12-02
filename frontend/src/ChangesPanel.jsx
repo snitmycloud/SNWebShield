@@ -37,6 +37,8 @@ export default function ChangesPanel({ site, scan, data, compact = false }) {
       <List title="New" items={comparison.new} />
       <List title="Checked for the first time (the last scan did not run this check)" items={comparison.first_checked || []} />
       <List title="Fixed" items={comparison.fixed} />
+      <List title="Access now blocked – likely fixed" items={comparison.access_blocked || []} />
+      {(comparison.access_blocked || []).length > 0 && <p className="sw-note">{comparison.access_blocked_note}</p>}
       <List title="Could not be confirmed" items={comparison.could_not_confirm} />
       <List title="Unchanged" items={comparison.unchanged} />
     </>}
