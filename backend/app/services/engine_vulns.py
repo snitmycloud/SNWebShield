@@ -312,7 +312,7 @@ class VulnerabilityEngine(engines.Engine):
         failed, checked, stale = [], 0, 0
         dropped = relabelled = 0   # CVEs left out because their conditions do not hold / kept under "applies only in specific setups"
         resolved: list[dict] = []   # fixed (or not affecting) according to the distribution's data: listed under "Resolved by Ubuntu", not as findings
-        distro_summary = {"items": 0, "data": "not_ubuntu", "confirmed": 0, "version_unknown": 0, "unknown": 0, "fallback_requests": 0, "budget_exhausted": 0}
+        distro_summary = {"items": 0, "data": "not_ubuntu", "confirmed": 0, "version_unknown": 0, "unknown": 0, "fallback_requests": 0, "fallback_failed": 0, "budget_exhausted": 0}
         for number, item in enumerate(items, 1):
             guard.check()
             if getattr(ctx, "progress", None) and item.version:
@@ -355,6 +355,7 @@ class VulnerabilityEngine(engines.Engine):
                     distro_summary["items"] += 1
                     distro_summary["data"] = resolution.data
                     distro_summary["fallback_requests"] += resolution.fallback_requests
+                    distro_summary["fallback_failed"] += resolution.fallback_failed
                     distro_summary["budget_exhausted"] += resolution.budget_exhausted
             for advisory in ordered:
                 dv = resolution.verdicts.get(advisory["id"]) if resolution is not None else None

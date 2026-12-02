@@ -74,7 +74,7 @@ def main(argv=None) -> int:
         print(f"   still Needs checking: {sum(f.confidence != 'confirmed' for f in a)}  (package version not visible: {d['version_unknown']}, no Ubuntu data for it: {d['unknown']})")
         print(f"   confirmed by Ubuntu's data (affected / no fix / Pro-only): {sum(f.confidence == 'confirmed' for f in a)}")
         print(f"   resolved: fixed {sum(r['status'] == 'fixed' for r in resolved)}, not affected {sum(r['status'] == 'not_affected' for r in resolved)}")
-        print(f"   lookups to Ubuntu's website: {d['fallback_requests']} (budget left unused for {d['budget_exhausted']} CVEs); dropped by NVD conditions: {after.detail.get('dropped_by_condition')}")
+        print(f"   lookups to Ubuntu's website: {d['fallback_requests']} ({d.get('fallback_failed', 0)} failed or timed out; budget left unused for {d['budget_exhausted']} CVEs); dropped by NVD conditions: {after.detail.get('dropped_by_condition')}")
         for label, found in (("BEFORE", b), ("AFTER", a)):
             print(f"\nFix first ({label}):")
             for f in _fix_first(found, info) or []:

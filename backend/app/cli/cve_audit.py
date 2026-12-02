@@ -15,6 +15,7 @@ Without an NVD key NVD allows 5 requests per 30 seconds, so about 10 minutes per
 """
 import argparse
 import json
+import time
 import sys
 from pathlib import Path
 
@@ -63,36 +64,49 @@ def save(out: Path, state: dict) -> None:
     out.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
 
 
+RETRY_UNREACHABLE = {"on": False}
+
+
 def audit_distro(item, key: str, cand: dict, done: dict, state: dict, out: Path) -> None:
     """Ubuntu servers: compare the scanner's distro verdict (bulk data plus the budgeted fallback) with the verdict taken independently from Ubuntu's own
     per-CVE record, for every CVE the scanner would consider. Only CVE ids are sent. A hard disagreement fails the audit."""
     if item.family != "ubuntu":
         return
     ids = [c for c in cand["engine"] if (key, c) in done and done[(key, c)]["verdict"] == "ok" and done[(key, c)].get("condition") != "dropped"]
-    if not ids or all("distro_engine" in done[(key, c)] for c in ids):
-        return
+    settled = lambda row: "distro_engine" in row and (row.get("distro_tracker") != "unreachable" or not RETRY_UNREACHABLE["on"])   # rows Ubuntu could not answer are asked again only with --retry-unreachable
+    if not ids or all(settled(done[(key, c)]) for c in ids):
+        return 0
     resolution = distro_match.resolve_many(SessionLocal, item, ids, engine_eol.load()[1], priority=ids)
     det = resolution.detected
     if det is None:
-        return
+        return 0
+    unreachable = 0
     print(f"  Ubuntu data for {item.display}: release {det.release}, package {det.package}, installed {det.installed or 'not visible'}, data {resolution.data}", flush=True)
     for number, cve in enumerate(ids, 1):
         row = done[(key, cve)]
-        if "distro_engine" in row:
+        if settled(row):
             continue
         verdict = resolution.verdicts.get(cve)
-        try:
-            record = vuln_sources.http_json("ubuntu_web", "GET", f"/security/cves/{cve}.json")
+        record = None
+        for attempt in range(2):       # ubuntu.com answers 503 now and then; wait and ask again (one request a second at most, see the shared client)
+            try:
+                record = vuln_sources.http_json("ubuntu_web", "GET", f"/security/cves/{cve}.json")
+                break
+            except vuln_sources.SourceError:
+                time.sleep(3)
+        if record is None:      # Ubuntu's site itself answers 503 for some records: say so, never count it as agreement
+            tracker = "unreachable"
+            unreachable += 1
+        else:
             status, fixed, pocket, note = distro_data.parse_cve_record(record, distro_data.CODENAMES[det.release], det.package)
             tracker = distro_match.decide(det, [], SimpleNamespace(status=status, fixed_version=fixed, pocket=pocket, note=note)).status
-        except vuln_sources.SourceError:
-            tracker = "unknown"
         engine_status = verdict.status if verdict else "unknown"
         row.update(distro_engine=engine_status, distro_tracker=tracker, distro_agree=cve_audit.compare_distro(engine_status, tracker), distro_installed=det.installed,
                    distro_fixed_in=(verdict.fixed_in if verdict else None), distro_data=resolution.data, engine_shows=bool(row.get("engine_shows")) and engine_status not in distro_match.FIXED_KINDS)
         state["rows"] = list(done.values())
         save(out, state)
         print(f"  distro {number}/{len(ids)} {cve} scanner={engine_status} tracker={tracker} {row['distro_agree']}", flush=True)
+    return unreachable
 
 
 def main(argv=None) -> int:
@@ -102,7 +116,9 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scan-id", required=True)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--retry-unreachable", action="store_true", help="ask Ubuntu again for the CVEs it could not answer in an earlier run")
     args = parser.parse_args(argv)
+    RETRY_UNREACHABLE["on"] = args.retry_unreachable
     out = args.out or ROOT / "docs" / "accuracy" / f"cve-audit-{args.scan_id[:8]}.json"
     with SessionLocal() as db:
         scan = db.get(Scan, args.scan_id)
@@ -114,6 +130,7 @@ def main(argv=None) -> int:
     state["scan_id"] = args.scan_id
     done = {(r["product"], r["cve"]): r for r in state["rows"]}
     print(f"{len(items)} products with a version to audit.", flush=True)
+    unverified = 0
     try:
         for item in items:
             facts = conditions.facts_for(item.family, item.context_text)
@@ -144,10 +161,12 @@ def main(argv=None) -> int:
                     state["rows"] = list(done.values())
                     save(out, state)
                     print(f"  {number}/{len(cand['all'])} {cve_id} {cve_audit.outcome(row)}", flush=True)
-                audit_distro(item, key, cand, done, state, out)
+                unverified += audit_distro(item, key, cand, done, state, out)
     except vuln_sources.SourceError as error:
         print(f"Stopped: NVD did not answer ({error.reason}). Run the same command again to continue; nothing checked so far is lost.")
         return 2
+    if unverified:
+        print(f"WARNING: Ubuntu's tracker did not answer for {unverified} CVEs (listed under tracker_unreachable): the scanner's verdict for them could NOT be compared. Run again later to fill the gap.")
     counts = cve_audit.final_counts(state["rows"])
     state["final_counts"] = counts
     save(out, state)

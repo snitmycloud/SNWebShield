@@ -170,6 +170,8 @@ def compare_distro(engine: str, tracker: str) -> str:
     hard_disagreement is the only failure: the scanner hid something the tracker says is vulnerable, or confirmed something the tracker says is fixed."""
     from app.services import distro_match as dm
     fixed, confirm = dm.FIXED_KINDS, dm.CONFIRM_KINDS
+    if tracker == "unreachable":
+        return "tracker_unreachable"      # not compared: never counted as agreement
     if (engine in fixed and tracker in confirm) or (engine in confirm and tracker in fixed):
         return "hard_disagreement"
     if engine == tracker:
@@ -182,7 +184,7 @@ def compare_distro(engine: str, tracker: str) -> str:
 
 
 def distro_counts(rows: list[dict]) -> dict:
-    out = {"audited": 0, "resolved": 0, "confirmed": 0, "version_unknown": 0, "unknown": 0, "hard_disagreements": [], "engine_resolved_tracker_cannot_say": [], "scanner_left_unresolved": []}
+    out = {"audited": 0, "resolved": 0, "confirmed": 0, "version_unknown": 0, "unknown": 0, "hard_disagreements": [], "engine_resolved_tracker_cannot_say": [], "scanner_left_unresolved": [], "tracker_unreachable": []}
     from app.services import distro_match as dm
     for row in rows:
         verdict = row.get("distro_engine")
@@ -197,10 +199,10 @@ def distro_counts(rows: list[dict]) -> dict:
             out["version_unknown"] += 1
         else:
             out["unknown"] += 1
-        key = {"hard_disagreement": "hard_disagreements", "engine_resolved_tracker_cannot_say": "engine_resolved_tracker_cannot_say", "scanner_left_unresolved": "scanner_left_unresolved"}.get(row.get("distro_agree"))
+        key = {"hard_disagreement": "hard_disagreements", "engine_resolved_tracker_cannot_say": "engine_resolved_tracker_cannot_say", "scanner_left_unresolved": "scanner_left_unresolved", "tracker_unreachable": "tracker_unreachable"}.get(row.get("distro_agree"))
         if key:
             out[key].append(row["cve"])
-    for key in ("hard_disagreements", "engine_resolved_tracker_cannot_say", "scanner_left_unresolved"):
+    for key in ("hard_disagreements", "engine_resolved_tracker_cannot_say", "scanner_left_unresolved", "tracker_unreachable"):
         out[key] = sorted(out[key])
     return out
 

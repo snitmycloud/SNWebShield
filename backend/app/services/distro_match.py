@@ -169,6 +169,7 @@ class Resolution:
     verdicts: dict = field(default_factory=dict)       # cve -> Verdict
     data: str = "ok"                                   # ok | unavailable (no fresh Ubuntu data) | not_ubuntu
     fallback_requests: int = 0
+    fallback_failed: int = 0
     budget_exhausted: int = 0
 
 
@@ -197,6 +198,8 @@ def resolve_many(sessions, item, cves, hints, *, priority=None, budget: int = di
             row = distro_data.fetch_status(db, det.release, det.package, cve, fetch=fetch)
             if row is not None:
                 cached[cve] = row
+            else:
+                out.fallback_failed += 1
         db.commit()
         out.verdicts = {cve: decide(det, fixes.get(cve, []), cached.get(cve)) for cve in ids}
         return out

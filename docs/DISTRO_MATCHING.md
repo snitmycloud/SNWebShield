@@ -35,3 +35,12 @@ Linux distributions fix security problems **without changing the upstream versio
 
 ## Not done yet
 Debian (the security tracker JSON is 95 MB and needs streaming) is the follow-up branch. Red Hat family and Alpine are not covered; those servers keep the "may already be fixed" doubt.
+
+## Proof on the stored scanme.nmap.org scan (Ubuntu 14.04, OpenSSH 6.6.1p1, Apache 2.4.7)
+Raw output: `docs/proof/distro-replay.txt` and `docs/proof/distro-audit.txt`.
+- **Before (Ubuntu data off):** 100 CVE findings, 0 confirmed, 100 under "Needs checking".
+- **After:** 81 findings shown (9 confirmed from Ubuntu's data, 72 still under "Needs checking") and **31 "Resolved by Ubuntu"** (15 fixed according to the reported version, 16 not affecting 14.04). 7 more are dropped by NVD's own conditions.
+- **Fix first:** CVE-2021-40438 (CISA-listed, Ubuntu: not affected on 14.04, "code not present") left the list and is shown under "Resolved by Ubuntu" with its CISA badge and the reason. CVE-2024-38475 stays (Ubuntu has a fix; Apache's package version is not in the banner).
+- **Audit against Ubuntu's own per-CVE tracker** (`cve_audit`): 168 CVEs audited, **0 hard disagreements**. The scanner's verdict was compared with the tracker for every CVE the tracker answered.
+- **Not compared:** ubuntu.com answers HTTP 503 for some records however often they are asked (curl too). Those CVEs are listed as `tracker_unreachable` in the audit: "could not check", never counted as agreement. `--retry-unreachable` asks them again later. Coverage gaps (`scanner_left_unresolved`: the tracker says unfixed / not affected, the scanner kept it under Needs checking) are soft: nothing was hidden.
+- Ubuntu's website is slow or failing at times, so a fallback lookup that fails leaves that CVE under "Needs checking" (nothing is cached for errors). Its timeout is three times the normal one.

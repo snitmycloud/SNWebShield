@@ -199,3 +199,25 @@ def test_the_comparison_rules():
     assert ca.compare_distro("unfixed", "esm_only") == "agree" and ca.compare_distro("unknown", "unknown") == "agree"
     assert ca.compare_distro("fixed", "unknown") == "engine_resolved_tracker_cannot_say" and ca.compare_distro("unknown", "fixed") == "scanner_left_unresolved"
     assert ca.compare_distro("fix_exists_version_unknown", "unfixed") == "scanner_left_unresolved"
+
+
+def test_a_tracker_that_does_not_answer_is_listed_as_not_compared_never_as_agreement(tmp_path, monkeypatch, capsys):
+    scan_id = scan_of_an_ubuntu_openssh()
+    seed_ubuntu_data(ubuntu_fix("CVE-2016-0001", "1:6.6p1-2ubuntu2.11"), ubuntu_fix("CVE-2016-0009", "1:6.6p1-2ubuntu2.10"))
+    fake_nvd(monkeypatch, [NORMAL], ["CVE-2016-0001"], [], tracker={})
+    plain = vuln_sources.http_json
+    def down_for_ubuntu(source, method, path, **kw):
+        if source == "ubuntu_web":
+            raise vuln_sources.SourceError("http_503")
+        return plain(source, method, path, **kw)
+    monkeypatch.setattr(vuln_sources, "http_json", down_for_ubuntu)
+    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "d.json")]) == 0
+    assert "could NOT be compared" in capsys.readouterr().out
+    d = json.loads((tmp_path / "d.json").read_text(encoding="utf-8"))["final_counts"]["distro"]
+    assert d["tracker_unreachable"] == ["CVE-2016-0001"] and d["hard_disagreements"] == []
+    monkeypatch.setattr(vuln_sources, "http_json", plain)      # Ubuntu is back
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "d.json")]) == 0      # a plain resume does not ask again
+    assert json.loads((tmp_path / "d.json").read_text(encoding="utf-8"))["final_counts"]["distro"]["tracker_unreachable"] == ["CVE-2016-0001"]
+    assert cli.main(["--scan-id", scan_id, "--out", str(tmp_path / "d.json"), "--retry-unreachable"]) == 0
+    assert json.loads((tmp_path / "d.json").read_text(encoding="utf-8"))["final_counts"]["distro"]["tracker_unreachable"] == []

@@ -33,6 +33,7 @@ USER_AGENT = "SNWebShield/1.0 (vulnerability look-up; software name and version,
 MAX_RETRIES = 2
 RETRY_AFTER_CAP = 10.0
 BREAKER_FAILURES = 3
+SLOW_SOURCES = {"ubuntu_web": 3}   # ubuntu.com answers in under a second or in 20+ seconds; a longer wait beats a failed lookup
 BREAKER_SECONDS = 60.0
 WINDOW_SECONDS = 30.0
 
@@ -151,7 +152,7 @@ def _http_json_impl(source, method, path, *, params=None, body=None, deadline=No
     failure = "unavailable"
     for attempt in range(MAX_RETRIES + 1):
         _windows[source].acquire(_limit_for(source), deadline)
-        timeout = settings.vuln_http_timeout_seconds
+        timeout = settings.vuln_http_timeout_seconds * SLOW_SOURCES.get(source, 1)
         if deadline is not None:
             timeout = min(timeout, deadline - _monotonic())
             if timeout <= 0.2:
