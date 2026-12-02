@@ -926,3 +926,8 @@ Open: phase 4 (measurement on sncyberacademy.com once verified; NVD cross-check)
 | Fixed User-Agent (also Nuclei); public `/scanner` page lists only public `SERVER_PUBLIC_IPS` | `scanner_identity.py`, `site/pages.js` | `test_site_access.py`, `site.test.js` |
 
 Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health (phase 4); the port scan does not slow down. See `docs/COMPATIBILITY.md`.
+
+## Compatibility phase 2: "What we checked" (feat/compat-phase2)
+| Requirement | Where | Tests |
+|---|---|---|
+| Checked / could not check (with reason) / not applicable on the website page, report and PDF; nothing "checked" unless its step finished; partial results split; older scans derived; no box for rechecks | `services/coverage.py`, `CoverageBox.jsx`, `lib/coverage.js` | `test_coverage.py` (every step and state, every recording), `coverage.test.js` |

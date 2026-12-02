@@ -35,3 +35,6 @@ User-Agent `SNwebshield-Scanner/<version> (+https://<SITE_DOMAIN>/scanner)` on e
 
 ## Recordings
 `backend/tests/compat/recordings/*.json`: hand-written answers modelled on how such sites respond (no live site is recorded, no internet in tests), replayed by `tests/test_compat_recordings.py` through a whole scan. Add a file to lock in a new behaviour.
+
+## "What we checked" box (phase 2)
+On the website page and in the report (so in the PDF too): **Checked / Could not check (with the reason) / Not applicable**, built by `app/services/coverage.py` from each scan's step results, so older scans have it (with a note that some checks did not exist yet). Nothing is listed as checked unless its step finished; partial results are split (refused addresses, silent ports, pages behind a login, protocols this computer cannot test, software with no visible version). An unseen page leaves headers, cookies and technologies under "could not check" even though the certificate and port checks ran. Single-finding rechecks have no box. Tested for every step and every recording (`test_coverage.py`, `coverage.test.js`).

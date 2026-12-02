@@ -4,6 +4,7 @@ import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
 import { BLOCKED_LABEL, BLOCKED_NOTE, SEVERITY_LABEL, cvssText, groupItems, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
 import FixFirst from "./FixFirst.jsx";
+import CoverageBox from "./CoverageBox.jsx";
 import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
 import ResolvedByDistro from "./ResolvedByDistro.jsx";
 import { distroInfo } from "./lib/distro.js";
@@ -77,7 +78,7 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     </div>
 
     {(result.notes || []).map((note, i) => <p key={i} className={`sw-note-line ${note.tone || "info"}`}><Info size={15} />{note.text}</p>)}
-    {unfinished.length > 0 && <div className="sw-cnc"><h4><AlertTriangle size={14} /> Could not check</h4>
+    {data.coverage ? <CoverageBox coverage={data.coverage} print /> : unfinished.length > 0 && <div className="sw-cnc"><h4><AlertTriangle size={14} /> Could not check</h4>
       <ul>{unfinished.map(p => <li key={p.key}><b>{p.label}:</b> {p.text}</li>)}</ul></div>}
 
     <FixFirst findings={data.findings || []} print />

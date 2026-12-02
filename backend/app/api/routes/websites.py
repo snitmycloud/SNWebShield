@@ -17,7 +17,7 @@ from app.models.scan import Scan, ScanFinding, ScanObservation, ScanPort, ScanTe
 from app.models.website import Website
 from app.schemas.website import AcceptRiskRequest, ManualVerifyRequest, RemoveRequest, ScanRequest, VerifyRequest, WebsiteCreate
 from app.services import job_engine as engine
-from app.services import comparison, finding_states, intel, ownership, plans, scans, score_history, scheduling, scoring, uptime
+from app.services import comparison, coverage, finding_states, intel, ownership, plans, scans, score_history, scheduling, scoring, uptime
 from app.services.domains import DomainError, normalize_domain
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
@@ -377,6 +377,7 @@ def scan_detail(website_id: int, scan_id: str, account: Admin = Depends(get_curr
     resolved = [{**r, "intel": resolved_info.get(r.get("cve"))} for r in vuln_step.get("resolved_by_distro") or []]
     return {
         "resolved_by_distro": resolved, "distro": vuln_step.get("distro"),
+        "coverage": coverage.build(scan.result, status=scan.status, scan_type=scan.scan_type),
         "scan": scans.serial(scan), "domain": website.domain, "findings": findings, "summary": scan_summary(db, scan), "test_target": scans.is_test_target(website),
         "ports": [{"port": p.port, "state": p.state, "service": p.service, "product": p.product, "version": p.version,
                    "banner": p.banner, **{k: (p.details or {}).get(k) for k in ("tls", "http", "service_guess", "notes")}}
