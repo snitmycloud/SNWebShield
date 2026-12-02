@@ -182,14 +182,31 @@ def test_the_group_is_critical_when_a_reviewed_override_says_the_service_itself_
     assert single.confidence == "possible" and single.details["setup"]["label"].startswith("Counted once in the grouped finding")
 
 
-def test_an_unpatched_cve_with_no_rule_is_counted_in_the_group_and_stays_listed_never_hidden(monkeypatch):
+@pytest.mark.parametrize("score, severity", [(9.8, "critical"), (9.0, "critical"), (8.9, "high"), (5.0, "high")])
+def test_an_unpatched_cve_with_no_rule_is_counted_in_the_group_and_stays_listed_never_hidden_and_a_critical_score_raises_the_group(monkeypatch, score, severity):
     seed(fix("CVE-2016-10009", "1:6.6p1-2ubuntu2.10"), fix("CVE-2031-0001", "1:6.6p1-2ubuntu2.40"))
-    result = run_engine(monkeypatch, [with_text("CVE-2031-0001", 9.8, "A heap overflow in the login handling allows remote code execution.")], tracker=None)
+    result = run_engine(monkeypatch, [with_text("CVE-2031-0001", score, "A heap overflow in the login handling allows remote code execution.")], tracker=None)
     g = next(f for f in result.findings if f.check_id == "cve-group:openssh")
-    assert g.severity == "high" and g.details["group"]["count"] == 1 and g.details["group"]["by_part"]["not_classified"] == 1
+    assert g.severity == severity and g.details["group"]["count"] == 1 and g.details["group"]["by_part"]["not_classified"] == 1
+    assert g.details["group"]["critical_because"] == (["CVE-2031-0001: includes a critical vulnerability not yet classified"] if severity == "critical" else [])
     assert "1 known vulnerability that is not fixed" in g.title
     single = next(f for f in result.findings if f.cve_id == "CVE-2031-0001")
     assert single.confidence == "possible" and single.details["grouped_into"] == "cve-group:openssh"
+
+
+def test_a_critical_score_on_a_classified_cve_does_not_raise_the_group_only_unclassified_ones_do(monkeypatch):
+    result = run_scanme(monkeypatch)      # CVE-2023-38408 has CVSS 9.8 but is reviewed as a client tool
+    g = next(f for f in result.findings if f.check_id == "cve-group:openssh")
+    assert g.severity == "high" and g.details["group"]["critical_because"] == []
+
+
+def test_a_cve_whose_nvd_conditions_are_not_met_is_listed_with_the_reason_not_silently_dropped(monkeypatch):
+    from test_conditions import CVE_123158
+    seed(fix("CVE-2016-10009", "1:6.6p1-2ubuntu2.10"))
+    result = run_engine(monkeypatch, [CVE_123158], tracker=None)
+    assert [f for f in result.findings if f.cve_id] == [] and result.detail["dropped_by_condition"] == 1
+    row = next(r for r in result.detail["resolved_by_distro"] if r["cve"] == "CVE-2026-123158")
+    assert row["status"] == "condition_not_met" and row["source"] == "NVD conditions" and "not the case for this server" in row["reason"]
 
 
 def test_cves_that_are_not_unpatched_according_to_ubuntu_are_never_grouped_or_moved(monkeypatch):
