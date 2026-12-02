@@ -46,7 +46,7 @@ def compare(db, scan: Scan) -> dict:
     for fp, row in old_rows.items():
         if fp in now_rows:
             continue
-        group = fixed if finding_states.step_finished_ok(steps, row.check_id) else blocked if finding_states.access_blocked(steps, row.check_id) else unsure
+        group = fixed if finding_states.step_finished_ok(steps, row.check_id, row.location) else blocked if finding_states.access_blocked(steps, row.check_id) else unsure
         group.append(_brief(row))
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
     for group in (new, fixed, unchanged, unsure, first_checked, blocked):

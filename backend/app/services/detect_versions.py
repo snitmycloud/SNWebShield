@@ -314,6 +314,11 @@ async def _probe(ip: str, port: int, domain: str, probe: PortProbe) -> None:
             probe.web = _web_page(port, over_tls, got[0], got[1], got[2], body_limit)
 
 
+def answered(probe: PortProbe) -> bool:
+    """Did something on this port really answer us? The service NAME guessed from the port number (80 is "http") is not an answer."""
+    return bool(probe.http or probe.tls or probe.banner or (probe.service and not probe.service_guess))
+
+
 async def probe_open_port(ip: str, port: int, domain: str, *, timeout: float | None = None) -> PortProbe:
     probe = PortProbe(port=port)
     try:

@@ -25,7 +25,7 @@ Status: **Done** (locked by a test), **Open** (phase noted).
 When the **Website page** step or the **Open ports** step is "could not check". Counts and findings are still shown; no score or grade, and no point on the score trend.
 
 ## When is a finding called fixed?
-Only when its own step finished OK **and** the port check finished **and** (for anything read from the website) the page was seen; an exposed address that was refused, limited or did not answer is not "looked at". Single-finding rechecks say "could not check" whenever the page is not seen.
+Only when its own step finished OK **and** the port check finished **and** (for anything read from the website) the page was seen; an exposed address that was refused, limited or did not answer is not "looked at". Single-finding rechecks say "could not check" whenever the page is not seen, whenever the service did not really answer (a service name guessed from the port number is not an answer), and, for a port, whenever nothing at all on the server answers. Software findings on a port that stayed silent in a full scan are not called fixed either.
 
 ## "Access now blocked – likely fixed"
 An exposed address that now answers **401 or 403**, in a scan that otherwise looked (page seen, file check not blocked), is neither open nor "fixed": it gets its own status, is **not counted** in the score, is listed apart with the note *"A firewall could also cause this; check from another network."* A later 404 makes it **fixed**; if it answers again it **reopens**. A blanket block, a 429, a challenge page or a 5xx concludes nothing.

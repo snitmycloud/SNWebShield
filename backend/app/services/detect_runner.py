@@ -295,7 +295,8 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
     async def versions_step():
         await detect_versions.probe_ports(ctx.ip, state.ports.open, ctx.domain,
                                           store=lambda probe: (state.probes.append(probe), save_probe(ctx, probe)), guard=guard)
-        state.steps["versions"] = {"state": "ok", "probed": len(state.probes)}
+        state.steps["versions"] = {"state": "ok", "probed": len(state.probes),
+                                   "unanswered": sorted(p.port for p in state.probes if not detect_versions.answered(p))}
 
     if not ports_ok:
         state.steps["versions"] = {"state": "skipped", "reason": "ports_not_checked"}

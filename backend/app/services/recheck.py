@@ -83,6 +83,32 @@ def _found(result, fingerprint) -> bool:
     return any(f.fingerprint == fingerprint for f in result.findings)
 
 
+async def _host_answers(ctx, ports, guard) -> bool:
+    """Is the server reachable at all? One of its other ports (known from the last scan) accepts or actively refuses a connection."""
+    if not ports:
+        return False
+    found = detect_ports.PortResults()
+    await detect_ports.scan_ports(ctx.ip, tuple(ports), found, guard=guard, progress=None)
+    return bool(found.open or found.closed)
+
+
+# findings read from the website's own page: they are only gone if we saw that page
+PAGE_FINDINGS = ("header:", "cookie:", "cors:", "http:")
+
+
+def _not_seen(state, target) -> str | None:
+    """Why "not found" would prove nothing, or None. Called after the re-probe: the finding is only "absent" when what carried it really answered."""
+    check_id, port = target["check_id"], target["finding_port"]
+    answering = {p.port for p in state.probes if detect_versions.answered(p)}
+    if not answering or (port and port not in answering):
+        return "The service did not answer, so this could not be checked."
+    if (check_id.startswith(PAGE_FINDINGS) or port in (target.get("web_ports") or {})) and (state.steps.get("page") or {}).get("state") != "ok":
+        return "We could not see the website, so this could not be checked."
+    if check_id.startswith("tls:") and not any(p.tls for p in state.probes if not port or p.port == port):
+        return "The secure (TLS) connection did not answer, so this could not be checked."
+    return None
+
+
 async def run(ctx, state, guard) -> None:
     """The `detect` function of a recheck scan. Sets state.recheck = {"outcome", "detail"}; never raises a result of its own."""
     _outcome(state, "could_not_check", "not_started")
@@ -112,6 +138,8 @@ async def run(ctx, state, guard) -> None:
             _outcome(state, "present", f"Port {port} still answers.")
         elif any(r.could_not_check for r in results):
             _outcome(state, "could_not_check", "The port check could not finish.")
+        elif any(r.filtered for r in results) and not await _host_answers(ctx, [p for p in ports if p != port], guard):
+            _outcome(state, "could_not_check", "Nothing on this server answered, so we cannot tell whether the port is closed.")
         else:
             _outcome(state, "absent", f"Port {port} no longer answers.")
         return
@@ -157,10 +185,10 @@ async def run(ctx, state, guard) -> None:
     if _found(result, fingerprint):
         _outcome(state, "present", "It is still found.")
     elif result.state == "ok":
-        # The site must still answer on the port the finding is about, otherwise "not found" would only mean "not reachable".
-        port = target["finding_port"]
-        if port and port not in [p.port for p in state.probes if p.service or p.http or p.tls]:
-            _outcome(state, "could_not_check", "The service did not answer, so this could not be checked.")
+        # "Not found" only means something when what carried the finding really answered.
+        why = _not_seen(state, target)
+        if why:
+            _outcome(state, "could_not_check", why)
         else:
             _outcome(state, "absent", "It is no longer found.")
     else:

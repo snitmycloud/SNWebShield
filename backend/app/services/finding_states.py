@@ -34,6 +34,7 @@ _STEP_BY_PREFIX = (
 NOT_RECHECKABLE = ("nuclei-panels", "cve-more:", "cve-group:", "wp-")
 # Findings read from the connection itself (an open port, the TLS handshake): they do not depend on seeing the web page.
 CONNECTION_ONLY = ("port:", "tls:")
+FROM_SOFTWARE = ("cve:", "cve-more:", "cve-group:", "eol:", "disclosure:", "wp-")
 
 
 class StateError(Exception):
@@ -51,7 +52,7 @@ def step_for(check_id: str) -> str | None:
     return None
 
 
-def step_finished_ok(steps: dict | None, check_id: str) -> bool:
+def step_finished_ok(steps: dict | None, check_id: str, location: str | None = None) -> bool:
     """True only when the scan really LOOKED where this finding was, so that not finding it again means something. Besides its own step: the port check must have
     finished, and (for anything read from the website) the page visitors see must have been seen; an exposed address that was refused, limited or did not answer was
     not looked at. A missing "ports" or "page" step is an older scan, which had neither."""
@@ -63,6 +64,11 @@ def step_finished_ok(steps: dict | None, check_id: str) -> bool:
         return False
     if not check_id.startswith(CONNECTION_ONLY) and "page" in steps and steps["page"].get("state") != "ok":
         return False
+    if check_id.startswith(FROM_SOFTWARE):      # read from what a service said about itself: a silent port says nothing either way
+        versions = steps.get("versions") or {}
+        port = str(location or "").rsplit(":", 1)[-1]
+        if versions.get("state") in ("could_not_check", "stopped", "skipped") or (port.isdigit() and int(port) in (versions.get("unanswered") or [])):
+            return False
     if check_id.startswith("exposed:"):
         exposed = steps.get("exposed", {})
         if "exposed" in steps and exposed.get("state") != "ok":
@@ -170,7 +176,7 @@ def refresh_from_scan(db, scan, now=None) -> dict:
     for fingerprint, state in states.items():
         if fingerprint in seen or state.status not in ("open", BLOCKED):
             continue
-        if step_finished_ok(steps, state.check_id):
+        if step_finished_ok(steps, state.check_id, state.location):
             state.status, state.fixed_at, state.fixed_scan_id, state.fixed_how = "fixed", as_utc(scan.ended_at or now), scan.id, "full_scan"
             _clear_acceptance(state)
             changes["fixed"] += 1

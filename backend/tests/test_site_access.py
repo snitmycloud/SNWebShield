@@ -488,3 +488,36 @@ def test_a_single_recheck_of_an_exposed_file(client, monkeypatch, answer, outcom
     assert body["scan"]["result"]["recheck"]["outcome"] == outcome and site.state().status == state
     if outcome == "access_blocked":
         assert "likely fixed" in body["scan"]["message"] and "firewall could also cause this" in body["scan"]["message"]
+
+
+# ---- found by the fresh-clone check: an unreachable server must never read as "fixed" -------------------------------------------------------------
+
+def test_a_software_finding_on_a_port_that_stayed_silent_is_not_called_fixed():
+    from app.services import finding_states
+    silent = steps()
+    silent["versions"] = {"state": "ok", "unanswered": [22]}
+    for check_id in ("cve:CVE-2020-0001", "eol:ubuntu:14.04", "cve-group:openssh", "disclosure:server"):
+        assert not finding_states.step_finished_ok(silent, check_id, "example.com:22")
+        assert finding_states.step_finished_ok(silent, check_id, "example.com:443")
+    assert finding_states.step_finished_ok(silent, "port:22", "example.com:22")      # the port finding is about the connection itself
+    silent["versions"] = {"state": "could_not_check"}
+    assert not finding_states.step_finished_ok(silent, "cve:CVE-2020-0001", "example.com:443")
+
+
+def test_a_probe_with_only_a_guessed_name_did_not_answer():
+    from app.services.detect_versions import PortProbe, answered
+    assert not answered(PortProbe(port=443, service="https", service_guess=True)) and not answered(PortProbe(port=9999))
+    assert answered(PortProbe(port=22, service="ssh", banner="SSH-2.0-x")) and answered(PortProbe(port=443, tls={"version": "TLSv1.3"}))
+
+
+@pytest.mark.parametrize("probe_result, others_open, outcome", [("filtered", False, "could_not_check"), ("filtered", True, "absent"), ("closed", False, "absent")])
+def test_a_port_recheck_needs_a_reachable_server_before_it_says_the_port_is_closed(monkeypatch, probe_result, others_open, outcome):
+    async def probe(ip, port, timeout):
+        return probe_result if port == 3306 else ("open" if others_open else "filtered")
+    monkeypatch.setattr(detect_ports, "probe_port", probe)
+    monkeypatch.setattr(recheck, "load_target", lambda ctx: {"fingerprint": "f" * 64, "check_id": "port:3306", "location": "example.com:3306", "ports": [443, 3306],
+                                                            "web_ports": {443: True}, "finding_port": 3306})
+    state = detect_runner.ScanState()
+    ctx = detect_runner.ScanContext(scan_id="r", domain="example.com", ip="127.0.0.1", sessions=SessionLocal, progress=lambda *a: None)
+    asyncio.run(recheck.run(ctx, state, SimpleNamespace(check=lambda: None)))
+    assert state.recheck["outcome"] == outcome
