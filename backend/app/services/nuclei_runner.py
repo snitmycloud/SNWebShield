@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.core.config import settings
-from app.services import netio
+from app.services import netio, scanner_identity
 
 BANNED_TAGS_ARG = "intrusive,dos,fuzz,bruteforce,rce,sqli,xss,lfi,ssrf,xxe,ssti,oast,dast,fuzzing,default-login"
 EXCLUDED_TYPES_ARG = "dns,file,headless,tcp,workflow,ssl,websocket,whois,code,javascript"
@@ -50,7 +50,7 @@ def build_command(binary: Path, templates: Path, targets: list[str], proxy_url: 
     for target in targets:
         command += ["-u", target]
     command += ["-etags", BANNED_TAGS_ARG, "-ept", EXCLUDED_TYPES_ARG, "-ni", "-fhr", "-rl", str(rate), "-c", str(concurrency),
-                "-timeout", str(timeout), "-retries", "0", "-p", proxy_url, "-j", "-or", "-nc", "-duc", "-silent"]
+                "-timeout", str(timeout), "-retries", "0", "-p", proxy_url, "-j", "-or", "-nc", "-duc", "-silent", "-H", f"User-Agent: {scanner_identity.USER_AGENT}"]
     if resolvers is not None:
         command += ["-r", str(resolvers), "-sr"]
     return command

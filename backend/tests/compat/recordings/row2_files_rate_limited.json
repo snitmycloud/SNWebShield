@@ -1,0 +1,39 @@
+{
+ "row": 2,
+ "about": "The home page loads, but the next requests are rate limited.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "<html><head><title>Shop</title></head><body><h1>Welcome</h1></body></html>"
+  }
+ },
+ "default": {
+  "status": 429,
+  "headers": {
+   "Content-Type": "text/html",
+   "Retry-After": "20"
+  },
+  "body": "Too Many Requests"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "ok",
+   null
+  ],
+  "exposed": [
+   "could_not_check",
+   "blocked_by_firewall"
+  ],
+  "notes": [
+   "blocked"
+  ],
+  "code": "blocked_by_firewall"
+ }
+}

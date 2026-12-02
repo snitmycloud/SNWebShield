@@ -2,32 +2,41 @@
 
 Built only from what the scan already collected. A note explains a limitation; it never says anything is safe.
 """
-from urllib.parse import urlsplit
-
-from app.services import cdn as cdn_module
+from app.services import cdn as cdn_module, pacer as pacing, scanner_identity, web_page
 
 
-def _host(location: str) -> str:
-    return (urlsplit(location if "://" in location else f"//{location}").hostname or "").lower().rstrip(".")
-
-
-def build(domain: str, *, ports_ok: bool, open_ports, probes, cdn: dict | None) -> list[dict]:
+def build(domain: str, *, ports_ok: bool, open_ports, probes, cdn: dict | None, steps: dict | None = None) -> list[dict]:
+    steps = steps or {}
     notes = []
     if cdn:
         notes.append({"kind": "cdn", "tone": "warn", "text": cdn_module.message(cdn)})
-    pages = [p.web for p in probes if getattr(p, "web", None)]
-    blocked = next((page for page in pages if cdn_module.looks_like_challenge(page) or page.status in (403, 429)), None)
-    if blocked is not None:
+    page = steps.get("page") or {}
+    reasons = {(steps.get(name) or {}).get("reason") for name in ("ports", "page", "exposed", "wordpress")}
+    if page.get("redirects"):
+        notes.append({"kind": "redirect", "tone": "info", "text": f"{domain} redirects to {page['redirects'][-1]}. We followed it and checked that page."})
+    gate = page.get("reason") if page.get("state") == "could_not_check" else None
+    if gate == "redirects_elsewhere":
+        target = page.get("not_followed") or "another address"
+        notes.append({"kind": "redirect", "tone": "warn", "text": (
+            f"{domain} redirects to {target}, which we do not follow (we only follow redirects on the same site, to addresses your verification covers). "
+            "So the page visitors see was not checked. Add that address as a website to check it.")})
+    elif gate == "no_answer" and page.get("not_followed"):
+        notes.append({"kind": "redirect", "tone": "warn", "text": (
+            f"{domain} redirects to {page['not_followed']}, which did not answer, so the page visitors see was not checked. That is not the same as being secure.")})
+    elif gate and gate != pacing.BLOCKED_REASON:
+        notes.append({"kind": "gate", "tone": "warn", "text": (
+            f"We did not see your website: {web_page.GATE_WORDS.get(gate, 'it did not show its page')}. The checks of that page were not done. "
+            "That is not the same as being secure.")})
+    if pacing.BLOCKED_REASON in reasons:
+        answered = f"Your website answered with “HTTP {page['status']}”. " if gate == pacing.BLOCKED_REASON and page.get("status") else ""
         notes.append({"kind": "blocked", "tone": "warn", "text": (
-            f"Your website answered with \u201cHTTP {blocked.status}\u201d (an access-denied or \u201cchecking your browser\u201d page) when we visited it, "
-            "so some web checks could not run. Some sites block security scanners; that is not the same as being secure.")})
-    for page in pages:
-        if page.status in (301, 302, 303, 307, 308):
-            target = _host((page.headers or {}).get("location", ""))
-            if target and target != domain.lower().rstrip("."):
-                notes.append({"kind": "redirect", "tone": "info", "text": (
-                    f"{domain} redirects to {target}. We scanned the address you added; add {target} as a website to check the page visitors actually see.")})
-                break
+            answered + "Some checks were blocked by the site's firewall, so they could not run. That is not the same as being secure. " + scanner_identity.allow_advice())})
+    exposed = steps.get("exposed") or {}
+    if exposed.get("refused") and exposed.get("state") == "ok":
+        notes.append({"kind": "refused", "tone": "info", "text": (
+            f"Your server refused {exposed['refused']} of the addresses we tried (403 or 401). We could not look at them, so they are not counted as checked.")})
+    if page.get("login_page"):
+        notes.append({"kind": "login", "tone": "info", "text": "Your website shows a login page first. That page was checked; pages behind the login were not checked."})
     if ports_ok and not list(open_ports):
         notes.append({"kind": "no_ports", "tone": "warn", "text": (
             "None of the ports we checked answered. The website may be offline, or a firewall may be blocking our scanner. "

@@ -1,0 +1,38 @@
+{
+ "row": 2,
+ "about": "A Cloudflare bot challenge on every address.",
+ "domain": "example.com",
+ "pages": {},
+ "default": {
+  "status": 403,
+  "headers": {
+   "Content-Type": "text/html",
+   "Server": "cloudflare",
+   "cf-ray": "1",
+   "cf-mitigated": "challenge"
+  },
+  "body": "<html><title>Just a moment...</title>Checking your browser</html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "blocked_by_firewall"
+  ],
+  "wordpress": [
+   "skipped",
+   "blocked_by_firewall"
+  ],
+  "exposed": [
+   "could_not_check",
+   "blocked_by_firewall"
+  ],
+  "notes": [
+   "blocked",
+   "cdn"
+  ],
+  "code": "blocked_by_firewall"
+ }
+}

@@ -1,0 +1,50 @@
+{
+ "row": 3,
+ "about": "The bare domain redirects to www, which the verified domain covers.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 301,
+   "headers": {
+    "Location": "http://www.example.com:{port}/",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {
+  "www.example.com": {
+   "/": {
+    "status": 200,
+    "headers": {
+     "Content-Type": "text/html",
+     "Server": "nginx"
+    },
+    "body": "<html><head><title>Shop</title></head><body><h1>Welcome</h1></body></html>"
+   }
+  }
+ },
+ "private_hosts": [],
+ "expect": {
+  "status": "completed",
+  "page": [
+   "ok",
+   null
+  ],
+  "redirects": 1,
+  "page_host": "www.example.com",
+  "notes": [
+   "redirect"
+  ],
+  "findings": [
+   "header:csp-missing"
+  ]
+ }
+}

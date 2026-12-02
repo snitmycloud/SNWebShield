@@ -184,7 +184,7 @@ def kev_after_scan(db, scan, now=None) -> dict:
         return sent
     rows = list(db.scalars(select(ScanFinding).where(ScanFinding.scan_id == scan.id, ScanFinding.cve_id.is_not(None))))
     states = finding_states.states_for(db, website.id)
-    rows = [r for r in rows if not (states.get(r.fingerprint) and (states[r.fingerprint].status == "fixed" or finding_states.accepted_active(states[r.fingerprint], now)))]
+    rows = [r for r in rows if not (states.get(r.fingerprint) and (states[r.fingerprint].status in finding_states.SET_ASIDE or finding_states.accepted_active(states[r.fingerprint], now)))]
     info = intel.annotate(db, [r.cve_id for r in rows], now)
     matches = [r for r in rows if info.get(r.cve_id, {}).get("kev_status") == "listed"]
     if not matches:

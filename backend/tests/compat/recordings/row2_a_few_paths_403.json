@@ -1,0 +1,52 @@
+{
+ "row": 2,
+ "about": "A normal server that refuses dot-files: listed as not looked at, never as checked.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "<html><head><title>Shop</title></head><body><h1>Welcome</h1></body></html>"
+  },
+  "/.git/HEAD": {
+   "status": 403,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "Forbidden"
+  },
+  "/.env": {
+   "status": 403,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "Forbidden"
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "completed",
+  "page": [
+   "ok",
+   null
+  ],
+  "exposed": [
+   "ok",
+   null
+  ],
+  "refused": 2,
+  "notes": [
+   "refused"
+  ]
+ }
+}

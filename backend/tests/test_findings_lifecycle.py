@@ -194,7 +194,7 @@ def test_a_finding_whose_step_did_not_finish_is_could_not_confirm_never_fixed(cl
         with SessionLocal() as db:   # pretend the second scan's configuration step could not run
             pass
         original = finding_states.step_finished_ok
-        monkeypatch.setattr(finding_states, "step_finished_ok", lambda steps, check_id: False if check_id == CSP else original(steps, check_id))
+        monkeypatch.setattr(finding_states, "step_finished_ok", lambda steps, check_id, location=None: False if check_id == CSP else original(steps, check_id, location))
         pages["/"] = GOOD
         _, second = site.full_scan(server.port)
         body = client.get(f"{W}/{site.id}/scans/{second}/comparison", headers=site.headers).json()
@@ -352,3 +352,28 @@ def test_a_scan_waits_for_a_running_selftest_and_never_longer_than_the_limit():
         return {"ok": False, "failed": ["selftest_running"]}
     out = asyncio.run(engine_nuclei.wait_for_selftest(None, ensure=always_running, wait=0, sleep=no_sleep))
     assert out["failed"] == ["selftest_running"]   # gives up after the limit: the scan goes on without Nuclei, never held up
+
+
+@pytest.mark.parametrize("resolved", [["10.0.0.5"], ["127.0.0.2"]])
+def test_a_recheck_of_a_server_that_does_not_answer_is_never_fixed_even_on_a_well_known_port(client, monkeypatch, resolved):
+    """The port's NAME is a guess from its number (80 is "http"); a guess is not an answer. Found by a fresh-clone run where the random test port had a known name."""
+    from app.services import detect_versions
+    pages = {"/": BARE}
+    with BackgroundServer(http_handler(pages)) as server:
+        site = Site(client, monkeypatch, pages)
+        _, scan_id = site.full_scan(server.port)
+        fp = site.findings(scan_id)[CSP]["fingerprint"]
+        monkeypatch.setitem(detect_versions.SERVICE_NAMES, server.port, "http")      # as for port 80 or 443 on a real site
+        assert client.post(f"{W}/{site.id}/findings/{fp}/recheck", headers=site.headers).status_code == 200
+        with SessionLocal() as db:
+            claimed = scans.claim(db)
+        from app.services import netio
+
+        async def unreachable(ip, port, **kwargs):
+            raise OSError("no route")
+        monkeypatch.setattr(netio, "open_connection", unreachable)
+        status = scans.execute(*claimed, resolve=lambda d: resolved, verify=lambda db, w: (True, "cached"))
+    assert status == "incomplete"
+    with SessionLocal() as db:
+        assert db.scalar(select(FindingState).where(FindingState.fingerprint == fp)).status == "open"
+        assert db.scalar(select(FindingRecheck)).outcome == "could_not_check"

@@ -67,7 +67,7 @@ export function vulnerabilitiesPillar(websites) {
 
 // REPORT: the latest report (latest finished scan) of each website, newest first.
 export function latestReports(websites) {
-  return websites.filter(s => verified(s) && s.summary && s.summary.scanned_at)
+  return websites.filter(s => verified(s) && s.summary && s.summary.scanned_at && typeof s.summary.score === "number")
     .map(s => ({ id: s.id, domain: domainOf(s), score: s.summary.score, grade: s.summary.grade, incomplete: Boolean(s.summary.incomplete), scannedAt: s.summary.scanned_at }))
     .sort((a, b) => String(b.scannedAt).localeCompare(String(a.scannedAt)));
 }

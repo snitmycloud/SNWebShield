@@ -134,3 +134,14 @@ test("a finding that applies only in specific setups says so in plain words, for
   for (const odd of [null, undefined, {}, { details: {} }, { details: { setup: {} } }, { details: { setup: { label: 5 } } }]) assert.equal(setupInfo(odd), null);
   assert.equal(setupInfo({ details: { setup: { label: "x", conditions: [1, null, "ok"] } } }).text, "Only if ok.");
 });
+
+test("access now blocked is its own state: not open, not counted as fixed, with the firewall note", async () => {
+  const { BLOCKED_LABEL, BLOCKED_NOTE, changesText, groupFindings, stateText } = await import("../src/lib/findings.js");
+  const f = { fingerprint: "a", severity: "high", group: "findings", title: "x", state: { status: "access_blocked", blocked_at: "2026-12-03T10:00:00Z" } };
+  const groups = groupFindings([f]);
+  assert.deepEqual([groups.blocked.length, groups.confirmed.length, groups.fixed.length, groups.needsChecking.length], [1, 0, 0, 0]);
+  assert.equal(stateText(f), "Access now blocked – likely fixed (2026-12-03)");
+  assert.equal(BLOCKED_LABEL, "Access now blocked – likely fixed");
+  assert.match(BLOCKED_NOTE, /firewall could also cause this; check from another network/);
+  assert.match(changesText({ new: 0, fixed: 0, unchanged: 1, access_blocked: 2 }), /2 access now blocked \(likely fixed\)/);
+});

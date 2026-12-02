@@ -2,13 +2,13 @@ import React, { useEffect } from "react";
 import Logo from "./Logo.jsx";
 import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
-import { SEVERITY_LABEL, cvssText, groupItems, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
+import { BLOCKED_LABEL, BLOCKED_NOTE, SEVERITY_LABEL, cvssText, groupItems, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
 import FixFirst from "./FixFirst.jsx";
 import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
 import ResolvedByDistro from "./ResolvedByDistro.jsx";
 import { distroInfo } from "./lib/distro.js";
 import { KEV_LABEL, intelInfo } from "./lib/intel.js";
-import { REPORT_DISCLAIMER, certificateView, gradeView, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
+import { REPORT_DISCLAIMER, certificateView, gradeView, notScoredText, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
 
 // The website report. Everything from a scan is untrusted text and is shown escaped (React escapes it).
 // A print stylesheet (styles/app.css) hides the app chrome, so "Download PDF" is the browser's own Save as PDF.
@@ -43,7 +43,7 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
   }, [autoPrint, Boolean(data), pdfAllowed(plan)]);
   if (!data) return <div className="loading-rows"><div /><div /></div>;
   const summary = data.summary, grade = gradeView(summary);
-  const { problems, information, needsChecking, accepted, fixed } = reportGroups(data.findings || []);
+  const { problems, information, needsChecking, accepted, fixed, blocked } = reportGroups(data.findings || []);
   const result = data.scan.result || {};
   const unfinished = checksNotFinished(result);
   const when = data.scan.ended_at ? new Date(data.scan.ended_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -65,7 +65,7 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
 
     <div className="sw-report-summary">
       {grade ? <div className={`sw-grade ${grade.tone}`} data-testid="report-grade"><span className="sw-grade-letter">{grade.grade}</span>
-        <span className="sw-grade-score">{grade.label}</span></div> : <div className="sw-grade muted"><span className="sw-grade-letter">{"—"}</span></div>}
+        <span className="sw-grade-score">{grade.label}</span></div> : <div className="sw-grade muted" data-testid="report-not-scored"><span className="sw-grade-letter">{"—"}</span><span className="sw-grade-score">{notScoredText(summary)}</span></div>}
       <div className="sw-report-counts">
         <h3>Findings</h3>
         <ul>{severityRows(summary).map(row => <li key={row.level}><span className={`sw-sev sev-${row.level}`}>{row.label}</span> <b>{row.count}</b></li>)}
@@ -94,6 +94,9 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     {accepted.length > 0 && <><h3 className="sw-report-h">Accepted risks ({accepted.length})</h3>
       <p className="sw-note">The owner accepted these for a set time. They are not counted in the score.</p>
       {accepted.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}</>}
+    {blocked.length > 0 && <div data-testid="report-blocked"><h3 className="sw-report-h">{BLOCKED_LABEL} ({blocked.length})</h3>
+      <p className="sw-note">These addresses now refuse us. They are not counted in the score. {BLOCKED_NOTE}</p>
+      {blocked.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}</div>}
     {fixed.length > 0 && <><h3 className="sw-report-h">Fixed ({fixed.length})</h3>
       {fixed.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}</>}
 

@@ -1,0 +1,33 @@
+{
+ "row": 1,
+ "about": "The home page itself is a login form: it is checked, and we say what is behind it was not.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "<html><title>Sign in</title><form><input type='password' name='p'></form></html>"
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "completed",
+  "page": [
+   "ok",
+   null
+  ],
+  "notes": [
+   "login"
+  ]
+ }
+}

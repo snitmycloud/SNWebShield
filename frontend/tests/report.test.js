@@ -124,3 +124,12 @@ test("the report splits 'Problems to fix' (confirmed, Low and above) from 'Infor
   assert.ok(problems.every(p => p.severity !== "info") && information.every(p => p.severity === "info"));
   assert.ok(![...problems, ...information].some(x => x.group === "needs_checking"));
 });
+
+test("a scan that did not see the website has no score or grade, only the reason", async () => {
+  const { gradeView, notScoredText } = await import("../src/lib/report.js");
+  const unseen = { score: null, grade: null, not_scored: "maintenance_page", incomplete: true };
+  assert.equal(gradeView(unseen), null);
+  assert.equal(gradeView({ ...unseen, score: 100, grade: "A" }), null);      // never a number, even if one were sent
+  assert.match(notScoredText(unseen), /Not scored: the last scan could not see your website/);
+  assert.equal(notScoredText({ score: 90, grade: "A" }), "");
+});

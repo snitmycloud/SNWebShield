@@ -29,6 +29,7 @@ function pages() {
       config: JSON.parse(read("site/site.config.json")), plans: JSON.parse(read("../backend/app/plans.json")),
       domain, scheme: local ? "http" : "https", gstMode: setting("GST_MODE", "none"), gstPercent: Number(setting("GST_PERCENT", "18")) || 18,
       css: read("src/styles/tokens.css") + read("site/site.css"),
+      scannerIps: setting("SERVER_PUBLIC_IPS", ""), appVersion: setting("APP_VERSION", "0.1.0"),
     });
   };
   const type = f => (f.endsWith(".xml") ? "application/xml" : f.endsWith(".txt") ? "text/plain" : "text/html");

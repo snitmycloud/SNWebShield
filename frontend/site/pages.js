@@ -90,7 +90,7 @@ function header(c) {
 function footer(c, domain) {
   return `<footer><div class="wrap"><div class="cols"><div><strong>${esc(c.product)}</strong> · ${esc(c.tagline)}<br>
 ${esc(c.company)}, ${esc(c.address)}<br><a href="mailto:${esc(c.contactEmail)}">${esc(c.contactEmail)}</a> · ${esc(domain)}</div>
-<nav aria-label="Legal"><a href="/terms/">Terms of Service</a><a href="/privacy/">Privacy Policy</a><a href="/acceptable-use/">Acceptable Use</a></nav></div>
+<nav aria-label="Legal"><a href="/terms/">Terms of Service</a><a href="/privacy/">Privacy Policy</a><a href="/acceptable-use/">Acceptable Use</a><a href="/scanner/">Our scanner</a></nav></div>
 <p>${DRAFT_NOTICE} (legal pages). © ${new Date().getUTCFullYear()} ${esc(c.company)}. ${esc(c.product)} reports what automated checks found; it never promises a website is safe.</p></div></footer>`;
 }
 
@@ -167,8 +167,43 @@ function legalBody(c, domain, doc) {
 <div class="draft" role="note">${DRAFT_NOTICE}: this text is a draft and has not been reviewed by a lawyer.</div></div></main>${footer(c, domain)}`;
 }
 
+// ---- /scanner: who is knocking, so a site owner can allow (or recognise) us ----
+// Only public addresses are ever listed: private, loopback and link-local ones and anything that is not an address are dropped.
+export function publicScannerIps(text) {
+  const out = [];
+  for (const raw of String(text || "").split(/[,;]/)) {
+    const ip = raw.trim().toLowerCase();
+    const v4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(ip);
+    const v6 = /^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}$/.test(ip) && /^[23]/.test(ip);
+    const [a, b] = ip.split(".").map(Number);
+    const privateV4 = v4 && (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168));
+    if (((v4 && !privateV4) || v6) && !out.includes(ip)) out.push(ip);
+  }
+  return out;
+}
+
+export const scannerUserAgent = (domain, version) => `SNwebshield-Scanner/${version} (+https://${domain}/scanner)`;
+
+function scannerBody(c, domain, version, ips) {
+  const list = ips.length ? `<ul>${ips.map(ip => `<li><code>${esc(ip)}</code></li>`).join("")}</ul>`
+    : "<p>Our scanner addresses are not published yet. Allow the User-Agent above, or ask us for the addresses by email.</p>";
+  return `${header(c)}<main id="main"><div class="wrap legal"><h1>Our website scanner</h1>
+<p>If you see requests from this scanner in your logs, someone proved that they control your website and asked ${esc(c.product)} to check it. We only scan websites whose owner verified them, and we check that again before every scan.</p>
+<h2>User-Agent</h2><p><code>${esc(scannerUserAgent(domain, version))}</code></p>
+<h2>Scanner addresses</h2>${list}
+<h2>What we do</h2><ul>
+<li>Check which common network ports answer, at a limited rate.</li>
+<li>Read the pages and a fixed list of well-known files your website serves, and look at its HTTPS certificate and DNS records.</li>
+<li>Follow redirects only on the same site (http to https, with or without www), at most three times.</li>
+<li>Slow down when your server asks us to, and stop when your firewall blocks us.</li></ul>
+<h2>What we do not do</h2><ul><li>We do not try passwords, log in, send forms or exploit anything.</li><li>We never scan a website nobody verified.</li></ul>
+<h2>Allowing the scanner</h2><p>If a firewall or CDN blocks us, your report says so instead of calling your website clean. To let the checks run, allow the User-Agent and the addresses above in your firewall or CDN.</p>
+<h2>Stopping scans or reporting a problem</h2><p>The website owner can remove the website in their account at any time. If you did not ask for these scans, write to <a href="mailto:${esc(c.contactEmail)}">${esc(c.contactEmail)}</a>.</p>
+</div></main>${footer(c, domain)}`;
+}
+
 // ---- everything ----
-export function buildSite({ config, domain, plans, css, gstMode = "none", gstPercent = 18, scheme = "https" }) {
+export function buildSite({ config, domain, plans, css, gstMode = "none", gstPercent = 18, scheme = "https", scannerIps = "", appVersion = "0.1.0" }) {
   const base = `${scheme}://${domain}`;
   const og = `${base}/og-image.png`;
   const view = pricingView(plans, gstMode, gstPercent);
@@ -185,8 +220,11 @@ export function buildSite({ config, domain, plans, css, gstMode = "none", gstPer
       title: `${doc.title} (draft) | ${config.product}`, description: doc.description, canonical: `${base}/${doc.path}/`, siteUrl: base, ogImage: og,
     }), legalBody(config, domain, doc)));
   }
+  files["scanner/index.html"] = finish(page(head({
+    title: `Our website scanner | ${config.product}`, description: `Who the ${config.product} scanner is, what it does and how to allow it.`, canonical: `${base}/scanner/`, siteUrl: base, ogImage: og,
+  }), scannerBody(config, domain, appVersion, publicScannerIps(scannerIps))));
   files["robots.txt"] = `User-agent: *\nAllow: /\nDisallow: ${APP_PATH}\nDisallow: /api/\n\nSitemap: ${base}/sitemap.xml\n`;
-  const urls = ["/", ...Object.values(legal).map(d => `/${d.path}/`)];
+  const urls = ["/", ...Object.values(legal).map(d => `/${d.path}/`), "/scanner/"];
   files["sitemap.xml"] = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${base}${u}</loc></url>`).join("\n")}\n</urlset>\n`;
   return files;
 }

@@ -255,13 +255,19 @@ class ConfigurationEngine(engines.Engine):
             elif answer == probe_tls.LOCAL:
                 not_available.append("weak ciphers")
 
+        seen = getattr(state, "followed", None)
+        if seen is not None and seen.hops and seen.host != ctx.domain and getattr(seen.page, "certificate", None):
+            found += certificate_findings(seen.host, seen.port, seen.page.certificate, datetime.now(timezone.utc))      # the certificate visitors actually get
+
         web = [p for p in state.probes if p.web and p.web.status and 200 <= p.web.status < 300]
         pick = next((p for p in web if p.port == 443), None) or (web[0] if web else None)
         if pick is not None:
             guard.check()
             result = None
+            followed = getattr(state, "target", None)
+            ip, host = (followed[0], followed[3]) if followed is not None and pick.redirected_from is not None else (ctx.ip, ctx.domain)
             for _ in range(2):   # a busy or rate-limiting site can drop one connection; ask once more before "could not check"
-                result = await cors_probe(ctx.ip, pick.port, pick.web.tls, ctx.domain, settings.scan_http_request_timeout_seconds)
+                result = await cors_probe(ip, pick.web.port, pick.web.tls, host, settings.scan_http_request_timeout_seconds)
                 if result is not None:
                     break
                 guard.check()

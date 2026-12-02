@@ -116,3 +116,9 @@ test("a section with no result is never shown as 'nothing found'", () => {
   assert.equal(sectionNote("ok", { hasData: true }).kind, "data");
   assert.equal(sectionNote("missing", { running: true, hasData: true }).kind, "data");  // partial results found so far are shown
 });
+test("a page we did not see, and a firewall block, are listed with the reason, never as clean", async () => {
+  const { stepProblems } = await import("../src/lib/detect.js");
+  const rows = stepProblems({ steps: { ports: { state: "ok" }, page: { state: "could_not_check", reason: "maintenance_page" }, exposed: { state: "could_not_check", reason: "blocked_by_firewall" }, dns: { state: "could_not_check" } } });
+  assert.deepEqual(rows.map(r => [r.label, r.text]), [["Website page", "Could not check: the site showed a maintenance or temporarily-unavailable page"],
+    ["Exposed files", "Could not check: blocked by the site's firewall"], ["Email and DNS records", "Could not check"]]);
+});

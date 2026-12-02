@@ -51,7 +51,7 @@ export function softwareText(item) {
 }
 
 export const STEP_LABELS = {
-  ports: "Open ports", versions: "Service versions", technologies: "Technologies",
+  ports: "Open ports", versions: "Service versions", page: "Website page", technologies: "Technologies",
   exposed: "Exposed files", dns: "Email and DNS records", subdomains: "Subdomain list",
   configuration: "Security settings", vulnerabilities: "Known vulnerabilities", lifecycle: "End of life", nuclei: "Extra template checks (Nuclei)",
 };
@@ -60,12 +60,20 @@ export const STEP_LABELS = {
 // Optional steps (an outside service that is not part of the security results) never count as a problem here.
 export const OPTIONAL_STEPS = ["subdomains", "nuclei"];
 
+// Why we did not get to look, in plain words (the codes the scan stores).
+export const GATE_WORDS = {
+  blocked_by_firewall: "blocked by the site's firewall", maintenance_page: "the site showed a maintenance or temporarily-unavailable page",
+  login_required: "the site asked for a login", server_error: "the site answered with a server error", no_home_page: "the home page was not found",
+  redirects_elsewhere: "it redirects to an address we do not follow", too_many_redirects: "it redirects too many times", no_answer: "nothing answered",
+};
+
 export function stepProblems(result) {
   const steps = result?.steps || {};
   return Object.entries(STEP_LABELS)
     .filter(([key]) => !OPTIONAL_STEPS.includes(key))
     .filter(([key]) => steps[key] && ["could_not_check", "stopped"].includes(steps[key].state))
-    .map(([key, label]) => ({ key, label, text: steps[key].state === "stopped" ? "Stopped before it finished" : "Could not check" }));
+    .map(([key, label]) => ({ key, label, text: steps[key].state === "stopped" ? "Stopped before it finished"
+      : GATE_WORDS[steps[key].reason] ? `Could not check: ${GATE_WORDS[steps[key].reason]}` : "Could not check" }));
 }
 
 export function stepState(result, key) {

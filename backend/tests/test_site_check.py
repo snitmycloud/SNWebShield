@@ -4,6 +4,8 @@ import json
 import logging
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -87,7 +89,7 @@ def test_the_admin_page_endpoint_is_admin_only_and_reports_the_state(monkeypatch
     assert body["status"] == "mismatch" and body["differences"]
 
 
-def test_the_page_built_from_this_repo_shows_the_same_prices_as_plans_json(tmp_path):
+def test_the_page_built_from_this_repo_shows_the_same_prices_as_plans_json():
     node = shutil.which("node")
     if not node or not (FRONTEND / "site" / "pages.js").exists():
         pytest.skip("node is not installed")
@@ -96,9 +98,11 @@ def test_the_page_built_from_this_repo_shows_the_same_prices_as_plans_json(tmp_p
               "const f=buildSite({config:JSON.parse(fs.readFileSync('site/site.config.json','utf8')),plans,css:'',domain:'x.test'});"
               "process.stdout.write(f['index.html'])")
     out = subprocess.run([node, "--input-type=module", "-e", script], cwd=FRONTEND, capture_output=True, encoding="utf-8", timeout=60, check=True).stdout
-    generated = tmp_path / "landing.html"
-    generated.write_text(out, encoding="utf-8")
-    assert site_check.check(generated)["status"] == "ok"
+    # The folder is made only now, after node has finished: a fresh-clone run once failed because the test's folder, made before the (slow) node run, was gone by the write.
+    with tempfile.TemporaryDirectory(prefix="snw-landing-") as folder:
+        generated = Path(folder) / "landing.html"
+        generated.write_text(out, encoding="utf-8")
+        assert site_check.check(generated)["status"] == "ok"
 
 
 def test_the_built_dist_page_if_present_matches_plans_json():

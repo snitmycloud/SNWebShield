@@ -1,0 +1,46 @@
+{
+ "row": 3,
+ "about": "Two addresses redirect to each other.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 301,
+   "headers": {
+    "Location": "/a",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/a": {
+   "status": 301,
+   "headers": {
+    "Location": "/",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "too_many_redirects"
+  ],
+  "wordpress": [
+   "skipped",
+   "too_many_redirects"
+  ],
+  "notes": [
+   "gate"
+  ]
+ }
+}

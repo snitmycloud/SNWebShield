@@ -1,0 +1,42 @@
+{
+ "row": 1,
+ "about": "The same with a single-sign-on page that has no password box.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 302,
+   "headers": {
+    "Location": "/auth/signin",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/auth/signin": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "<html><title>Sign in</title><a href='https://idp.example.net'>Continue with SSO</a></html>"
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "completed",
+  "page": [
+   "ok",
+   null
+  ],
+  "redirects": 1,
+  "notes": [
+   "login"
+  ]
+ }
+}

@@ -128,7 +128,7 @@ def test_the_probes_send_nothing_harmful():
     for request in server.requests:
         line = request.split(b"\r\n", 1)[0].decode("latin-1")
         assert line.split(" ")[0] in ("HEAD", "GET") and line.split(" ")[1] == "/"  # only the home page
-        assert f"Host: {DOMAIN}".encode() in request and b"SNWebShield" in request
+        assert f"Host: {DOMAIN}".encode() in request and b"User-Agent: SNwebshield-Scanner/" in request
         assert b"Authorization" not in request and b"Cookie" not in request and b"password" not in request.lower()
 
 

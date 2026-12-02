@@ -19,7 +19,7 @@ def _score(db, scan: Scan, states: dict) -> dict:
 
     def set_aside(item):
         state = states.get(item["fingerprint"])
-        return bool(state and (state.status == "fixed" or finding_states.accepted_active(state, now)))
+        return bool(state and (state.status in finding_states.SET_ASIDE or finding_states.accepted_active(state, now)))
     return scoring.summarize([{"severity": r.severity, "confidence": r.confidence, "group": r.group, "fingerprint": r.fingerprint} for r in rows],
                              incomplete=scan.status == "incomplete", excluded=set_aside)
 
@@ -30,6 +30,8 @@ def record(db, scan: Scan, *, use_states: bool = True) -> ScoreHistory | None:
     existing = db.scalar(select(ScoreHistory).where(ScoreHistory.scan_id == scan.id))
     if existing is not None:
         return existing
+    if scoring.not_scored(scan.result):
+        return None      # we did not see the website: no point on the trend (and no "score went up" alert from it)
     states = finding_states.states_for(db, scan.website_id) if use_states else {}
     summary = _score(db, scan, states)
     row = ScoreHistory(website_id=scan.website_id, scan_id=scan.id, scored_at=as_utc(scan.ended_at or scan.requested_at), score=summary["score"],

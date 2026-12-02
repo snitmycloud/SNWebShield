@@ -49,9 +49,12 @@ def scan_summary(db: Session, scan: Scan | None) -> dict | None:
 
     def set_aside(item):
         state = states.get(item["fingerprint"])
-        return bool(state and (state.status == "fixed" or finding_states.accepted_active(state, now)))
+        return bool(state and (state.status in finding_states.SET_ASIDE or finding_states.accepted_active(state, now)))
     summary = scoring.summarize([{"severity": r[0], "confidence": r[1], "group": r[2], "fingerprint": r[3]} for r in rows],
                                 incomplete=scan.status == "incomplete", excluded=set_aside)
+    unseen = scoring.not_scored(result)
+    if unseen:      # we did not see the website: counts are shown, a score and grade are not
+        summary.update(score=None, grade=None, not_scored=unseen)
     cves = [c for c in db.scalars(select(ScanFinding.cve_id).where(ScanFinding.scan_id == scan.id, ScanFinding.cve_id.is_not(None)))]
     if cves:   # actively exploited (CISA KEV) matches, shown beside the counts; never part of the score
         listed = intel.listed_cves(db, cves)
@@ -68,6 +71,7 @@ def scan_summary(db: Session, scan: Scan | None) -> dict | None:
         summary["kev"]["possible"] += sum(1 for r in hits if r[0] != "confirmed")
     summary["accepted"] = sum(1 for r in rows if finding_states.accepted_active(states.get(r[3]), now))
     summary["fixed"] = sum(1 for r in rows if (states.get(r[3]) is not None and states[r[3]].status == "fixed"))
+    summary["access_blocked"] = sum(1 for r in rows if (states.get(r[3]) is not None and states[r[3]].status == finding_states.BLOCKED))
     summary["changes"] = comparison.compare(db, scan)["counts"] if scan.status in ("completed", "incomplete") else None
     certificate = None
     for port in db.scalars(select(ScanPort).where(ScanPort.scan_id == scan.id)):

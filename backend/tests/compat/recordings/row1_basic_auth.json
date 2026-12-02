@@ -1,0 +1,34 @@
+{
+ "row": 1,
+ "about": "The whole site asks for a password (HTTP Basic).",
+ "domain": "example.com",
+ "pages": {},
+ "default": {
+  "status": 401,
+  "headers": {
+   "Content-Type": "text/html",
+   "WWW-Authenticate": "Basic realm=staging"
+  },
+  "body": "Authorization required"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "login_required"
+  ],
+  "wordpress": [
+   "skipped",
+   "login_required"
+  ],
+  "notes": [
+   "gate"
+  ],
+  "exposed": [
+   "could_not_check",
+   "blocked_by_firewall"
+  ]
+ }
+}
