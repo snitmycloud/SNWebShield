@@ -29,7 +29,12 @@ MAX_BASE_DEPTH = 3
 SLUG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$")
 VERSION = re.compile(r"^[0-9][0-9A-Za-z._+~-]{0,40}$")
 BASE = re.compile(r"^(?:/[A-Za-z0-9_-]{1,40}){0,%d}$" % MAX_BASE_DEPTH)
-ASSET_URL = re.compile(r"""["'(=\s]([^"'()\s<>]{0,300}?/wp-(?:content|includes)/[^"'()\s<>]{0,300})""", re.I)
+MAX_URLS = 3000
+URL_REACH = 300
+LEFT_STOP = frozenset("\"'()<>= \t\r\n\f")
+RIGHT_STOP = frozenset("\"'()<> \t\r\n\f")
+MARKERS = ("/wp-content/", "/wp-includes/")
+WORDPRESS_HINTS = ("/wp-content/", "/wp-includes/", "api.w.org", "name=\"generator\"", "name='generator'", "name=generator")
 GENERATOR = re.compile(r"""<meta[^>]+name\s*=\s*["']generator["'][^>]+content\s*=\s*["']WordPress\s+([0-9][0-9A-Za-z._-]{0,20})["']""", re.I)
 GENERATOR_REV = re.compile(r"""<meta[^>]+content\s*=\s*["']WordPress\s+([0-9][0-9A-Za-z._-]{0,20})["'][^>]+name\s*=\s*["']generator["']""", re.I)
 API_LINK = re.compile(r"""rel\s*=\s*["']https://api\.w\.org/["']""", re.I)
@@ -90,11 +95,36 @@ def _version(value) -> str | None:
     return text if VERSION.match(text) else None
 
 
+def _asset_urls(text: str) -> list[str]:
+    """Every address around "/wp-content/" or "/wp-includes/" in the page: found by looking for the two markers and walking at most 300 characters either way,
+    so a hostile page costs a bounded amount of work (no backtracking) and at most MAX_URLS addresses are looked at."""
+    found, lowered = [], text.lower()
+    for marker in MARKERS:
+        position = 0
+        while len(found) < MAX_URLS:
+            index = lowered.find(marker, position)
+            if index < 0:
+                break
+            start = index
+            while start > 0 and index - start < URL_REACH and text[start - 1] not in LEFT_STOP:
+                start -= 1
+            end = index + len(marker)
+            stop = min(len(text), end + URL_REACH)
+            while end < stop and text[end] not in RIGHT_STOP:
+                end += 1
+            found.append(text[start:end])
+            position = index + len(marker)
+    return found
+
+
 def parse_page(html: str, domain: str) -> dict:
     """What one page shows: WordPress signals, the base path, plugin and theme slugs with the ?ver= values seen, and the core version where the page declares it.
     Only addresses on the scanned site itself count (a CDN or another host is ignored)."""
     text = (html or "")[:600_000]
     out = {"wordpress": False, "base": None, "plugins": {}, "themes": {}, "core": []}
+    lowered = text.lower()
+    if not any(hint in lowered for hint in WORDPRESS_HINTS):      # nearly every site that is not WordPress ends here, with no further work
+        return out
     if GENERATOR.search(text) or GENERATOR_REV.search(text):
         out["wordpress"] = True
         found = GENERATOR.search(text) or GENERATOR_REV.search(text)
@@ -103,8 +133,7 @@ def parse_page(html: str, domain: str) -> dict:
             out["core"].append((version, "generator"))
     if API_LINK.search(text):
         out["wordpress"] = True
-    for match in ASSET_URL.finditer(text):
-        raw = match.group(1)
+    for raw in _asset_urls(text):
         try:
             parsed = urlparse(raw if "://" in raw or raw.startswith("//") else "https://site.invalid" + (raw if raw.startswith("/") else "/" + raw))
         except ValueError:

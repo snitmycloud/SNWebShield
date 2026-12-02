@@ -53,6 +53,8 @@ class WpFeedState(Base):
     lock_token: Mapped[str | None] = mapped_column(String(40), nullable=True)
     lock_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     lock_holder: Mapped[str | None] = mapped_column(String(60), nullable=True)         # "cli:1234" or "monitor:1234"
+    loaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)    # the last FULL download (a 304 does not move it)
+    parser_version: Mapped[int] = mapped_column(Integer, default=1)                     # which version of the parser loaded the rows
 
 
 class WpFeedLog(Base):
@@ -65,4 +67,7 @@ class WpFeedLog(Base):
     pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
     outcome: Mapped[str] = mapped_column(String(30))        # ok | not_modified | http_429 | http_401 | timeout | ...
     retry_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    seconds: Mapped[float | None] = mapped_column(Float, nullable=True)                # until the response HEADERS arrived
+    bytes_read: Mapped[int | None] = mapped_column(Integer, nullable=True)             # the whole body, to the last byte
+    total_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)          # download and parsing and loading, all of it
+    records: Mapped[int | None] = mapped_column(Integer, nullable=True)

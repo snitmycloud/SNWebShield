@@ -34,6 +34,11 @@ FEED_PATH = "/api/intelligence/v3/vulnerabilities/production"
 MAX_DOWNLOAD_BYTES = 600 * 1024 * 1024
 MAX_SECONDS = 30 * 60
 MAX_RECORD_BYTES = 4 * 1024 * 1024           # one record; a real one is a few kilobytes
+MAX_RANGES = 1000                             # real records: up to ~60 ranges (WordPress core: one per branch). The old cap of 50 cut real records
+MAX_PATCHED = 500                             # real records: up to 25 patched versions (core). The old cap of 10 cut 187 real rows
+PARSER_VERSION = 2
+FULL_DOWNLOAD_DAYS = 3                        # validators (ETag / Last-Modified) are not trusted for longer than this: a full download at least every 3 days
+EMPTY_SHA1 = "da39a3ee5e6b4b0d3255bfef95601890afd80709"      # Wordfence's server answered every download with the ETag of an EMPTY body: a validator that never changes
 MAX_RECORDS = 400_000
 STALE_DAYS = 14
 RETRY_AFTER_FAILURE_HOURS = 6
@@ -53,6 +58,7 @@ CVE = re.compile(r"^CVE-\d{4}-\d{4,7}$")
 RATINGS = ("None", "Low", "Medium", "High", "Critical")
 TYPES = ("plugin", "theme", "core")
 LINK_HOSTS = ("wordfence.com", "mitre.org", "cve.org")
+UNREADABLE = "?"                              # a bound that is not a version (see _ranges)
 RECORD_URL = "https://www.wordfence.com/threat-intel/vulnerabilities/id/{}"
 TERMS_URL = "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"
 
@@ -172,7 +178,9 @@ def _ranges(affected) -> list[dict]:
         if low is None or high is None:
             continue      # a range we cannot read is never guessed at
         out.append({"from": low, "from_inclusive": bool(item.get("from_inclusive", True)), "to": high, "to_inclusive": bool(item.get("to_inclusive", True))})
-    return out[:50]
+    if len(out) > MAX_RANGES:      # never silently cut: the last range is one nobody can read, so a version outside the kept ranges is "not clear", never "not affected"
+        out = out[:MAX_RANGES] + [{"from": "*", "from_inclusive": True, "to": UNREADABLE, "to_inclusive": True}]
+    return out
 
 
 def normalize(key, record) -> list[dict]:
@@ -201,7 +209,7 @@ def normalize(key, record) -> list[dict]:
         if not SLUG.match(slug) or not ranges or (software["type"], slug) in seen:
             continue
         seen.add((software["type"], slug))
-        patched = [v for v in (_version(p) for p in (software.get("patched_versions") if isinstance(software.get("patched_versions"), list) else [])[:10]) if v and v != "*"]
+        patched = [v for v in (_version(p) for p in (software.get("patched_versions") if isinstance(software.get("patched_versions"), list) else [])[:MAX_PATCHED]) if v and v != "*"]
         rows.append({**base, "software_type": software["type"], "slug": slug, "name": _text(software.get("name"), 200), "affected": ranges, "patched_versions": patched,
                      "remediation": _text(software.get("remediation"), 300)})
     return rows
@@ -240,15 +248,18 @@ def active_wait(db, now: datetime | None = None) -> datetime | None:
     return None
 
 
-def _log(db, now, trigger: str, outcome: str, started: float, retry_after=None) -> None:
+def _log(db, now, trigger: str, outcome: str, started: float, retry_after=None) -> int:
     """One row per request: who, when, what came back. Never the key or any header."""
-    db.add(WpFeedLog(at=now, trigger=trigger[:12], pid=os.getpid(), outcome=outcome[:30], retry_after=int(retry_after) if retry_after is not None else None,
-                     seconds=round(time.monotonic() - started, 2)))
+    row = WpFeedLog(at=now, trigger=trigger[:12], pid=os.getpid(), outcome=outcome[:30], retry_after=int(retry_after) if retry_after is not None else None,
+                    seconds=round(time.monotonic() - started, 2))      # seconds = until the response HEADERS arrived; total_seconds and bytes_read are filled when the download ends
+    db.add(row)
     db.commit()
+    log_id = row.id
     keep = db.scalars(select(WpFeedLog.id).order_by(WpFeedLog.id.desc()).offset(LOG_KEEP).limit(1)).first()
     if keep is not None:
         db.execute(delete(WpFeedLog).where(WpFeedLog.id <= keep))
         db.commit()
+    return log_id
 
 
 def _acquire(db, now: datetime, trigger: str) -> str | None:
@@ -267,6 +278,39 @@ def _release(db, token: str) -> None:
     db.execute(update(WpFeedState).where(WpFeedState.source == SOURCE, WpFeedState.lock_token == token).values(lock_token=None, lock_until=None, lock_holder=None)
                .execution_options(synchronize_session=False))
     db.commit()
+
+
+def trusted_etag(value) -> str | None:
+    """The ETag to keep and send back, or None: the ETag of an empty body (Wordfence's server sends it with every download) would make every later conditional
+    request look "unchanged" and freeze the data, so it is never kept."""
+    text = str(value or "").strip()
+    return None if not text or EMPTY_SHA1 in text.lower() else text[:200]
+
+
+def conditional_headers(state, now) -> dict:
+    """If-None-Match / If-Modified-Since for the next download, but only while the last FULL download is recent: at least every FULL_DOWNLOAD_DAYS days the whole
+    feed is fetched again whatever the validators say, so a validator that is wrong can never freeze the data."""
+    if state.loaded_at is None or now - as_utc(state.loaded_at) >= timedelta(days=FULL_DOWNLOAD_DAYS):
+        return {}
+    headers = {}
+    if trusted_etag(state.etag):
+        headers["If-None-Match"] = state.etag
+    if state.last_modified:
+        headers["If-Modified-Since"] = state.last_modified
+    return headers
+
+
+def _finish_log(db, log_id, stream, started, records=None) -> None:
+    """The size and the whole duration of the download (the first `seconds` is only the wait for the response headers)."""
+    if log_id is None:
+        return
+    try:
+        db.rollback()
+        db.execute(update(WpFeedLog).where(WpFeedLog.id == log_id).values(bytes_read=getattr(stream, "bytes_read", None), total_seconds=round(time.monotonic() - started, 2), records=records)
+                   .execution_options(synchronize_session=False))
+        db.commit()
+    except Exception:
+        db.rollback()
 
 
 def _fail(db, now, reason: str, **extra) -> dict:
@@ -313,32 +357,34 @@ def refresh(db, now: datetime | None = None, opener=None, trigger: str = "cli") 
     if token is None:
         return {"ok": False, "reason": "busy", "holder": _state(db).lock_holder}
     stream = None
+    log_id, records, started = None, None, time.monotonic()
     try:
         state = _state(db)
         state.last_attempt_at = now
-        headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
-        if state.etag:
-            headers["If-None-Match"] = state.etag
-        if state.last_modified:
-            headers["If-Modified-Since"] = state.last_modified
+        headers = {"Authorization": f"Bearer {key}", "Accept": "application/json", **conditional_headers(state, now)}
         db.commit()
         started = time.monotonic()
         try:
             stream = opener(SOURCE, FEED_PATH, headers=headers, max_bytes=MAX_DOWNLOAD_BYTES, max_seconds=MAX_SECONDS)
         except vuln_sources.SourceError as error:
-            _log(db, now, trigger, error.reason, started, error.retry_after)
+            log_id = _log(db, now, trigger, error.reason, started, error.retry_after)
             if error.reason in RATE_LIMITED:
                 return _rate_limited(db, now, error)
             return _fail(db, now, error.reason)
-        _log(db, now, trigger, "not_modified" if stream.status == 304 else "ok", started)
+        log_id = _log(db, now, trigger, "not_modified" if stream.status == 304 else "ok", started)
         try:
             if stream.status == 304:
                 state = _state(db)
                 state.last_success_at, state.last_error = now, None      # unchanged on Wordfence's side: what we have is current
                 state.consecutive_429, state.retry_after_until, state.last_retry_after = 0, None, None
                 db.commit()
-                return {"ok": True, "changed": False, "records": state.records}
+                return {"ok": True, "changed": False, "records": state.records, "bytes": 0}
             rows = parse_feed(stream.read)
+            while stream.read(65536):      # the rest after the closing bracket (white space): read to the end so the byte count is the whole body
+                pass
+            declared = int(stream.headers.get("content-length") or 0) if str(stream.headers.get("content-length") or "").isdigit() else 0
+            if declared and getattr(stream, "bytes_read", declared) != declared:
+                raise vuln_sources.SourceError("truncated")      # fewer (or more) bytes than the server announced: never loaded
             if not rows:
                 raise vuln_sources.SourceError("implausible")
             previous = db.scalar(select(func.count()).select_from(WpVulnerability)) or 0
@@ -354,12 +400,15 @@ def refresh(db, now: datetime | None = None, opener=None, trigger: str = "cli") 
             state = _state(db)
             state.last_success_at, state.records, state.last_error = now, len(values), None
             state.consecutive_429, state.retry_after_until, state.last_retry_after = 0, None, None
-            state.etag, state.last_modified = (stream.headers.get("etag") or None), (stream.headers.get("last-modified") or None)
+            state.etag, state.last_modified = trusted_etag(stream.headers.get("etag")), (stream.headers.get("last-modified") or None)
+            state.loaded_at, state.parser_version = now, PARSER_VERSION
             db.commit()
-            return {"ok": True, "changed": True, "records": len(values)}
+            records = len(values)
+            return {"ok": True, "changed": True, "records": len(values), "bytes": getattr(stream, "bytes_read", None), "seconds": round(time.monotonic() - started, 2)}
         except vuln_sources.SourceError as error:      # the download itself broke half way (cut off, too slow, malformed)
             return _fail(db, now, error.reason)
     finally:
+        _finish_log(db, log_id, stream, started, records)
         if stream is not None:
             stream.close()
         _release(db, token)
@@ -383,7 +432,8 @@ def fresh(db, now: datetime | None = None) -> bool:
 
 
 def recent_requests(db, limit: int = 10) -> list[dict]:
-    return [{"at": as_utc(r.at).isoformat(), "trigger": r.trigger, "pid": r.pid, "outcome": r.outcome, "retry_after": r.retry_after, "seconds": r.seconds}
+    return [{"at": as_utc(r.at).isoformat(), "trigger": r.trigger, "pid": r.pid, "outcome": r.outcome, "retry_after": r.retry_after, "seconds_to_headers": r.seconds,
+             "bytes": r.bytes_read, "total_seconds": r.total_seconds, "records": r.records}
             for r in db.scalars(select(WpFeedLog).order_by(WpFeedLog.id.desc()).limit(limit))]
 
 

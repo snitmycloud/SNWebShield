@@ -10,7 +10,7 @@ _TOKEN = re.compile(r"\d+|[A-Za-z]+")
 
 
 def _parts(version: str) -> list:
-    text = str(version).strip()
+    text = re.sub(r"^[vV]\.?(?=\d)", "", str(version).strip())      # real feed bounds are sometimes written "v10.2.2" or "v.1.1"
     tokens = _TOKEN.findall(text)
     if not tokens or not any(t.isdigit() for t in tokens) or len(text) > 60:
         raise ValueError(f"not a version: {version!r}")

@@ -35,7 +35,8 @@ def main(argv=None) -> int:
         if not args.status:
             result = wordfence_data.refresh(db, trigger=args.trigger)
             if result["ok"]:
-                print("WordPress vulnerability data:", "changed" if result.get("changed") else "unchanged", f"{result.get('records')} records")
+                size = f", {result['bytes'] / 1e6:.1f} MB downloaded in {result['seconds']} s (headers, download, parsing and loading together)" if result.get("changed") and result.get("bytes") else ""
+                print("WordPress vulnerability data:", "changed" if result.get("changed") else "unchanged", f"{result.get('records')} records{size}")
             elif result["reason"] == "wait":
                 print(f"{_wait_text(result)} Nothing was requested.")
                 return 3

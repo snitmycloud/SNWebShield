@@ -302,3 +302,15 @@ def test_the_standard_scan_reports_ports_open_like_scanmes_including_31337(clien
     assert [p["port"] for p in body["ports"]] == [22, 80, 9929, 31337]
     assert body["scan"]["result"]["ports"]["planned"] == 1011 and body["scan"]["result"]["ports"]["open"] == 4
     assert body["scan"]["result"]["steps"]["ports"]["state"] == "ok"
+
+def test_a_site_that_is_not_wordpress_is_completed_never_incomplete_without_any_wordpress_data(client, monkeypatch):
+    fake_dns(monkeypatch)
+    fake_crtsh(monkeypatch)
+    plain = {**SITE, "/": (200, SITE["/"][1], b"<html><head><title>Shop</title></head><body>Hello</body></html>")}
+    with BackgroundServer(http_handler(plain)) as web:
+        _, _, headers = account_headers(client)
+        site, scan_id, status = run_scan(client, headers, [web.port], monkeypatch)
+    assert status == "completed"
+    body = client.get(f"{W}/{site['id']}/scans/{scan_id}", headers=headers).json()
+    assert body["scan"]["result"]["steps"]["wordpress"] == {"state": "not_applicable", "reason": "not_wordpress"}
+    assert body["scan"]["status"] == "completed" and not [f for f in body["findings"] if f["check_id"].startswith("wp-")]

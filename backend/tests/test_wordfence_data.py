@@ -164,7 +164,7 @@ def test_a_refresh_loads_rows_records_the_etag_and_sends_only_the_key_in_the_hea
     seen = []
     with SessionLocal() as db:
         result = wd.refresh(db, opener=opener_for(FakeStream(good_feed(), headers={"etag": '"abc"', "last-modified": "Mon, 30 Nov 2026 15:12:39 GMT"}), seen=seen))
-        assert result == {"ok": True, "changed": True, "records": 3}
+        assert {k: result[k] for k in ("ok", "changed", "records")} == {"ok": True, "changed": True, "records": 3} and result["bytes"] is None or result["bytes"] >= 0
         assert db.scalar(select(func.count()).select_from(WpVulnerability)) == 3
         state = db.get(WpFeedState, "wordfence")
         assert (state.records, state.etag, state.last_error) == (3, '"abc"', None) and wd.fresh(db)
@@ -179,7 +179,7 @@ def test_the_next_refresh_is_conditional_and_an_unchanged_feed_downloads_nothing
         seen = []
         later = utc_now() + timedelta(days=1, minutes=1)
         result = wd.refresh(db, later, opener=opener_for(FakeStream(b"", status=304), seen=seen))
-        assert result == {"ok": True, "changed": False, "records": 3}
+        assert {k: result[k] for k in ("ok", "changed", "records")} == {"ok": True, "changed": False, "records": 3}
         headers = seen[0][2]
         assert headers["If-None-Match"] == '"abc"' and headers["If-Modified-Since"] == "Mon, 30 Nov 2026 15:12:39 GMT"
         assert db.scalar(select(func.count()).select_from(WpVulnerability)) == 3

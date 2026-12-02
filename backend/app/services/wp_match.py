@@ -15,6 +15,8 @@ from app.services import cvss, wp_detect, wpversion
 from app.services.finding import Finding
 
 RECORD_LIMIT = 30
+OLD_PATCHED_CAP = 10      # parser version 1 cut patched-version lists here: a list of exactly this length may be incomplete
+OLD_RANGE_CAP = 50        # and ranges here
 KIND_WORDS = {"plugin": "plugin", "theme": "theme", "core": "core"}
 SOURCE_WORDS = {"readme_txt": "its readme.txt", "style_css": "its style.css", "generator": "the site's generator tag", "feed": "the site's feed", "readme_html": "readme.html",
                 "asset_ver": "a number in a file address"}
@@ -34,6 +36,7 @@ class Assessment:
     labels: list = field(default_factory=list)
     fixed_in: str | None = None
     unpatched: bool = False
+    fix_incomplete: bool = False      # the patched-version list may be cut: say "update to the latest", never "no fix"
     informational: int = 0
 
 
@@ -71,6 +74,8 @@ def assess(component: wp_detect.Component, rows: list[dict]) -> Assessment:
     hit, unreadable = [], False
     for row in real:
         inside = wpversion.in_range(version, row["affected"])
+        if inside is False and len(row["affected"]) == OLD_RANGE_CAP:
+            inside = None      # a list of exactly the old cap may have lost ranges: "not clear", never "not affected"
         if inside is True:
             hit.append(row)
         elif inside is None:
@@ -87,20 +92,22 @@ def assess(component: wp_detect.Component, rows: list[dict]) -> Assessment:
         labels.append(LABEL_RANGE)
     if not any(r.get("cvss_score") is not None or r.get("cvss_rating") for r in hit):
         labels.append(LABEL_UNSCORED)
-    fixes, unpatched = [], False
+    fixes, unpatched, incomplete = [], False, False
     for row in hit:
         fix = _fix_for(row, version)
-        if fix is None:
-            unpatched = True
-        else:
+        if fix is not None:
             fixes.append(fix)
+        elif len(row.get("patched_versions") or []) == OLD_PATCHED_CAP:
+            incomplete = True
+        else:
+            unpatched = True
     fixed = None
-    if fixes and not unpatched:
+    if fixes and not unpatched and not incomplete:
         fixed = fixes[0]
         for item in fixes[1:]:
             if wpversion.compare(item, fixed) > 0:
                 fixed = item
-    return Assessment(component, "affected", records=hit, confident=not labels, labels=labels, fixed_in=fixed, unpatched=unpatched, informational=info)
+    return Assessment(component, "affected", records=hit, confident=not labels, labels=labels, fixed_in=fixed, unpatched=unpatched, fix_incomplete=incomplete and not unpatched, informational=info)
 
 
 def attribution(rows: list[dict]) -> dict:
@@ -156,9 +163,13 @@ def build_finding(assessment: Assessment, location: str, port: int | None, liste
                         if comp.kind != "core" else "Update WordPress to the latest version (Dashboard > Updates). Then run the scan again."),
             evidence=f"Your site loads {name}, but no version could be read from it.", caveat=_label_text(LABEL_UNKNOWN, comp), sources=["wordfence"],
             details={**details, "setup": {"label": LABEL_UNKNOWN, "conditions": [], "text": _label_text(LABEL_UNKNOWN, comp)}, "reasons": ["version_unknown"]})
-    fix_text = (f"update to version {assessment.fixed_in} or later" if assessment.fixed_in else "no fixed version has been published yet")
-    how = (f"Update {what.replace('WordPress ', '') if comp.kind == 'core' else name} to version {assessment.fixed_in} or later" if assessment.fixed_in
-           else f"No fixed version of {name} has been published for {'all of' if n > 1 else 'this'} these problems. Remove it, or replace it with a maintained alternative")
+    target = what.replace("WordPress ", "") if comp.kind == "core" else name
+    if assessment.fixed_in:
+        fix_text, how = f"update to version {assessment.fixed_in} or later", f"Update {target} to version {assessment.fixed_in} or later"
+    elif assessment.fix_incomplete:      # the stored list of fixed versions may be incomplete: no claim about a fix either way
+        fix_text, how = "update to the latest version", f"Update {target} to the latest version"
+    else:
+        fix_text, how = "no fixed version has been published yet", f"No fixed version of {name} has been published for {'all of' if n > 1 else 'this'} these problems. Remove it, or replace it with a maintained alternative"
     how += (". In WordPress: Dashboard > Updates, or Plugins > Installed Plugins > Update now. Then run the scan again." if comp.kind != "theme"
             else ". In WordPress: Appearance > Themes > Update now. Then run the scan again.")
     caveats = " ".join(_label_text(label, comp) for label in assessment.labels)
@@ -166,7 +177,7 @@ def build_finding(assessment: Assessment, location: str, port: int | None, liste
     return Finding(
         kind="vulnerability", check_id=f"wp-{word}:{comp.slug}", location=location, port=port, severity=severity, confidence="confirmed" if assessment.confident else "possible",
         title=f"{what} {comp.version} has {n} known vulnerabilit{plural} – {fix_text}",
-        you_have=f"{name} {comp.version}", you_should_have=(f"{name} {assessment.fixed_in} or later" if assessment.fixed_in else f"A maintained alternative to {name}"),
+        you_have=f"{name} {comp.version}", you_should_have=(f"{name} {assessment.fixed_in} or later" if assessment.fixed_in else f"The latest version of {name}" if assessment.fix_incomplete else f"A maintained alternative to {name}"),
         cvss_score=max(scores) if scores else None, first_fixed=assessment.fixed_in,
         why=("; ".join(r["title"] for r in records[:3]) + (f"; and {n - 3} more" if n > 3 else "") + ". These problems are published, so attackers know about them."),
         how_to_fix=how, evidence=f"Your site loads {name} {comp.version} (version read from {SOURCE_WORDS.get(comp.source, 'the site')}).",

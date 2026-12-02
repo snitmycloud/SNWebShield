@@ -266,3 +266,73 @@ def test_a_failed_request_never_turns_into_no_vulnerabilities(monkeypatch):
     item = next(i for i in inventory.details["wp_inventory"]["items"] if i["slug"] == "elementor")
     assert item["status"] == "unknown_version"                     # the file could not be read: unknown, with a finding that says so
     assert any(f.check_id == "wp-plugin:elementor" and f.confidence == "possible" for f in result.findings)
+
+
+# ---- severity: Critical if any record is on the CISA KEV list OR has CVSS 9.0 or higher ---------------------------------------------------------
+
+def rec(n, score, rating=None, cve=None, slug="elementor"):
+    return row(f"abcdefab-0000-0000-0000-{n:012d}", f"bug {n}", "3.1.0", ["3.1.1"], slug=slug, cve=cve, score=score, rating=rating)
+
+
+@pytest.mark.parametrize("records, kev, expected", [
+    ([rec(1, 9.0)], set(), "critical"),
+    ([rec(1, 9.8, "Critical")], set(), "critical"),
+    ([rec(1, 8.9, "High")], set(), "high"),
+    ([rec(1, 7.0)], set(), "high"),
+    ([rec(1, 6.9)], set(), "medium"),
+    ([rec(1, 3.9)], set(), "low"),
+    ([rec(1, 3.1, "Low", cve="CVE-2026-0001")], {"CVE-2026-0001"}, "critical"),                      # on the CISA list, whatever its score
+    ([rec(1, 3.1), rec(2, 5.0), rec(3, 9.1)], set(), "critical"),                                       # ONE record at 9.0 or more is enough
+    ([rec(1, 3.1), rec(2, 5.0, cve="CVE-2026-0002")], {"CVE-2026-0002"}, "critical"),
+    ([rec(1, 8.9), rec(2, 8.9)], set(), "high"),                                                        # two highs do not add up to critical
+    ([rec(1, None, "Critical")], set(), "critical"),                                                   # a rating without a score is read too
+])
+def test_the_finding_is_critical_if_any_record_is_on_the_cisa_list_or_has_cvss_9_or_more(records, kev, expected):
+    a = wp_match.assess(comp("3.1.0"), records)
+    f = wp_match.build_finding(a, "example.com", 443, kev)
+    assert f.severity == expected
+
+
+def test_the_critical_rule_holds_for_needs_checking_findings_too_and_a_critical_one_is_scored_25_when_confirmed():
+    a = wp_match.assess(comp("3.1.0", source="asset_ver"), [rec(1, 9.8, "Critical")])
+    f = wp_match.build_finding(a, "example.com", 443, set())
+    assert f.severity == "critical" and f.confidence == "possible" and not f.scored          # a number from a file address: shown as Critical, not scored
+    g = wp_match.build_finding(wp_match.assess(comp("3.1.0"), [rec(1, 9.8, "Critical")]), "example.com", 443, set())
+    assert g.scored and scoring.summarize([g.as_dict()])["score"] == 75
+
+
+def test_an_unknown_version_stays_medium_even_when_a_record_is_critical_because_we_cannot_say_it_applies():
+    a = wp_match.assess(comp(None, source=None), [rec(1, 9.8, "Critical", cve="CVE-2026-0001")])
+    f = wp_match.build_finding(a, "example.com", 443, {"CVE-2026-0001"})
+    assert f.severity == "medium" and f.confidence == "possible" and not f.scored and f.details["wp"]["records"][0]["kev"] is True
+
+
+# ---- a site without WordPress is never made incomplete by the WordPress step -------------------------------------------------------------------
+
+def test_a_page_that_is_not_wordpress_is_not_applicable_with_no_feed_data_no_key_and_no_request(monkeypatch):
+    from pydantic import SecretStr
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "wordfence_api_key", SecretStr(""))
+    seed(fresh=False)
+    for body in ("<html><body>Hello <a href='/about'>About</a></body></html>", "<html><head><meta name='generator' content='Hugo 0.120'></head><body>x</body></html>",
+                 "<html><body>We wrote about wp-content in a blog post, but this is plain text.</body></html>", "<html>" + "<script src='/static/app.js'></script>" * 500 + "</html>"):
+        result, fetch, seen = run_engine(monkeypatch, body=body)
+        assert result.state == "not_applicable" and fetch.paths == [] and seen == [] and result.findings == [], body[:40]
+
+
+def test_not_applicable_never_counts_as_an_incomplete_step():
+    state = ScanState()
+    state.steps["wordpress"] = {"state": "not_applicable", "reason": "not_wordpress"}
+    assert state.incomplete_steps() == [] and state.optional_notes() == []
+    state.steps["wordpress"] = {"state": "could_not_check", "reason": "wordpress_data_unavailable"}
+    assert state.incomplete_steps() == ["wordpress"]       # only a real WordPress site with no data is incomplete
+
+
+def test_a_hostile_page_cannot_make_the_wordpress_check_slow():
+    import time
+    hostile = ["a=\"" + "x" * 299 + " " for _ in range(2000)]
+    pages = ["".join(hostile) + "/wp-content/plugins/x/a.css", "\"" * 600_000, "'" + "/wp-content/" * 50_000, "<meta name='generator' content='x'>" + ("(" * 300 + "/wp-includes/") * 3000]
+    started = time.process_time()
+    for page in pages:
+        wp_detect.parse_page(page, "example.com")
+    assert time.process_time() - started < 5      # bounded work: the two markers are looked for, and at most 300 characters are read each way
