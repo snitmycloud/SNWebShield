@@ -14,6 +14,9 @@ $ErrorActionPreference = "Stop"
 $source = Split-Path $PSScriptRoot -Parent
 function Step($what, [scriptblock]$command) { & $command; if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)." } }
 
+if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  throw "Run this from a NORMAL PowerShell window, not as administrator: otherwise the run folder belongs to Administrators and Git refuses to work in it. Nothing was changed."
+}
 if ((Resolve-Path $source).Path.TrimEnd('\') -ieq $RunFolder.TrimEnd('\')) { throw "Run this from the editing folder, not from the run folder." }
 if (-not (Test-Path (Join-Path $RunFolder ".git"))) {
   if ((Test-Path $RunFolder) -and (Get-ChildItem -Force $RunFolder)) { throw "$RunFolder exists and is not empty. Nothing was changed." }
