@@ -153,6 +153,11 @@ def build_finding(assessment: Assessment, location: str, port: int | None, liste
     details = {"wp": {"component": comp.as_dict(), "count": n, "records": records, "labels": assessment.labels, "fixed_in": assessment.fixed_in, "unpatched": assessment.unpatched,
                       "attribution": attribution(assessment.records), "terms_url": "https://www.wordfence.com/wordfence-intelligence-terms-and-conditions/"}}
     if status == "unknown_version":
+        worst = severity      # the worst any of these records could be (Critical if one is on the CISA list): shown as a label, the finding itself stays Medium and unscored
+        label = f"Version unknown – includes up to {worst.capitalize()} vulnerabilities"
+        why_it_matters = (f"{_label_text(LABEL_UNKNOWN, comp)} The worst published problem for some versions of this {word} is {worst.capitalize()}."
+                          + (" At least one of them is on CISA's list of actively exploited vulnerabilities." if any(r["kev"] for r in records) else ""))
+        details["wp"]["worst_severity"] = worst
         severity = "medium"
         return Finding(
             kind="vulnerability", check_id=f"wp-{word}:{comp.slug}", title=f"{what} is installed, but we could not read its version (it has known vulnerabilities in some versions)",
@@ -161,8 +166,8 @@ def build_finding(assessment: Assessment, location: str, port: int | None, liste
             why=f"{n} published vulnerabilit{plural} affect some versions of this {word}. Your site does not show which version is installed, so we cannot say whether yours is affected.",
             how_to_fix=(f"In WordPress open Plugins (or Appearance > Themes), check the installed version of {name} and update it to the latest version. Then run the scan again."
                         if comp.kind != "core" else "Update WordPress to the latest version (Dashboard > Updates). Then run the scan again."),
-            evidence=f"Your site loads {name}, but no version could be read from it.", caveat=_label_text(LABEL_UNKNOWN, comp), sources=["wordfence"],
-            details={**details, "setup": {"label": LABEL_UNKNOWN, "conditions": [], "text": _label_text(LABEL_UNKNOWN, comp)}, "reasons": ["version_unknown"]})
+            evidence=f"Your site loads {name}, but no version could be read from it.", caveat=why_it_matters, sources=["wordfence"],
+            details={**details, "setup": {"label": label, "conditions": [], "text": why_it_matters}, "reasons": ["version_unknown"]})
     target = what.replace("WordPress ", "") if comp.kind == "core" else name
     if assessment.fixed_in:
         fix_text, how = f"update to version {assessment.fixed_in} or later", f"Update {target} to version {assessment.fixed_in} or later"
