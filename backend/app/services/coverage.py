@@ -152,4 +152,7 @@ def build(result: dict | None, *, status: str = "completed", scan_type: str = "s
             add(CHECKED, key, f"{_plural(wp.get('plugins', 0), 'plugin')} and {_plural(wp.get('themes', 0), 'theme')} seen on the home page; others are not visible from outside")
         else:
             add(CHECKED, key, "ran")
+    if older:      # scans from before the "page" step never recorded whether the page was really seen, or which addresses were refused: say so
+        add(NOT_CHECKED, "page", "this older scan did not record whether your real page was seen (a maintenance or block page would look the same); scan again to find out",
+            "Whether your page was really seen")
     return {**out, "older_scan": older, "note": NEVER}

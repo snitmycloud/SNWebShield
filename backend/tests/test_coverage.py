@@ -68,7 +68,7 @@ def test_a_blocked_site_says_blocked_and_a_scan_that_ended_early_says_what_never
 
 def test_older_scans_are_not_accused_of_skipping_checks_that_did_not_exist_and_rechecks_have_no_box():
     old = coverage.build({"steps": {"ports": {"state": "ok", "scanned": 5, "open": 1}, "configuration": {"state": "ok"}}})
-    assert old["older_scan"] is True and old["not_checked"] == []
+    assert old["older_scan"] is True and [r["label"] for r in old["not_checked"]] == ["Whether your page was really seen"]      # never presented as fully checked
     assert coverage.build(full(), scan_type="recheck") is None and coverage.build({}, status="queued") is None
 
 
