@@ -1,0 +1,56 @@
+{
+ "row": 3,
+ "about": "Three hops are followed.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 301,
+   "headers": {
+    "Location": "/a",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/a": {
+   "status": 301,
+   "headers": {
+    "Location": "/b",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/b": {
+   "status": 301,
+   "headers": {
+    "Location": "/c",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/c": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html",
+    "Server": "nginx"
+   },
+   "body": "<html><head><title>Shop</title></head><body><h1>Welcome</h1></body></html>"
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "completed",
+  "page": [
+   "ok",
+   null
+  ],
+  "redirects": 3
+ }
+}

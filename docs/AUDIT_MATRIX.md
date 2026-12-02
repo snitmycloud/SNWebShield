@@ -911,3 +911,16 @@ Open: Debian follow-up; Red Hat family and Alpine not covered; Apache/nginx on U
 | Attribution: record links, Defiant and MITRE notices and the terms link in the findings panel, the report and the PDF; hostile values shown as text; admin sees the data state, never the key | `WpDetails.jsx`, `lib/wordpress.js`, `ReportView.jsx`, `ReportReview.jsx` | `wordpress.test.js` |
 
 Open: phase 4 (measurement on sncyberacademy.com once verified; NVD cross-check); the exact v3 feed field names are taken from Wordfence's published record format and are checked against the first real download.
+
+## Compatibility phase 1 (feat/compat-phase1): never a false clean report
+
+| Requirement | Where | Tests |
+|---|---|---|
+| Maintenance, login, error, missing or blocked home page: "Website page" could not check, incomplete, no score or grade, no trend point | `web_page.gate`, `detect_runner.visit_site`, `scoring.not_scored` | `test_compat_recordings.py`, `test_site_access.py`, `report.test.js` |
+| Pacer: Retry-After honoured (capped), slows down, stops after 3 pushbacks; 401/403/429/503/5xx never counted as checked; "blocked by the site's firewall" with allow-list advice | `pacer.py`, `detect_exposed.py`, `scans._conclude` | same |
+| Redirects: same site only, max 3 hops, covered by the verified domain, no https-to-http, each new host resolved once, policy-checked and pinned | `web_page.next_hop/follow` | `test_site_access.py` (17 address cases), 7 recordings |
+| A finding is "fixed" only when the scan looked: ports and page seen, exposed address not refused; rechecks of an unseen page are "could not check" | `finding_states.step_finished_ok`, `recheck.py` | `test_site_access.py` |
+| Ports that stop answering, or nothing answering at all, are could-not-check, not "closed" | `detect_runner` | `test_site_access.py` |
+| Fixed User-Agent (also Nuclei); public `/scanner` page lists only public `SERVER_PUBLIC_IPS` | `scanner_identity.py`, `site/pages.js` | `test_site_access.py`, `site.test.js` |
+
+Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health (phase 4); the port scan does not slow down. See `docs/COMPATIBILITY.md`.

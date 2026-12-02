@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.models.scan import FindingRecheck, FindingState, Scan, ScanFinding, ScanPort
 from app.services import (cdn as cdn_module, detect_exposed, detect_ports, detect_tech, detect_versions, engine_config, engine_eol, engine_nuclei,
                           engine_vulns, engines, finding_states)
+from app.services import detect_runner
 from app.services.detect_runner import ScanState
 
 
@@ -75,6 +76,7 @@ async def _reprobe(ctx, state, ports, guard) -> None:
         rules = detect_tech.load_rules()
         state.technologies = detect_tech.merge(*[detect_tech.detect(rules, page, port=page.port) for page in pages])
     state.cdn = cdn_module.detect(state.probes)
+    await detect_runner.visit_site(ctx, state, guard)
 
 
 def _found(result, fingerprint) -> bool:
@@ -121,18 +123,26 @@ async def run(ctx, state, guard) -> None:
         if endpoint is None:
             _outcome(state, "could_not_check", "No web server was found on the last scan.")
             return
-        fetch = detect_exposed.make_fetcher(ctx.ip, endpoint[0], endpoint[1], ctx.domain, timeout=settings.scan_http_request_timeout_seconds)
+        await _reprobe(ctx, state, ports, guard)
+        where = detect_runner.web_target(ctx, state) or (ctx.ip, endpoint[0], endpoint[1], ctx.domain)
+        if state.gate is not None:
+            _outcome(state, "could_not_check", "We could not see the website, so this could not be checked.")
+            return
+        fetch = state.pacer.wrap(detect_exposed.make_fetcher(*where, timeout=settings.scan_http_request_timeout_seconds))
         result = await detect_exposed.check_exposed(fetch, guard=guard, only_paths={path})
         hit = [o for o in result.observations if o["key"] == path and (o["data"] or {}).get("signature") == signature]
         if hit:
             _outcome(state, "present", f"{path} is still reachable.")
-        elif result.failed or result.checked == 0:
+        elif result.reason() or result.refused or result.checked == 0:
             _outcome(state, "could_not_check", "The page could not be fetched.")
         else:
             _outcome(state, "absent", f"{path} is no longer found.")
         return
 
     await _reprobe(ctx, state, ports, guard)
+    if state.gate is not None:
+        _outcome(state, "could_not_check", "We could not see the website, so this could not be checked.")
+        return
     if kind == "config":
         result = await engines.run_engine(engine_config.ConfigurationEngine(), ctx, state, guard)
     elif kind == "version":

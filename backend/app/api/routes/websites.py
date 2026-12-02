@@ -52,6 +52,9 @@ def scan_summary(db: Session, scan: Scan | None) -> dict | None:
         return bool(state and (state.status == "fixed" or finding_states.accepted_active(state, now)))
     summary = scoring.summarize([{"severity": r[0], "confidence": r[1], "group": r[2], "fingerprint": r[3]} for r in rows],
                                 incomplete=scan.status == "incomplete", excluded=set_aside)
+    unseen = scoring.not_scored(result)
+    if unseen:      # we did not see the website: counts are shown, a score and grade are not
+        summary.update(score=None, grade=None, not_scored=unseen)
     cves = [c for c in db.scalars(select(ScanFinding.cve_id).where(ScanFinding.scan_id == scan.id, ScanFinding.cve_id.is_not(None)))]
     if cves:   # actively exploited (CISA KEV) matches, shown beside the counts; never part of the score
         listed = intel.listed_cves(db, cves)

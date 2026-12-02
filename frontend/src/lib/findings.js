@@ -18,6 +18,9 @@ const REASONS = {
   budget: "the time set aside for these checks ran out", too_large: "the answer was too large to handle safely", malformed: "the answer could not be understood",
   redirect: "the database sent us somewhere else, which we do not follow", blocked: "the database address was not allowed",
   wordpress_data_unavailable: "our WordPress vulnerability data is not available right now", wordpress_limit_reached: "this site loads more plugins or themes than we check in one scan",
+  blocked_by_firewall: "it was blocked by the site's firewall", maintenance_page: "the site showed a maintenance page", login_required: "the site asked for a login",
+  server_error: "the site answered with a server error", no_home_page: "the home page was not found", redirects_elsewhere: "the site redirects to an address we do not follow",
+  too_many_redirects: "the site redirects too many times", no_answer: "nothing answered",
   eol_data_unavailable: "our end-of-life data could not be read", timed_out: "the check took too long", unexpected_error: "the check failed unexpectedly",
 };
 

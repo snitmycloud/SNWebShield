@@ -10,7 +10,7 @@ import re
 import secrets
 from dataclasses import dataclass, field
 
-from app.services import netio
+from app.services import netio, pacer as pacing
 from app.services.detect_versions import USER_AGENT, parse_http_response
 
 READ_LIMIT = 64 * 1024
@@ -30,6 +30,21 @@ class ExposedResult:
     observations: list = field(default_factory=list)
     checked: int = 0
     failed: int = 0
+    refused: int = 0          # 401 / 403: we did not get to look
+    blocked: int = 0          # 429 or a firewall page
+    unavailable: int = 0      # 503
+    everything_refused: bool = False   # even a random address was refused, limited or unavailable
+    not_seen: list = field(default_factory=list)   # the paths we did not get to look at (refused, limited, unavailable, no answer)
+
+    def reason(self) -> str | None:
+        """Why this step is "could not check", or None. A refused path alone (a server that denies dot-files) does not spoil the step; it is
+        listed as not looked at."""
+        total = self.checked + self.refused + self.blocked + self.unavailable
+        if self.blocked or (self.refused and self.refused * 2 > total) or (self.everything_refused and (self.refused or self.blocked)):
+            return pacing.BLOCKED_REASON
+        if self.unavailable:
+            return "maintenance_page"
+        return "some_requests_failed" if self.failed else None
 
 
 def _is_html(response: Response) -> bool:
@@ -135,6 +150,7 @@ async def check_exposed(fetch, *, guard=None, concurrency: int = 4, on_progress=
     probe = await fetch(f"/snwebshield-nf-{secrets.token_hex(6)}")
     baseline = None
     if probe is not None:
+        result.everything_refused = pacing.classify(probe.status, probe.headers, probe.body) != pacing.OK
         baseline = {"status": probe.status, "hash": hashlib.sha256(probe.body).hexdigest(),
                     "has_password": bool(PASSWORD_FIELD.search(probe.body))}
     limit = asyncio.Semaphore(concurrency)
@@ -144,10 +160,20 @@ async def check_exposed(fetch, *, guard=None, concurrency: int = 4, on_progress=
             if guard is not None:
                 guard.check()
             response = await fetch(path)
-            result.checked += 1
-            if response is None:
-                result.failed += 1
-            elif matcher(response, baseline):
+            kind_of = None if response is None else pacing.classify(response.status, response.headers, response.body)
+            if kind_of in (pacing.REFUSED, pacing.AUTH):
+                result.refused += 1
+            elif kind_of in (pacing.RATE_LIMITED, pacing.BLOCKED):
+                result.blocked += 1
+            elif kind_of == pacing.UNAVAILABLE:
+                result.unavailable += 1
+            else:
+                result.checked += 1
+            if response is None or response.status >= 500 and kind_of == pacing.OK:
+                result.failed += 1      # no answer, or the server broke on this address: we did not get to look
+            if response is None or kind_of != pacing.OK or response.status >= 500:
+                result.not_seen.append(path)
+            if response is not None and response.status < 500 and kind_of == pacing.OK and matcher(response, baseline):
                 result.observations.append({"key": path, "status": "exposed",
                                             "data": {"kind": kind, "signature": signature, "http_status": response.status}})
             if on_progress is not None:

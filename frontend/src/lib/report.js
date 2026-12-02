@@ -5,8 +5,11 @@ import { SEVERITY_LABEL, groupFindings } from "./findings.js";
 export const GRADE_TONE = { A: "good", B: "good", C: "warn", D: "warn", F: "bad" };
 export const SEVERITY_LEVELS = ["critical", "high", "medium", "low"];
 
+// A scan that did not see the website gives no score at all: say why instead of showing a number.
+export const notScoredText = summary => (summary?.not_scored ? "Not scored: the last scan could not see your website." : "");
+
 export function gradeView(summary) {
-  if (!summary || typeof summary.score !== "number") return null;
+  if (!summary || typeof summary.score !== "number" || summary.not_scored) return null;
   const grade = String(summary.grade || "");
   return {
     score: summary.score, grade, tone: GRADE_TONE[grade] || "muted", label: `${summary.score} / 100`,

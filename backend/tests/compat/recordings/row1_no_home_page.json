@@ -1,0 +1,29 @@
+{
+ "row": 1,
+ "about": "There is no page at the root address.",
+ "domain": "example.com",
+ "pages": {},
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "no_home_page"
+  ],
+  "wordpress": [
+   "skipped",
+   "no_home_page"
+  ],
+  "notes": [
+   "gate"
+  ]
+ }
+}

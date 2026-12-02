@@ -1,0 +1,45 @@
+{
+ "row": 3,
+ "about": "A redirect to a different domain is not followed.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 301,
+   "headers": {
+    "Location": "https://other-company.example.net/",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "redirects_elsewhere"
+  ],
+  "wordpress": [
+   "skipped",
+   "redirects_elsewhere"
+  ],
+  "notes": [
+   "redirect"
+  ],
+  "exposed": [
+   "could_not_check",
+   "redirects_elsewhere"
+  ],
+  "never_resolved": [
+   "other-company.example.net"
+  ]
+ }
+}

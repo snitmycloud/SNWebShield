@@ -27,11 +27,13 @@ _STEP_BY_PREFIX = (
     ("port:", "configuration"), ("exposed:", "configuration"), ("tls:", "configuration"), ("header:", "configuration"),
     ("cookie:", "configuration"), ("cors:", "configuration"), ("http:", "configuration"), ("cdn:", "configuration"),
     ("disclosure:version-hidden", "vulnerabilities"), ("disclosure:", "configuration"),
-    ("cve-more:", "vulnerabilities"), ("cve:", "vulnerabilities"), ("eol:", "lifecycle"),
+    ("cve-more:", "vulnerabilities"), ("cve-group:", "vulnerabilities"), ("cve:", "vulnerabilities"), ("eol:", "lifecycle"), ("wp-", "wordpress"),
     ("nuclei-panel", "nuclei"), ("nuclei:", "nuclei"),
 )
 # Findings that only the owner's own action can change are never offered a recheck: the grouped Info line of login pages.
-NOT_RECHECKABLE = ("nuclei-panels", "cve-more:")
+NOT_RECHECKABLE = ("nuclei-panels", "cve-more:", "cve-group:", "wp-")
+# Findings read from the connection itself (an open port, the TLS handshake): they do not depend on seeing the web page.
+CONNECTION_ONLY = ("port:", "tls:")
 
 
 class StateError(Exception):
@@ -50,8 +52,24 @@ def step_for(check_id: str) -> str | None:
 
 
 def step_finished_ok(steps: dict | None, check_id: str) -> bool:
+    """True only when the scan really LOOKED where this finding was, so that not finding it again means something. Besides its own step: the port check must have
+    finished, and (for anything read from the website) the page visitors see must have been seen; an exposed address that was refused, limited or did not answer was
+    not looked at. A missing "ports" or "page" step is an older scan, which had neither."""
+    steps = steps or {}
     step = step_for(check_id)
-    return bool(step) and (steps or {}).get(step, {}).get("state") == "ok"
+    if not step or steps.get(step, {}).get("state") != "ok":
+        return False
+    if "ports" in steps and steps["ports"].get("state") != "ok":
+        return False
+    if not check_id.startswith(CONNECTION_ONLY) and "page" in steps and steps["page"].get("state") != "ok":
+        return False
+    if check_id.startswith("exposed:"):
+        exposed = steps.get("exposed", {})
+        if "exposed" in steps and exposed.get("state") != "ok":
+            return False
+        if check_id.split(":", 2)[-1] in (exposed.get("not_seen") or []):
+            return False
+    return True
 
 
 def recheckable(check_id: str, severity: str | None = None) -> bool:

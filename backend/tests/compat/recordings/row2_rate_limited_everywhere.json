@@ -1,0 +1,35 @@
+{
+ "row": 2,
+ "about": "A rate limiter answers 429 to everything.",
+ "domain": "example.com",
+ "pages": {},
+ "default": {
+  "status": 429,
+  "headers": {
+   "Content-Type": "text/html",
+   "Retry-After": "20"
+  },
+  "body": "Too Many Requests"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "blocked_by_firewall"
+  ],
+  "wordpress": [
+   "skipped",
+   "blocked_by_firewall"
+  ],
+  "exposed": [
+   "could_not_check",
+   "blocked_by_firewall"
+  ],
+  "notes": [
+   "blocked"
+  ],
+  "code": "blocked_by_firewall"
+ }
+}

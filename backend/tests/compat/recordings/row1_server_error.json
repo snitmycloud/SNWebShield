@@ -1,0 +1,37 @@
+{
+ "row": 1,
+ "about": "The home page answers 500.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 500,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "Internal Server Error"
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "server_error"
+  ],
+  "wordpress": [
+   "skipped",
+   "server_error"
+  ],
+  "notes": [
+   "gate"
+  ]
+ }
+}

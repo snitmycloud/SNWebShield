@@ -18,19 +18,21 @@ from dataclasses import dataclass, field
 from app.core.config import settings
 from app.data.ports import SERVICE_NAMES, ports_for
 from app.services import (cdn as cdn_module, scan_notes, detect_dns, detect_exposed, detect_ports, detect_subdomains, detect_tech, detect_versions, engines,
+                          netio, pacer as pacing, web_page,
                           finding as finding_format, identify)
 from app.services.scan_guard import ScanStopped
 
 STEP_LABELS = {
     "ports": "Scanning ports",
     "versions": "Identifying services and versions",
+    "page": "Visiting your website",
     "technologies": "Detecting technologies",
     "exposed": "Checking for exposed files",
     "dns": "Checking email and DNS security",
     "subdomains": "Looking up subdomains",
 }
 STEP_NAMES = {
-    "ports": "Open ports", "versions": "Service versions", "technologies": "Technologies",
+    "ports": "Open ports", "versions": "Service versions", "page": "Website page", "technologies": "Technologies",
     "exposed": "Exposed files", "dns": "Email and DNS records", "subdomains": "Subdomain list",
 }
 # OPTIONAL steps depend on an outside service that is not part of the security results. If one cannot check, the scan
@@ -61,6 +63,7 @@ class ScanContext:
     progress: callable = None          # progress(step, message)
     sessions: callable = None          # SessionLocal
     ports: tuple | None = None         # tests only: scan these ports instead of the fixed lists
+    resolve: callable = None           # resolve a redirect target (default: ip_policy.resolve_public); the main host is already pinned in `ip`
 
 
 @dataclass
@@ -76,6 +79,10 @@ class ScanState:
     notes: list = field(default_factory=list)           # plain-language limitations of this scan (scan_notes.py)
     publish: object = None                              # set by the runner: engines call it to show partial findings at once
     current: str | None = None
+    pacer: pacing.Pacer = field(default_factory=pacing.Pacer)
+    target: tuple | None = None          # (ip, port, tls, host) of the page visitors see, after safe redirects
+    gate: str | None = None              # why we did not see the website's real page (web_page.GATE_WORDS)
+    followed: object = None              # web_page.Followed
 
     def incomplete_steps(self) -> list[str]:
         """CORE steps that did not finish. Optional steps never count here (see `optional_notes`)."""
@@ -177,6 +184,66 @@ def _web_endpoint(probes):
     return None
 
 
+def web_target(ctx: ScanContext, state: ScanState) -> tuple | None:
+    """(ip, port, tls, host) that the web checks talk to."""
+    if state.target is not None:
+        return state.target
+    endpoint = _web_endpoint(state.probes)
+    return None if endpoint is None else (ctx.ip, endpoint[0], endpoint[1], ctx.domain)
+
+
+# gates after which asking for more pages would only produce false "not found"
+NO_FURTHER_REQUESTS = ("no_answer", "redirects_elsewhere", "too_many_redirects")
+
+
+async def visit_site(ctx: ScanContext, state: ScanState, guard) -> None:
+    """Look at the page visitors see: follow safe same-site redirects, and record whether we really saw it (step "page")."""
+    endpoint = _web_endpoint(state.probes)
+    if endpoint is None:
+        state.steps["page"] = {"state": "not_applicable", "reason": "no_web_server"}
+        return
+    probe = next(p for p in state.probes if p.port == endpoint[0] and p.http)
+    page = probe.web
+    if page is not None:
+        kind = await state.pacer.observe(page.status, page.headers, page.body)
+        if kind == pacing.RATE_LIMITED and not state.pacer.tripped:      # asked to slow down: wait (done) and ask once more
+            guard.check()
+            page = await detect_versions.fetch_page(ctx.ip, probe.port, ctx.domain, endpoint[1]) or page
+            probe.web = page
+    followed = None
+    if page is not None:
+        followed = await web_page.follow(page, host=ctx.domain, ip=ctx.ip, port=probe.port, tls=endpoint[1], verified=ctx.domain, fetch_page=detect_versions.fetch_page,
+                                         resolve=ctx.resolve, open_ports=state.ports.open, guard=guard)
+        state.followed = followed
+        state.target = (followed.ip, followed.port, followed.tls, followed.host)
+        if followed.hops:
+            probe.redirected_from, probe.web = probe.web, followed.page
+    state.gate = web_page.gate(followed.page if followed else None, followed.stopped if followed else None)
+    if (state.gate is None and followed.hops and web_page.LOGIN_PATH.search(followed.hops[-1]) and web_page.looks_like_login(followed.page)):
+        state.gate = "login_required"      # we were sent to a login page instead of the website
+    detail = {"host": followed.host if followed else ctx.domain, "redirects": followed.hops if followed else [], "status": followed.page.status if followed else None}
+    if followed is not None and followed.target:
+        detail["not_followed"] = followed.target
+    if state.gate is None:
+        detail["login_page"] = web_page.looks_like_login(followed.page)
+        state.steps["page"] = {"state": "ok", **detail}
+    else:
+        state.steps["page"] = {"state": "could_not_check", "reason": state.gate, **detail}
+
+
+async def still_answers(ip: str, port: int) -> bool:
+    """After the port scan: can we still connect to a port that was open a moment ago? If not, something started to block us."""
+    for _ in range(2):
+        try:
+            _, writer = await netio.open_connection(ip, port, timeout=2.0)
+        except (asyncio.TimeoutError, OSError):
+            await asyncio.sleep(1.0)
+            continue
+        await netio.close(writer)
+        return True
+    return False
+
+
 async def run(ctx: ScanContext, state: ScanState, guard) -> None:
     ports = tuple(ctx.ports) if ctx.ports else ports_for(ctx.scan_type)
     rules = detect_tech.load_rules()
@@ -209,11 +276,20 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
         finally:
             if state.ports.open:
                 save_open_ports(ctx, state.ports.open)  # kept even if the step is stopped
-        state.steps["ports"] = ({"state": "could_not_check", "reason": "too_many_connection_errors", **state.ports.summary()}
-                                if state.ports.could_not_check else {"state": "ok", **state.ports.summary()})
+        found = state.ports
+        if found.could_not_check:
+            step = {"state": "could_not_check", "reason": "too_many_connection_errors"}
+        elif not found.open and found.filtered > found.closed:
+            step = {"state": "could_not_check", "reason": "no_answer"}      # nothing answered at all: down, or a firewall dropping us
+        elif found.open and not await still_answers(ctx.ip, 443 if 443 in found.open else found.open[0]):
+            step = {"state": "could_not_check", "reason": pacing.BLOCKED_REASON}      # open a moment ago, silent now: "closed" counts cannot be trusted
+        else:
+            step = {"state": "ok"}
+        state.steps["ports"] = {**step, **found.summary()}
 
     await stage("ports", ports_step)
-    ports_ok = state.steps.get("ports", {}).get("state") == "ok"
+    ports_step_result = state.steps.get("ports", {})
+    ports_ok = ports_step_result.get("state") == "ok" or bool(state.ports.open and ports_step_result.get("reason") == pacing.BLOCKED_REASON)
 
     # 2. versions (needs the open ports)
     async def versions_step():
@@ -230,8 +306,12 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
         if state.steps.get("versions", {}).get("state") != "ok" and state.probes:
             state.steps["versions"]["probed"] = len(state.probes)
 
-    state.cdn = cdn_module.detect(state.probes)
-    state.notes = scan_notes.build(ctx.domain, ports_ok=ports_ok, open_ports=state.ports.open, probes=state.probes, cdn=state.cdn)
+    state.cdn = cdn_module.detect(state.probes)      # from this site's own first answers (before following redirects)
+    if not ports_ok:
+        state.steps["page"] = {"state": "skipped", "reason": "ports_not_checked"}
+    else:
+        await stage("page", lambda: visit_site(ctx, state, guard))
+    state.cdn = state.cdn or cdn_module.detect(state.probes)
 
     # 3. technologies (from the pages already fetched, plus a few known files)
     pages = [p.web for p in state.probes if p.web]
@@ -241,10 +321,10 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
             state.steps["technologies"] = {"state": "not_applicable", "reason": "no_web_page"}
             return
         found_all = [detect_tech.detect(rules, page, port=page.port) for page in pages]
-        endpoint = _web_endpoint(state.probes)
+        endpoint = web_target(ctx, state)
         wanted = detect_tech.file_paths_needed(rules, {item["name"] for items in found_all for item in items if item["version"]})
-        if wanted and endpoint:
-            fetch = detect_exposed.make_fetcher(ctx.ip, endpoint[0], endpoint[1], ctx.domain, timeout=settings.scan_http_request_timeout_seconds)
+        if wanted and endpoint and state.gate not in NO_FURTHER_REQUESTS:
+            fetch = state.pacer.wrap(detect_exposed.make_fetcher(*endpoint, timeout=settings.scan_http_request_timeout_seconds))
             files = {}
             for path in wanted:
                 guard.check()
@@ -264,23 +344,30 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
 
     # 4. exposed files
     async def exposed_step():
-        endpoint = _web_endpoint(state.probes)
+        endpoint = web_target(ctx, state)
         if endpoint is None:
             state.steps["exposed"] = {"state": "not_applicable", "reason": "no_web_server"}
             return
-        fetch = detect_exposed.make_fetcher(ctx.ip, endpoint[0], endpoint[1], ctx.domain, timeout=settings.scan_http_request_timeout_seconds)
+        if state.gate in NO_FURTHER_REQUESTS or state.pacer.tripped:
+            state.steps["exposed"] = {"state": "could_not_check", "reason": pacing.BLOCKED_REASON if state.pacer.tripped else state.gate, "checked": 0}
+            return
+        fetch = state.pacer.wrap(detect_exposed.make_fetcher(*endpoint, timeout=settings.scan_http_request_timeout_seconds))
         result = await detect_exposed.check_exposed(fetch, guard=guard)
         save_observations(ctx, "exposed_file", result.observations)
         state.exposed_rows = list(result.observations)
         state.observations["exposed_file"] = len(result.observations)
-        state.steps["exposed"] = ({"state": "could_not_check", "reason": "some_requests_failed"}
-                                  if result.failed else {"state": "ok"})
-        state.steps["exposed"].update(checked=result.checked, failed=result.failed, exposed=len(result.observations))
+        reason = pacing.BLOCKED_REASON if state.pacer.tripped else result.reason()
+        state.steps["exposed"] = {"state": "could_not_check", "reason": reason} if reason else {"state": "ok"}
+        state.steps["exposed"].update(checked=result.checked, failed=result.failed, exposed=len(result.observations), refused=result.refused,
+                                      blocked=result.blocked, unavailable=result.unavailable,
+                                      not_seen=sorted(result.not_seen))
 
     if not ports_ok:
         state.steps["exposed"] = {"state": "skipped", "reason": "ports_not_checked"}
     else:
         await stage("exposed", exposed_step)
+
+    state.notes = scan_notes.build(ctx.domain, ports_ok=ports_ok, open_ports=state.ports.open, probes=state.probes, cdn=state.cdn, steps=state.steps)
 
     # 5. DNS / email
     async def dns_step():

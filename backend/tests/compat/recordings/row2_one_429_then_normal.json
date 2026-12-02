@@ -1,0 +1,45 @@
+{
+ "row": 2,
+ "about": "One 429, then normal answers: we wait, ask again and finish.",
+ "domain": "example.com",
+ "pages": {
+  "/": [
+   {
+    "status": 429,
+    "headers": {
+     "Content-Type": "text/html",
+     "Retry-After": "20"
+    },
+    "body": "Too Many Requests"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Content-Type": "text/html"
+    },
+    "body": "<html><head><title>Shop</title></head><body><h1>Welcome</h1></body></html>"
+   }
+  ]
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "completed",
+  "page": [
+   "ok",
+   null
+  ],
+  "exposed": [
+   "ok",
+   null
+  ],
+  "waited": true
+ }
+}

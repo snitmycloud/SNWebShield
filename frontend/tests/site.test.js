@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildSite, pricingView, monthsFree, gstNote, planFeatures, APP_PATH } from "../site/pages.js";
+import { publicScannerIps, scannerUserAgent, buildSite, pricingView, monthsFree, gstNote, planFeatures, APP_PATH } from "../site/pages.js";
 
 const read = p => readFileSync(new URL(p, import.meta.url), "utf-8");
 const config = JSON.parse(read("../site/site.config.json"));
@@ -123,4 +123,19 @@ test("the page carries the prices it was built with, in a tag the backend checks
   const copy = JSON.parse(JSON.stringify(plans));
   copy.plans.pro.price.monthly = 1;
   assert.notDeepEqual(pricesMarker(copy), marker);
+});
+
+test("the /scanner page names the User-Agent, lists only public scanner addresses and says what we do and do not do", () => {
+  const html = build({ scannerIps: "93.184.216.34, 10.0.0.1; 127.0.0.1, 192.168.1.4, 169.254.1.1, <script>, 93.184.216.34, 2606:4700::1111, fe80::1" })["scanner/index.html"];
+  assert.match(html, /SNwebshield-Scanner\/0\.1\.0 \(\+https:\/\/snwebshield\.com\/scanner\)/);
+  assert.deepEqual(publicScannerIps("93.184.216.34,10.0.0.1,172.20.0.1,100.64.0.1,0.0.0.0,224.0.0.1,::1,2606:4700::1111,junk"), ["93.184.216.34", "2606:4700::1111"]);
+  for (const hidden of ["10.0.0.1", "127.0.0.1", "192.168.1.4", "169.254.1.1", "fe80::1"]) assert.ok(!html.includes(`<code>${hidden}</code>`), hidden);
+  assert.ok(html.includes("<code>93.184.216.34</code>") && html.includes("<code>2606:4700::1111</code>"));
+  assert.match(html, /We do not try passwords, log in, send forms or exploit anything/);
+  assert.match(build()["scanner/index.html"], /not published yet/);
+  assert.match(build()["index.html"], /href="\/scanner\/"/);
+  assert.match(build()["sitemap.xml"], /\/scanner\//);
+  assert.equal(scannerUserAgent("example.org", "9.9"), "SNwebshield-Scanner/9.9 (+https://example.org/scanner)");
+  const config = readFileSync(new URL("../../backend/app/core/config.py", import.meta.url), "utf-8");
+  assert.match(config, /app_version: str = "0\.1\.0"/);      // the page's default version is the backend's
 });

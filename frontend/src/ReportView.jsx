@@ -8,7 +8,7 @@ import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
 import ResolvedByDistro from "./ResolvedByDistro.jsx";
 import { distroInfo } from "./lib/distro.js";
 import { KEV_LABEL, intelInfo } from "./lib/intel.js";
-import { REPORT_DISCLAIMER, certificateView, gradeView, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
+import { REPORT_DISCLAIMER, certificateView, gradeView, notScoredText, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
 
 // The website report. Everything from a scan is untrusted text and is shown escaped (React escapes it).
 // A print stylesheet (styles/app.css) hides the app chrome, so "Download PDF" is the browser's own Save as PDF.
@@ -65,7 +65,7 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
 
     <div className="sw-report-summary">
       {grade ? <div className={`sw-grade ${grade.tone}`} data-testid="report-grade"><span className="sw-grade-letter">{grade.grade}</span>
-        <span className="sw-grade-score">{grade.label}</span></div> : <div className="sw-grade muted"><span className="sw-grade-letter">{"—"}</span></div>}
+        <span className="sw-grade-score">{grade.label}</span></div> : <div className="sw-grade muted" data-testid="report-not-scored"><span className="sw-grade-letter">{"—"}</span><span className="sw-grade-score">{notScoredText(summary)}</span></div>}
       <div className="sw-report-counts">
         <h3>Findings</h3>
         <ul>{severityRows(summary).map(row => <li key={row.level}><span className={`sw-sev sev-${row.level}`}>{row.label}</span> <b>{row.count}</b></li>)}

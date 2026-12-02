@@ -1,0 +1,34 @@
+{
+ "row": 1,
+ "about": "Every address answers 503 during maintenance.",
+ "domain": "example.com",
+ "pages": {},
+ "default": {
+  "status": 503,
+  "headers": {
+   "Content-Type": "text/html",
+   "Retry-After": "3600"
+  },
+  "body": "<html><title>Briefly unavailable for scheduled maintenance</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "maintenance_page"
+  ],
+  "wordpress": [
+   "skipped",
+   "maintenance_page"
+  ],
+  "exposed": [
+   "could_not_check",
+   "maintenance_page"
+  ],
+  "notes": [
+   "gate"
+  ]
+ }
+}

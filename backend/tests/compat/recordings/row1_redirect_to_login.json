@@ -1,0 +1,45 @@
+{
+ "row": 1,
+ "about": "The home page sends visitors to a login page.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 302,
+   "headers": {
+    "Location": "/login",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/login": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "<html><title>Sign in</title><form><input type='password' name='p'></form></html>"
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "login_required"
+  ],
+  "wordpress": [
+   "skipped",
+   "login_required"
+  ],
+  "notes": [
+   "gate"
+  ]
+ }
+}

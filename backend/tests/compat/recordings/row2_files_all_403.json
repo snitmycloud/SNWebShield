@@ -1,0 +1,37 @@
+{
+ "row": 2,
+ "about": "The home page loads, every other address answers 403 (a firewall rule).",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "<html><head><title>Shop</title></head><body><h1>Welcome</h1></body></html>"
+  }
+ },
+ "default": {
+  "status": 403,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "Forbidden"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "ok",
+   null
+  ],
+  "exposed": [
+   "could_not_check",
+   "blocked_by_firewall"
+  ],
+  "notes": [
+   "blocked"
+  ]
+ }
+}

@@ -19,6 +19,17 @@ def grade_for(score: int) -> str:
     return "F"
 
 
+def not_scored(result: dict | None) -> str | None:
+    """Why this scan gives NO score, or None. A scan that never saw the website (a maintenance, login, block or error page, or nothing answering) has few findings
+    for the wrong reason: any number would read as a clean report."""
+    steps = (result or {}).get("steps") or {}
+    for name in ("page", "ports"):
+        step = steps.get(name) or {}
+        if step.get("state") == "could_not_check":
+            return step.get("reason") or "not_seen"
+    return None
+
+
 def summarize(findings, *, incomplete: bool = False, excluded=lambda item: False) -> dict:
     """`findings`: objects or dicts with severity, confidence and group. Returns score, grade and the counts."""
     def field(item, name):

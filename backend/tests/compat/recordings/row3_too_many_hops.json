@@ -1,0 +1,74 @@
+{
+ "row": 3,
+ "about": "A fourth hop is not followed.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 301,
+   "headers": {
+    "Location": "/a",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/a": {
+   "status": 301,
+   "headers": {
+    "Location": "/b",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/b": {
+   "status": 301,
+   "headers": {
+    "Location": "/c",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/c": {
+   "status": 301,
+   "headers": {
+    "Location": "/d",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/d": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html",
+    "Server": "nginx"
+   },
+   "body": "<html><head><title>Shop</title></head><body><h1>Welcome</h1></body></html>"
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "too_many_redirects"
+  ],
+  "wordpress": [
+   "skipped",
+   "too_many_redirects"
+  ],
+  "notes": [
+   "gate"
+  ],
+  "exposed": [
+   "could_not_check",
+   "too_many_redirects"
+  ]
+ }
+}

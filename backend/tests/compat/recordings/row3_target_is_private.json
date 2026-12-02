@@ -1,0 +1,40 @@
+{
+ "row": 3,
+ "about": "The www name points to a private address: refused by the address policy, nothing is sent there.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 301,
+   "headers": {
+    "Location": "http://www.example.com:{port}/",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [
+  "www.example.com"
+ ],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "redirects_elsewhere"
+  ],
+  "wordpress": [
+   "skipped",
+   "redirects_elsewhere"
+  ],
+  "notes": [
+   "redirect"
+  ]
+ }
+}

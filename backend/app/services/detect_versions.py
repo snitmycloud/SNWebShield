@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass, field
 
 from app.core.config import settings
+from app.services.scanner_identity import USER_AGENT as _UA
 from app.data.ports import SERVICE_NAMES
 from app.services import netio
 from app.services.x509_lite import parse_certificate
@@ -26,7 +27,7 @@ KEPT_HEADERS = (
     "referrer-policy", "permissions-policy", "access-control-allow-origin", "access-control-allow-credentials",
 )
 MAX_HEADER_LINES = 100
-USER_AGENT = "SNWebShield/1.0 (security scan of a website whose owner verified it)"
+USER_AGENT = _UA
 
 
 @dataclass
@@ -38,6 +39,7 @@ class WebPage:
     cookies: list
     body: str
     truncated: bool = False
+    certificate: dict | None = None      # only for a page reached by following a redirect
 
 
 @dataclass
@@ -51,6 +53,7 @@ class PortProbe:
     tls: dict | None = None
     http: dict | None = None
     web: WebPage | None = None
+    redirected_from: WebPage | None = None      # this port's own answer, when `web` was replaced by the page its redirect leads to
     notes: list = field(default_factory=list)
 
     def row(self) -> dict:
@@ -173,10 +176,10 @@ def kept_headers(headers: dict) -> dict:
 
 # --- Network probing -----------------------------------------------------------------------------------
 
-def _request(method: str, domain: str) -> bytes:
-    if any(c in domain for c in "\r\n "):
-        raise ValueError("invalid host name")
-    return (f"{method} / HTTP/1.0\r\nHost: {domain}\r\nUser-Agent: {USER_AGENT}\r\nAccept: */*\r\n"
+def _request(method: str, domain: str, path: str = "/") -> bytes:
+    if any(c in domain for c in "\r\n ") or not path.startswith("/") or any(c in path for c in "\r\n "):
+        raise ValueError("invalid host name or path")
+    return (f"{method} {path} HTTP/1.0\r\nHost: {domain}\r\nUser-Agent: {USER_AGENT}\r\nAccept: */*\r\n"
             f"Connection: close\r\n\r\n").encode("ascii")
 
 
@@ -213,14 +216,16 @@ def _apply_http(probe: PortProbe, status: int, headers: dict, tls: bool) -> None
         probe.product, probe.version = product or probe.product, version or probe.version
 
 
-async def _http_exchange(ip, port, domain, tls, method, *, timeout, body_limit):
+async def _http_exchange(ip, port, domain, tls, method, *, timeout, body_limit, path="/", tls_info=None):
     """One request on a fresh connection. Returns (reader-less result) (status, headers, body_bytes) or None."""
     try:
         reader, writer = await netio.open_connection(ip, port, tls=tls, server_name=domain, timeout=min(timeout, 1.2))
     except (asyncio.TimeoutError, OSError):
         return None
     try:
-        writer.write(_request(method, domain))
+        if tls_info is not None and tls:
+            tls_info.update(_tls_info(writer) or {})
+        writer.write(_request(method, domain, path))
         await asyncio.wait_for(writer.drain(), timeout)
         data = await netio.read_until_end(reader, 8192 if method == "HEAD" else body_limit, timeout)
     except (asyncio.TimeoutError, OSError, ValueError):
@@ -228,6 +233,23 @@ async def _http_exchange(ip, port, domain, tls, method, *, timeout, body_limit):
     finally:
         await netio.close(writer)
     return parse_http_response(data)
+
+
+def _web_page(port: int, tls: bool, status: int, headers: dict, body: bytes, limit: int) -> WebPage:
+    return WebPage(port=port, tls=tls, status=status, headers=kept_headers(headers), cookies=parse_cookies(headers.get("set-cookie", [])),
+                   body=body.decode("utf-8", "replace"), truncated=len(body) >= limit)
+
+
+async def fetch_page(ip: str, port: int, host: str, tls: bool, path: str = "/") -> WebPage | None:
+    """One GET of a page on the given pinned address (used to follow a safe redirect); `certificate` is filled for TLS."""
+    limit = settings.scan_http_body_max_bytes
+    info: dict = {}
+    got = await _http_exchange(ip, port, host, tls, "GET", timeout=settings.scan_http_request_timeout_seconds, body_limit=limit, path=path, tls_info=info)
+    if not got:
+        return None
+    page = _web_page(port, tls, got[0], got[1], got[2], limit)
+    page.certificate = info.get("certificate")
+    return page
 
 
 async def _probe(ip: str, port: int, domain: str, probe: PortProbe) -> None:
@@ -289,10 +311,7 @@ async def _probe(ip: str, port: int, domain: str, probe: PortProbe) -> None:
         over_tls = probe.http["over_tls"]
         got = await _http_exchange(ip, port, domain, over_tls, "GET", timeout=1.5, body_limit=body_limit)
         if got:
-            status, headers, body = got
-            probe.web = WebPage(port=port, tls=over_tls, status=status, headers=kept_headers(headers),
-                                cookies=parse_cookies(headers.get("set-cookie", [])),
-                                body=body.decode("utf-8", "replace"), truncated=len(body) >= body_limit)
+            probe.web = _web_page(port, over_tls, got[0], got[1], got[2], body_limit)
 
 
 async def probe_open_port(ip: str, port: int, domain: str, *, timeout: float | None = None) -> PortProbe:

@@ -23,7 +23,7 @@ import PillarCards from "./PillarCards.jsx";
 import ReportsOverview from "./ReportsOverview.jsx";
 import { EmptyState, Skeleton } from "./Placeholders.jsx";
 import { parseHash, scheduleText, uptimeView } from "./lib/monitor.js";
-import { certificateView, gradeView, scanDuration, TABS } from "./lib/report.js";
+import { certificateView, gradeView, notScoredText, scanDuration, TABS } from "./lib/report.js";
 import { isFriendlyLimit, scanNowText } from "./lib/detect.js";
 
 const MAIN_NAV = [
@@ -136,7 +136,7 @@ function DashboardView({ account, websites, plan, loading, onOpen, onAdd }) {
           <div className="sw-card-row"><span>Last scan</span><Badge tone={s.tone}>{s.label}</Badge></div>
           <div className="sw-card-row sw-card-score"><span>Security score</span>{(() => { const g = gradeView(site.summary);
             return g ? <span className={`sw-grade-chip ${g.tone}`} data-testid="card-grade" title={g.note || undefined}><b>{g.grade}</b> {g.score}/100{site.summary.incomplete ? " *" : ""}</span>
-              : <span className="sw-muted">{"\u2014"}</span>; })()}</div>
+              : <span className="sw-muted" data-testid="card-not-scored">{notScoredText(site.summary) || "\u2014"}</span>; })()}</div>
           {site.uptime && <div className="sw-card-row"><span>Uptime</span><span className={`tone-${uptimeView(site.uptime).tone}`} data-testid="card-uptime">{uptimeView(site.uptime).label}</span></div>}
           {site.summary && <div className="sw-card-row"><span>Certificate</span><span className={`tone-${certificateView(site.summary.certificate).tone}`}>
             {site.summary.certificate ? (site.summary.certificate.days_left < 0 ? "Expired" : `${site.summary.certificate.days_left} days left`) : "\u2014"}</span></div>}
@@ -266,7 +266,7 @@ function MonitorTab({ site, data, refreshKey }) {
   const summary = data.summary, grade = gradeView(summary), cert = certificateView(summary?.certificate), scan = data.scan, v = verificationView(site);
   return <section className="panel sw-monitor" data-testid="monitor-tab">
     <div className="sw-monitor-grid">
-      <div><span className="sw-label">Security score</span>{grade ? <span className={`sw-grade-chip big ${grade.tone}`} data-testid="monitor-grade"><b>{grade.grade}</b> {grade.label}</span> : <span className="sw-muted">{"\u2014"}</span>}
+      <div><span className="sw-label">Security score</span>{grade ? <span className={`sw-grade-chip big ${grade.tone}`} data-testid="monitor-grade"><b>{grade.grade}</b> {grade.label}</span> : <span className="sw-muted">{notScoredText(summary) || "\u2014"}</span>}
         {grade?.note && <small>{grade.note}</small>}</div>
       <div><span className="sw-label">Last scan</span><strong>{when(scan.ended_at || scan.requested_at)}</strong>
         <small>{scanView(scan).label}{scanDuration(scan) ? ` \u00b7 took ${scanDuration(scan)}` : ""}</small></div>

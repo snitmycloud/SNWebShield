@@ -1,0 +1,46 @@
+{
+ "row": 3,
+ "about": "The root redirects to /home on the same host.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 301,
+   "headers": {
+    "Location": "http://example.com:{port}/home",
+    "Content-Type": "text/html"
+   },
+   "body": ""
+  },
+  "/home": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html",
+    "Server": "nginx"
+   },
+   "body": "<html><head><title>Shop</title></head><body><h1>Welcome</h1></body></html>"
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "completed",
+  "page": [
+   "ok",
+   null
+  ],
+  "redirects": 1,
+  "notes": [
+   "redirect"
+  ],
+  "findings": [
+   "header:csp-missing"
+  ]
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "row": 1,
+ "about": "A 200 page whose title says the site is under maintenance.",
+ "domain": "example.com",
+ "pages": {
+  "/": {
+   "status": 200,
+   "headers": {
+    "Content-Type": "text/html"
+   },
+   "body": "<html><head><title>Site under maintenance</title></head><body>Back soon</body></html>"
+  }
+ },
+ "default": {
+  "status": 404,
+  "headers": {
+   "Content-Type": "text/html"
+  },
+  "body": "<html><title>Not found</title></html>"
+ },
+ "hosts": {},
+ "private_hosts": [],
+ "expect": {
+  "status": "incomplete",
+  "page": [
+   "could_not_check",
+   "maintenance_page"
+  ],
+  "wordpress": [
+   "skipped",
+   "maintenance_page"
+  ],
+  "notes": [
+   "gate"
+  ]
+ }
+}

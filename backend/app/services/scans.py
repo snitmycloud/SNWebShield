@@ -27,7 +27,7 @@ from app.models.admin import Admin
 from app.models.jobs import ExecutionEvent
 from app.models.scan import ACTIVE_SCAN_STATES, Scan
 from app.models.website import Website
-from app.services import ip_policy, ownership, plans
+from app.services import ip_policy, ownership, plans, scanner_identity
 from app.services import job_engine as engine
 from app.services.scan_guard import ScanGuard, ScanStopped, stop_latency_seconds
 
@@ -64,6 +64,7 @@ MESSAGES = {
     "internal_error": "Something went wrong while scanning. Results are incomplete; please try again.",
     "some_checks_incomplete": "Some checks could not be completed, so the results are incomplete. "
                               "It does not mean your website is safe.",
+    "blocked_by_firewall": "Some checks were blocked by the site's firewall, so the results are incomplete. It does not mean your website is safe.",
     "detect_completed": "Detection finished. This is a list of what we found, not a security verdict: "
                         "vulnerability checks come in a later update.",
 }
@@ -439,9 +440,11 @@ def _conclude(db, scan_id, token, website_id, state, guard, meta) -> str:
     unfinished = state.incomplete_steps()
     if unfinished:
         names = ", ".join(STEP_NAMES[name].lower() for name in unfinished)
-        _finish(db, scan_id, token, "incomplete", "some_checks_incomplete",
+        blocked = any(state.steps[name].get("reason") == "blocked_by_firewall" for name in unfinished)
+        why = f" They were blocked by the site's firewall. {scanner_identity.allow_advice()}" if blocked else ""
+        _finish(db, scan_id, token, "incomplete", "blocked_by_firewall" if blocked else "some_checks_incomplete",
                 message=f"We could not finish these checks: {names}. Results are incomplete. "
-                        "It does not mean your website is safe.", **extra)
+                        f"It does not mean your website is safe.{why}", **extra)
         return "incomplete"
     counts = state.counts()
     found = counts["findings"]
@@ -606,7 +609,7 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
             detect = detect_runner.run
     state = detect_runner.ScanState()
     ctx = detect_runner.ScanContext(scan_id=scan_id, domain=domain, ip=ip, scan_type=scan_type,
-                                    progress=lambda step, message: _write_progress(scan_id, token, step, message))
+                                    progress=lambda step, message: _write_progress(scan_id, token, step, message), resolve=resolve)
     guard = ScanGuard(scan_id, token, deadline)
     try:
         asyncio.run(_drive(ctx, state, guard, detect))

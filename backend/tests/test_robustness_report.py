@@ -74,9 +74,13 @@ def test_a_blocking_or_challenge_page_is_noticed():
 
 # --- notes -------------------------------------------------------------------------------------------------------------------------------
 
-def notes(probes, *, ports_ok=True, open_ports=(80,), domain="example.com"):
+def notes(probes, *, ports_ok=True, open_ports=(80,), domain="example.com", steps=None):
     found = cdn.detect(probes)
-    return scan_notes.build(domain, ports_ok=ports_ok, open_ports=open_ports, probes=probes, cdn=found), found
+    return scan_notes.build(domain, ports_ok=ports_ok, open_ports=open_ports, probes=probes, cdn=found, steps=steps), found
+
+
+def page_step(**fields):
+    return {"page": {"state": "could_not_check" if fields.get("reason") else "ok", **fields}}
 
 
 def test_a_cdn_note_says_ports_show_the_cdn():
@@ -85,16 +89,17 @@ def test_a_cdn_note_says_ports_show_the_cdn():
 
 
 def test_a_site_that_blocks_us_gets_an_honest_note_never_a_pass():
-    result, _ = notes([web(status=403, body="Access Denied")])
+    result, _ = notes([web(status=403, body="Access Denied")], steps=page_step(reason="blocked_by_firewall", status=403))
     [note] = [n for n in result if n["kind"] == "blocked"]
-    assert "HTTP 403" in note["text"] and "not the same as being secure" in note["text"]
+    assert "HTTP 403" in note["text"] and "not the same as being secure" in note["text"] and "SNwebshield-Scanner/" in note["text"] and "/scanner" in note["text"]
 
 
-def test_a_redirect_to_another_host_is_explained_but_a_same_host_redirect_is_not():
-    result, _ = notes([web(status=301, headers={"location": "https://www.example.com/"})])
-    assert any(n["kind"] == "redirect" and "www.example.com" in n["text"] and "add www.example.com" in n["text"] for n in result)
-    assert not any(n["kind"] == "redirect" for n in notes([web(status=301, headers={"location": "https://example.com/login"})])[0])
-    assert not any(n["kind"] == "redirect" for n in notes([web(status=301, headers={"location": "/relative"})])[0])
+def test_a_redirect_we_do_not_follow_is_explained_and_a_followed_one_says_so():
+    result, _ = notes([web(status=301)], steps=page_step(reason="redirects_elsewhere", not_followed="https://other.example.net"))
+    assert any(n["kind"] == "redirect" and "other.example.net" in n["text"] and "we do not follow" in n["text"] for n in result)
+    followed, _ = notes([web()], steps=page_step(redirects=["https://www.example.com/"]))
+    assert any(n["kind"] == "redirect" and "We followed it" in n["text"] for n in followed)
+    assert not any(n["kind"] == "redirect" for n in notes([web()], steps=page_step(redirects=[]))[0])
 
 
 def test_no_answering_ports_is_explained_only_when_the_port_step_worked():
