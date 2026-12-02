@@ -256,8 +256,11 @@ def test_on_an_ubuntu_banner_fixed_cves_are_resolved_unfixed_ones_are_confirmed_
     result = run_engine(monkeypatch, records, tracker=tracker)
     by_id = {f.cve_id: f for f in result.findings if f.cve_id}
     assert set(by_id) == {"CVE-2016-0002", "CVE-2016-0003", "CVE-2016-0004", "CVE-2016-0006"}            # 0001 fixed and 0005 not affected are resolved
-    for cve in ("CVE-2016-0002", "CVE-2016-0003", "CVE-2016-0004"):
-        assert by_id[cve].confidence == "confirmed" and by_id[cve].group == "findings" and by_id[cve].details["distro"]["source"]
+    for cve in ("CVE-2016-0002", "CVE-2016-0003", "CVE-2016-0004"):      # unpatched according to Ubuntu: counted ONCE, in the grouped finding; each one stays listed, unscored
+        assert by_id[cve].confidence == "possible" and by_id[cve].details["grouped_into"] == "cve-group:openssh" and by_id[cve].details["distro"]["source"]
+    group = next(f for f in result.findings if f.check_id == "cve-group:openssh")
+    assert group.confidence == "confirmed" and group.severity == "high" and group.cve_id is None and group.details["group"]["count"] == 3
+    assert sorted(i["cve"] for i in group.details["group"]["items"]) == ["CVE-2016-0002", "CVE-2016-0003", "CVE-2016-0004"]
     assert by_id["CVE-2016-0006"].confidence == "possible" and "details" in by_id["CVE-2016-0006"].__dict__ and "distro" not in by_id["CVE-2016-0006"].details
     assert "older" in by_id["CVE-2016-0002"].caveat and "Ubuntu Pro" in by_id["CVE-2016-0003"].caveat and "has not fixed this yet" in by_id["CVE-2016-0004"].caveat
     assert "April 2019" in by_id["CVE-2016-0004"].caveat or "Upgrade the operating system" in by_id["CVE-2016-0004"].caveat
@@ -320,6 +323,6 @@ def test_confirmed_findings_from_distro_data_count_in_the_score(monkeypatch):
     from app.services import scoring
     seed(fix("CVE-2016-0002", "1:6.6p1-2ubuntu2.20"), fix("CVE-2016-0009", "1:6.6p1-2ubuntu2.10"))
     result = run_engine(monkeypatch, [nvd("CVE-2016-0002", 9.8), nvd("CVE-2016-0009", 9.8)], tracker=None)
-    assert [f.cve_id for f in result.findings if f.cve_id] == ["CVE-2016-0002"]                         # the fixed one is resolved, the older-than-fix one is confirmed
+    assert [f.cve_id for f in result.findings if f.cve_id] == ["CVE-2016-0002"]                         # the fixed one is resolved, the older-than-fix one is unpatched
     summary = scoring.summarize([f.as_dict() for f in result.findings])
-    assert summary["counts"]["critical"] == 1 and summary["score"] == 75
+    assert summary["counts"] == {"critical": 0, "high": 1, "medium": 0, "low": 0, "info": 0} and summary["score"] == 90      # ONE grouped High, scored once

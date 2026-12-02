@@ -7,6 +7,7 @@ const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
 const STATUS_WORDS = {
   fixed: "Fixed by Ubuntu",
   not_affected: "Not affected on your Ubuntu release",
+  not_applicable: "Does not apply to this server",
   vulnerable_fix_exists: "Ubuntu has a fix; your version is older",
   esm_only: "Fixed only for Ubuntu Pro (ESM)",
   unfixed: "No fix from Ubuntu for your release",

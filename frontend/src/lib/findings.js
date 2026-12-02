@@ -142,7 +142,21 @@ export function setupInfo(finding) {
   const setup = finding?.details?.setup;
   if (!setup || typeof setup.label !== "string") return null;
   const conditions = Array.isArray(setup.conditions) ? setup.conditions.filter(c => typeof c === "string") : [];
-  return { label: setup.label, text: conditions.length ? `Only if ${conditions.join(" and ")}.` : "Only together with another component or setting." };
+  const text = typeof setup.text === "string" && setup.text ? setup.text : conditions.length ? `Only if ${conditions.join(" and ")}.` : "Only together with another component or setting.";
+  return { label: setup.label, text };
+}
+
+// The CVEs listed inside a grouped finding ("OpenSSH has 8 known vulnerabilities that are not fixed on this server"), each with its label. Plain text, shown escaped.
+export function groupItems(finding) {
+  const group = finding?.details?.group;
+  if (!group || !Array.isArray(group.items)) return null;
+  const items = group.items.slice(0, 100).filter(i => i && typeof i.cve === "string").map(i => ({
+    cve: i.cve, severity: SEVERITY_LABEL[i.severity] ? i.severity : "medium", cvss: typeof i.cvss_score === "number" ? i.cvss_score : null, kev: i.kev === true,
+    label: typeof i.label === "string" ? i.label : "", feature: typeof i.feature === "string" ? i.feature : "",
+    status: i.pro_only ? "Fixed only in Ubuntu Pro (ESM)" : i.status === "unfixed" ? "No fix from Ubuntu for your release" : "Ubuntu has a fix; your version is older",
+  }));
+  const because = Array.isArray(group.critical_because) ? group.critical_because.filter(r => typeof r === "string").slice(0, 10) : [];
+  return { count: Number(group.count) || items.length, items, because };
 }
 
 // The short score on a "needs checking" row: "CVSS 8.1 · not counted".
