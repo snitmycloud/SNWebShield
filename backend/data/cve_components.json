@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "about": "Which part of a product a CVE is about. Edit this file to add reviewed per-CVE overrides or keyword rules. Keyword rules can only MOVE a CVE to Needs checking with a label; they never drop or hide one. Only an override with component not_applicable drops a CVE (it is then listed under Resolved with the reason).",
+  "labels": {
+    "server_default": "Affects the service itself in its default setup",
+    "configured": "Applies only if this feature is configured",
+    "client": "Affects client tools on the server, not the SSH service itself",
+    "not_applicable": "Does not apply to this server"
+  },
+  "overrides": [
+    {"cve": "CVE-2023-38408", "product": "openssh", "component": "client", "feature": "ssh-agent (agent forwarding with PKCS#11)", "reviewed": "2026-12-02",
+     "reason": "NVD: the PKCS#11 feature in ssh-agent has an untrustworthy search path; exploitable if an agent is forwarded to an attacker-controlled system."},
+    {"cve": "CVE-2026-35385", "product": "openssh", "component": "client", "feature": "the scp command (legacy -O mode, run as root)", "reviewed": "2026-12-02",
+     "reason": "NVD: a file downloaded by scp may be installed setuid/setgid when the download runs as root with -O and without -p."},
+    {"cve": "CVE-2026-59995", "product": "openssh", "component": "client", "feature": "the sftp command", "reviewed": "2026-12-02",
+     "reason": "NVD: sftp does not constrain the location of downloaded files when 'sftp server:/path .' is used with an attacker-controlled server."},
+    {"cve": "CVE-2026-73282", "product": "openssh", "component": "client", "feature": "the ssh command (remote forwarding)", "reviewed": "2026-12-02",
+     "reason": "NVD: in ssh (the client), a use-after-free can occur if a certain pair of remote-forwarding operations are concurrent."},
+    {"cve": "CVE-2026-60000", "product": "openssh", "component": "configured", "feature": "GSSAPI (Kerberos) login", "reviewed": "2026-12-02",
+     "reason": "NVD: sshd mishandles MaxAuthTries for GSSAPIAuthentication, which is off by default."},
+    {"cve": "CVE-2026-35414", "product": "openssh", "component": "configured", "feature": "certificate login with an authorized_keys principals list", "reviewed": "2026-12-02",
+     "reason": "NVD: the authorized_keys principals option is mishandled in uncommon scenarios with a Certificate Authority that uses commas."},
+    {"cve": "CVE-2026-35387", "product": "openssh", "component": "configured", "feature": "a custom list of allowed ECDSA key algorithms", "reviewed": "2026-12-02",
+     "reason": "NVD: listing any ECDSA algorithm in PubkeyAcceptedAlgorithms or HostbasedAcceptedAlgorithms is misread as all ECDSA algorithms; only matters when such a list is configured."},
+    {"cve": "CVE-2026-59997", "product": "openssh", "component": "configured", "feature": "the built-in SFTP service (internal-sftp)", "reviewed": "2026-12-02",
+     "reason": "NVD: internal-sftp in sshd recognizes only the first 9 command-line arguments; only matters when internal-sftp is configured with many arguments."},
+    {"cve": "CVE-2026-59998", "product": "openssh", "component": "not_applicable", "feature": "", "reviewed": "2026-12-02",
+     "reason": "NVD: GSSAPIStrictAcceptorCheck has no value if the server is in Windows Active Directory. This server runs Ubuntu."}
+  ],
+  "keyword_rules": [
+    {"id": "openssh-agent", "product": "openssh", "component": "client", "feature": "ssh-agent", "patterns": ["\\bssh-agent\\b", "\\bssh-add\\b"], "server_patterns": ["\\bsshd\\b"],
+     "reason": "The NVD description is about ssh-agent, a client-side tool."},
+    {"id": "openssh-scp", "product": "openssh", "component": "client", "feature": "the scp command", "patterns": ["(?<![\\w-])scp(?![\\w-])"], "server_patterns": ["\\bsshd\\b"],
+     "reason": "The NVD description is about scp, a client-side tool."},
+    {"id": "openssh-sftp-client", "product": "openssh", "component": "client", "feature": "the sftp command", "patterns": ["(?<![\\w-])sftp(?![\\w-])"], "server_patterns": ["\\bsshd\\b", "internal-sftp", "sftp-server"],
+     "reason": "The NVD description is about the sftp client."},
+    {"id": "openssh-keygen", "product": "openssh", "component": "client", "feature": "ssh-keygen", "patterns": ["\\bssh-keygen\\b", "\\bssh-keyscan\\b"], "server_patterns": ["\\bsshd\\b"],
+     "reason": "The NVD description is about a key-management tool, not the SSH service."},
+    {"id": "openssh-ssh-client", "product": "openssh", "component": "client", "feature": "the ssh command", "patterns": ["(?<![\\w-])ssh in OpenSSH", "\\bssh client\\b"], "server_patterns": ["\\bsshd\\b"],
+     "reason": "The NVD description is about the ssh client."},
+    {"id": "openssh-gssapi", "product": "openssh", "component": "configured", "feature": "GSSAPI (Kerberos) login", "patterns": ["\\bGSSAPI"],
+     "reason": "GSSAPI login is off by default in OpenSSH."},
+    {"id": "openssh-internal-sftp", "product": "openssh", "component": "configured", "feature": "the built-in SFTP service (internal-sftp)", "patterns": ["internal-sftp", "\\bChrootDirectory\\b", "\\bForceCommand\\b"],
+     "reason": "Only applies when this option is set in sshd_config."},
+    {"id": "openssh-algorithm-lists", "product": "openssh", "component": "configured", "feature": "a custom list of allowed key algorithms", "patterns": ["\\bPubkeyAcceptedAlgorithms\\b", "\\bHostbasedAcceptedAlgorithms\\b", "\\bHostKeyAlgorithms\\b", "\\bKexAlgorithms\\b"],
+     "reason": "Only applies when such an algorithm list is set in the SSH configuration."},
+    {"id": "openssh-principals", "product": "openssh", "component": "configured", "feature": "certificate login (authorized_keys principals or a certificate authority)", "patterns": ["\\bauthorized_keys\\b", "\\bAuthorizedPrincipals", "\\bTrustedUserCAKeys\\b"],
+     "reason": "Only applies when certificate login or per-key options are configured."}
+  ]
+}

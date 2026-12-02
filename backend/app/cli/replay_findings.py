@@ -57,6 +57,8 @@ def _fix_first(findings, info):
 
 def main(argv=None) -> int:
     from app.core import environment
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")      # the dash in titles must survive a redirect to a file on Windows
     if environment.refuse_in_production("replay_findings"):
         return 3
     from app.cli import cve_audit
@@ -80,15 +82,22 @@ def main(argv=None) -> int:
         from sqlalchemy import select
         from app.models.scan import ScanFinding
         stored_other = [f for f in db.scalars(select(ScanFinding).where(ScanFinding.scan_id == scan.id)) if f.kind != "vulnerability"]
-        before_summary, after_summary = full_summary(stored_other, b), full_summary(stored_other, a)
+        vuln = lambda result: [f for f in result.findings if f.kind == "vulnerability"]      # CVE findings, the grouped finding and the "more issues" lines
+        before_summary, after_summary = full_summary(stored_other, vuln(before)), full_summary(stored_other, vuln(after))
         d = after.detail["distro"]
         resolved = after.detail["resolved_by_distro"]
         print(f"Replay of scan {args.scan_id[:8]} on {site.domain}. Ubuntu data: {distro_data.state_view(db)['ubuntu']['records']} records, fresh={distro_data.fresh(db)}.\n")
         print(f"BEFORE (Ubuntu data off): {len(b)} CVE findings: confirmed {sum(f.confidence == 'confirmed' for f in b)}, possible (Needs checking) {sum(f.confidence != 'confirmed' for f in b)}.")
         print(f"AFTER  (Ubuntu data on):  {len(a)} CVE findings shown + {len(resolved)} resolved by Ubuntu.")
         print(f"   still Needs checking: {sum(f.confidence != 'confirmed' for f in a)}  (package version not visible: {d['version_unknown']}, no Ubuntu data for it: {d['unknown']})")
-        print(f"   confirmed by Ubuntu's data (affected / no fix / Pro-only): {sum(f.confidence == 'confirmed' for f in a)}")
-        print(f"   resolved: fixed {sum(r['status'] == 'fixed' for r in resolved)}, not affected {sum(r['status'] == 'not_affected' for r in resolved)}")
+        print(f"   unpatched according to Ubuntu (no fix / fix only in Pro / older than the fix): {d['confirmed']}, counted ONCE in a grouped finding per product")
+        comp = after.detail.get("components", {})
+        print(f"   by part: client tools {comp.get('client', 0)}, only if a feature is configured {comp.get('configured', 0)}, dropped as not applicable {comp.get('not_applicable', 0)}")
+        for g in (f for f in after.findings if f.check_id.startswith("cve-group:")):
+            print(f"   GROUPED FINDING [{g.severity.upper()}, scored once]: {g.title}")
+            for i in g.details["group"]["items"]:
+                print(f"      {i['cve']}  {i['severity']:8}  {i['component'] or 'not classified':14}  {i['label'] or '-'}  ({i['feature'] or 'no feature named'}){'  CISA' if i.get('kev') else ''}")
+        print(f"   resolved: fixed {sum(r['status'] == 'fixed' for r in resolved)}, not affected {sum(r['status'] == 'not_affected' for r in resolved)}, not applicable (reviewed rule) {sum(r['status'] == 'not_applicable' for r in resolved)}")
         print(f"   lookups to Ubuntu's website: {d['fallback_requests']} ({d.get('fallback_failed', 0)} failed or timed out; budget left unused for {d['budget_exhausted']} CVEs); dropped by NVD conditions: {after.detail.get('dropped_by_condition')}")
         print(f"\nWebsite score (all checks: {len(stored_other)} findings from the other checks + the CVE findings above):")
         for label, sm in (("BEFORE", before_summary), ("AFTER", after_summary)):

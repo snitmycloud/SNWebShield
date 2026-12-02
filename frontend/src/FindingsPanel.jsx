@@ -7,7 +7,7 @@ import ResolvedByDistro from "./ResolvedByDistro.jsx";
 import { distroInfo } from "./lib/distro.js";
 import ReportWrong from "./ReportWrong.jsx";
 import { KEV_LABEL, epssText, intelInfo } from "./lib/intel.js";
-import { rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
+import { groupItems, rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
 
 // Every field here came from our own rules or from public vulnerability databases. It is untrusted text and is shown as
 // escaped plain text (React escapes it), never as HTML.
@@ -54,6 +54,11 @@ function FindingCard({ finding, possible, site, onChanged, reportSite, report, o
         <Detail label="First fixed in">{finding.first_fixed}</Detail>
         <Detail label="Source">{(finding.sources || []).map(sourceLabel).join(", ")}</Detail>
       </dl>
+      {groupItems(finding) && <div className="sw-group" data-testid="group-list">
+        {groupItems(finding).because.length > 0 && <p className="sw-note" data-testid="group-critical">Critical because: {groupItems(finding).because.join("; ")}.</p>}
+        <p className="sw-note">The {groupItems(finding).count} known vulnerabilities are counted once, here. Each is also listed under Needs checking, without a score of its own.</p>
+        <ul className="sw-group-list">{groupItems(finding).items.map(i => <li key={i.cve} data-testid="group-item"><b>{i.cve}</b> <span className={`sw-sev sev-${i.severity}`}>{SEVERITY_LABEL[i.severity]}</span>{i.cvss !== null ? ` CVSS ${i.cvss.toFixed(1)}` : ""}{i.kev ? " · Actively exploited (CISA)" : ""} · {i.status}
+          {i.label && <span className="sw-setup-chip" data-testid="group-label">{i.label}</span>}{i.feature && <small> ({i.feature})</small>}</li>)}</ul></div>}
       {panelItems(finding).length > 0 && <ul className="sw-panels" data-testid="panel-list">{panelItems(finding).map(p => <li key={p.key}><b>{p.name}</b> <code>{p.path}</code></li>)}</ul>}
       {finding.cvss_vector && <p className="sw-note">Score details: <code>{finding.cvss_vector}</code></p>}
       {finding.details?.more_not_shown > 0 && <p className="sw-note">{finding.details.more_not_shown} more known issues for this software are not shown.</p>}

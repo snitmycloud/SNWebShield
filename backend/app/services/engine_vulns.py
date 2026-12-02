@@ -15,7 +15,7 @@ import re
 from datetime import datetime, timezone
 
 from app.core.config import settings
-from app.services import conditions, cvss, distro, distro_match, engines, identify_items, versions, vuln_cache, vuln_sources
+from app.services import conditions, cve_components, cvss, distro, distro_match, engines, identify_items, versions, vuln_cache, vuln_sources
 from app.services.finding import Finding
 from app.data.severity_rules import RULES
 
@@ -256,6 +256,73 @@ def resolved_record(item: identify_items.Item, advisory: dict, dv) -> dict:
             "fixed_in": dv.fixed_in, "release": dv.release, "package": dv.package, "source": dv.source, "reason": reason[:300], "pro_only": dv.fixed_by_pro}
 
 
+
+# --- Unpatched CVEs of one product: one grouped finding, scored once ------------------------------------------------------------------------
+
+GROUP_LIMIT = 100
+
+
+def fold_into_group(item: identify_items.Item, finding: Finding, dv, decision) -> dict:
+    """A CVE that Ubuntu's data says is NOT fixed on this server. It is counted once, in the grouped finding for the product, so the single CVE is
+    no longer a scored finding: it stays in "Needs checking" (CISA-listed ones still come first), labelled with the part of the product it is about."""
+    group_id = f"cve-group:{item.key}"
+    details = finding.details
+    details["grouped_into"] = group_id
+    reasons = [r for r in details.get("reasons", []) if r != "distro"]
+    if decision is not None and decision.component in ("client", "configured"):
+        reasons.append("client_side" if decision.component == "client" else "needs_feature_configured")
+        text = (f"It is about {decision.feature}, which is installed on the server but is not the service people reach from the internet. " if decision.component == "client"
+                else f"It only applies if {decision.feature} is configured, which we cannot see from outside. ")
+        details["setup"] = {"label": decision.label, "conditions": [], "text": text.strip()}
+        finding.caveat = (text + "Counted once in the grouped finding for " + item.display + ". " + (finding.caveat or "")).strip()
+    else:
+        reasons.append("counted_in_group")
+        details["setup"] = {"label": "Counted once in the grouped finding for " + item.display, "conditions": [], "text": "Not fixed on this server. Counted once in the grouped finding."}
+        finding.caveat = ("Counted once in the grouped finding for " + item.display + ". " + (finding.caveat or "")).strip()
+    details["reasons"] = reasons
+    if decision is not None:
+        details["component"] = decision.as_details()
+    finding.confidence = "possible"      # not scored on its own: the group carries the score
+    return {"cve": finding.cve_id, "severity": finding.severity, "cvss_score": finding.cvss_score, "status": dv.status, "fixed_in": dv.fixed_in, "pro_only": dv.fixed_by_pro,
+            "component": decision.component if decision else None, "label": decision.label if decision else "", "feature": decision.feature if decision else "",
+            "source": decision.source if decision else "", "reason": decision.reason if decision else "", "matched": decision.matched if decision else ""}
+
+
+def group_finding(item: identify_items.Item, entries: list[dict], listed: set, dv) -> Finding:
+    """ONE confirmed finding per product with unpatched CVEs. High; Critical if any of them is about the service itself in its default setup, or is
+    on the CISA KEV list. The individual CVEs are listed inside it with their labels."""
+    n = len(entries)
+    for entry in entries:
+        entry["kev"] = entry["cve"] in listed
+    reasons = [f"{e['cve']}: " + ("on the CISA list of actively exploited vulnerabilities" if e["kev"] else "affects the service itself in its default setup")
+               for e in entries if e["kev"] or e["component"] == "server_default"]
+    severity = "critical" if reasons else "high"
+    by_part = {name: sum(1 for e in entries if e["component"] == name) for name in ("server_default", "configured", "client")}
+    by_part["not_classified"] = sum(1 for e in entries if e["component"] is None)
+    many = n != 1
+    ended = distro_match.ended_text(dv.release) if dv is not None else ""
+    return Finding(
+        kind="vulnerability", check_id=f"cve-group:{item.key}", location=item.location, port=item.port, severity=severity, confidence="confirmed",
+        title=f"{item.display} has {n} known vulnerabilit{'ies' if many else 'y'} that {'are' if many else 'is'} not fixed on this server – update {item.display} or upgrade the OS",
+        you_have=f"{item.display} {item.version}" + (f" (package version {dv.installed})" if dv is not None and dv.installed else ""),
+        you_should_have=f"A fixed version of {item.display}: update the package, subscribe to Ubuntu Pro, or move to a supported operating system release",
+        why=(f"Ubuntu's own security data says the {item.display} package your server reports has {n} known vulnerabilit{'ies' if many else 'y'} without a fix for your release "
+             f"(or with a fix only in Ubuntu Pro). {ended} Some of them affect client tools or only apply if a feature is configured; each one says so below. They are counted once, here.").strip(),
+        how_to_fix=f"Update {item.display} (`apt-get update && apt-get upgrade`), or move to a supported Ubuntu release, or subscribe to Ubuntu Pro (ESM) if your release has ended. Then run the scan again.",
+        evidence=f"Your server reports {item.display} {item.version}. Source: Ubuntu security data.",
+        caveat="The list inside shows which of these are about client tools or need a feature switched on." if by_part["client"] or by_part["configured"] else None,
+        sources=["snwebshield"],
+        details={"group": {"count": n, "items": entries[:GROUP_LIMIT], "by_part": by_part, "critical_because": reasons, "release": getattr(dv, "release", None), "package": getattr(dv, "package", None)}})
+
+
+def not_applicable_record(item: identify_items.Item, advisory: dict, decision, dv) -> dict:
+    """One line of the resolved list for a CVE that a reviewed rule says cannot apply to this server (for example Windows-only)."""
+    severity, score = _severity(advisory)
+    return {"cve": advisory["id"], "title": f"{item.display} {item.version} ({advisory['id']})", "severity": severity, "cvss_score": score, "status": "not_applicable",
+            "installed": getattr(dv, "installed", None), "fixed_in": None, "release": getattr(dv, "release", None), "package": getattr(dv, "package", None),
+            "source": "SNWebShield reviewed rule (cve_components.json)", "reason": decision.reason[:300], "pro_only": False}
+
+
 def hidden_version_finding(item: identify_items.Item) -> Finding:
     severity, title, why, how, should = RULES["disclosure:version-hidden"]
     return Finding(kind="disclosure", check_id=f"disclosure:version-hidden:{item.key}", title=f"The version of {item.display} is hidden, so we cannot check it for known problems",
@@ -311,6 +378,7 @@ class VulnerabilityEngine(engines.Engine):
         found: list[Finding] = []
         failed, checked, stale = [], 0, 0
         dropped = relabelled = 0   # CVEs left out because their conditions do not hold / kept under "applies only in specific setups"
+        components = {"client": 0, "configured": 0, "not_applicable": 0, "grouped_products": {}}
         resolved: list[dict] = []   # fixed (or not affecting) according to the distribution's data: listed under "Resolved by Ubuntu", not as findings
         distro_summary = {"items": 0, "data": "not_ubuntu", "confirmed": 0, "version_unknown": 0, "unknown": 0, "fallback_requests": 0, "fallback_failed": 0, "budget_exhausted": 0}
         for number, item in enumerate(items, 1):
@@ -345,6 +413,7 @@ class VulnerabilityEngine(engines.Engine):
                 checked += 1
             ordered = sorted(advisories.values(), key=lambda a: -(a.get("score") or 0))
             kept = []
+            unpatched: list[dict] = []
             resolution = None
             if item.family == "ubuntu" and ordered:
                 listed_first = await engines.run_blocking(_listed_on_kev, sessions, [a["id"] for a in ordered])
@@ -366,9 +435,17 @@ class VulnerabilityEngine(engines.Engine):
                 if finding is None:   # NVD's own conditions clearly do not hold for this server (for example: Alpine-only, and this is Ubuntu)
                     dropped += 1
                     continue
+                decision = cve_components.classify(advisory["id"], advisory.get("description"), item.key)
+                if decision is not None and decision.component == "not_applicable":   # only a reviewed per-CVE override can do this
+                    resolved.append(not_applicable_record(item, advisory, decision, dv))
+                    components["not_applicable"] += 1
+                    continue
                 relabelled += outcome == "conditional"
                 if dv is not None and dv.status in distro_match.CONFIRM_KINDS and finding.confidence == "confirmed":
                     distro_summary["confirmed"] += 1
+                    unpatched.append(fold_into_group(item, finding, dv, decision))
+                    if decision is not None and decision.component in ("client", "configured"):
+                        components[decision.component] += 1
                 elif dv is not None and dv.status == "fix_exists_version_unknown":
                     distro_summary["version_unknown"] += 1
                 elif resolution is not None and resolution.detected is not None and (dv is None or dv.status == "unknown"):
@@ -381,6 +458,9 @@ class VulnerabilityEngine(engines.Engine):
             found += kept[:limit]
             if len(kept) > limit:
                 found.append(more_not_shown_finding(item, len(kept) - limit))
+            if unpatched:
+                found.append(group_finding(item, unpatched, listed, resolution.detected if resolution is not None else None))
+                components["grouped_products"][item.key] = len(unpatched)
             publish = getattr(state, "publish", None)
             if publish is not None:
                 try:
@@ -389,7 +469,7 @@ class VulnerabilityEngine(engines.Engine):
                     pass
         detail = {"items": len(items), "checked": checked, "failed": failed, "findings": len(found),
                   "dropped_by_condition": dropped, "applies_only_in_specific_setups": relabelled,
-                  "distro": {**distro_summary, "resolved": len(resolved)}, "resolved_by_distro": resolved[:RESOLVED_LIMIT]}
+                  "components": components, "distro": {**distro_summary, "resolved": len(resolved)}, "resolved_by_distro": resolved[:RESOLVED_LIMIT]}
         return engines.EngineResult("could_not_check" if failed else "ok", found, detail)
 
 

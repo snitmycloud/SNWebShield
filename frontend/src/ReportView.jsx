@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import Logo from "./Logo.jsx";
 import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
-import { SEVERITY_LABEL, cvssText, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
+import { SEVERITY_LABEL, cvssText, groupItems, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
 import FixFirst from "./FixFirst.jsx";
 import ResolvedByDistro from "./ResolvedByDistro.jsx";
 import { distroInfo } from "./lib/distro.js";
@@ -26,6 +26,7 @@ function FindingBlock({ finding, possible }) {
       {distroInfo(finding) && <div className="sw-fd-row"><dt>Ubuntu security data</dt><dd><b>{distroInfo(finding).headline}.</b> {distroInfo(finding).lines.join(" · ")}</dd></div>}
       {intelInfo(finding)?.kev && <div className="sw-fd-row"><dt>{KEV_LABEL}</dt><dd>{intelInfo(finding).kev.note} {intelInfo(finding).kev.due}</dd></div>}
       {intelInfo(finding)?.epss && <div className="sw-fd-row"><dt>Chance of exploitation</dt><dd>{intelInfo(finding).epss.text.replace("Chance of exploitation in the next 30 days: ", "")} in the next 30 days</dd></div>}
+      {groupItems(finding) && <div className="sw-fd-row" data-testid="report-group"><dt>The {groupItems(finding).count} vulnerabilities (counted once)</dt><dd><ul>{groupItems(finding).items.map(i => <li key={i.cve}><b>{i.cve}</b> ({SEVERITY_LABEL[i.severity]}{i.cvss !== null ? `, CVSS ${i.cvss.toFixed(1)}` : ""}){i.kev ? ", actively exploited (CISA)" : ""}: {i.status}{i.label ? ` – ${i.label}` : ""}{i.feature ? ` (${i.feature})` : ""}</li>)}</ul></dd></div>}
       <div className="sw-fd-row"><dt>Source</dt><dd>{(finding.sources || []).map(sourceLabel).join(", ")}</dd></div>
     </dl>
   </article>;

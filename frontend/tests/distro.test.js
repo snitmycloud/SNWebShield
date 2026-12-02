@@ -73,3 +73,23 @@ test("the pages show Resolved by Ubuntu and the Ubuntu details, and never say 'p
   for (const file of ["lib/distro.js", "ResolvedByDistro.jsx", "FindingsPanel.jsx", "ReportView.jsx"]) assert.ok(!/probably fixed/i.test(read(file)), file);
   assert.ok(!/dangerouslySetInnerHTML/.test(read("ResolvedByDistro.jsx")));
 });
+
+test("a not-applicable resolved line says why, and a grouped finding lists its CVEs with their labels", async () => {
+  const { groupItems, setupInfo } = await import("../src/lib/findings.js");
+  const line = resolvedLine({ cve: "CVE-2026-59998", status: "not_applicable", reason: "NVD: needs Windows Active Directory. This server runs Ubuntu.", source: "SNWebShield reviewed rule (cve_components.json)", severity: "medium" });
+  assert.equal(line.status, "Does not apply to this server");
+  assert.match(line.reason, /Windows Active Directory/);
+  const group = groupItems({ details: { group: { count: 2, critical_because: ["CVE-2026-35414: on the CISA list of actively exploited vulnerabilities"], items: [
+    { cve: "CVE-2023-38408", severity: "critical", cvss_score: 9.8, status: "esm_only", pro_only: true, label: "Affects client tools on the server, not the SSH service itself", feature: "ssh-agent", kev: false },
+    { cve: "CVE-2026-60000", severity: "high", cvss_score: 7.5, status: "unfixed", label: "Applies only if this feature is configured", feature: "GSSAPI (Kerberos) login", kev: true }, null, { cve: 5 }] } } });
+  assert.equal(group.count, 2);
+  assert.deepEqual(group.items.map(i => [i.cve, i.status, i.label]), [["CVE-2023-38408", "Fixed only in Ubuntu Pro (ESM)", "Affects client tools on the server, not the SSH service itself"], ["CVE-2026-60000", "No fix from Ubuntu for your release", "Applies only if this feature is configured"]]);
+  assert.equal(group.items[1].kev, true);
+  assert.equal(groupItems({ details: {} }), null);
+  assert.equal(groupItems(null), null);
+  assert.equal(setupInfo({ details: { setup: { label: "Affects client tools on the server, not the SSH service itself", conditions: [], text: "It is about the scp command." } } }).text, "It is about the scp command.");
+  assert.equal(setupInfo({ details: { setup: { label: "Applies only in specific setups", conditions: ["Windows"] } } }).text, "Only if Windows.");
+  const read = name => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf-8");
+  assert.match(read("FindingsPanel.jsx"), /data-testid="group-list"/);
+  assert.ok(!/dangerouslySetInnerHTML/.test(read("FindingsPanel.jsx")) && !/dangerouslySetInnerHTML/.test(read("ReportView.jsx")));
+});

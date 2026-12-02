@@ -1,0 +1,34 @@
+Replay of scan d37166b0 on scanme.nmap.org. Ubuntu data: 7537 records, fresh=True.
+
+BEFORE (Ubuntu data off): 100 CVE findings: confirmed 0, possible (Needs checking) 100.
+AFTER  (Ubuntu data on):  80 CVE findings shown + 32 resolved by Ubuntu.
+   still Needs checking: 80  (package version not visible: 91, no Ubuntu data for it: 37)
+   unpatched according to Ubuntu (no fix / fix only in Pro / older than the fix): 8, counted ONCE in a grouped finding per product
+   by part: client tools 4, only if a feature is configured 4, dropped as not applicable 1
+   GROUPED FINDING [HIGH, scored once]: OpenSSH has 8 known vulnerabilities that are not fixed on this server – update OpenSSH or upgrade the OS
+      CVE-2023-38408  critical  client          Affects client tools on the server, not the SSH service itself  (ssh-agent (agent forwarding with PKCS#11))
+      CVE-2026-35385  high      client          Affects client tools on the server, not the SSH service itself  (the scp command (legacy -O mode, run as root))
+      CVE-2026-35414  high      configured      Applies only if this feature is configured  (certificate login with an authorized_keys principals list)
+      CVE-2026-60000  high      configured      Applies only if this feature is configured  (GSSAPI (Kerberos) login)
+      CVE-2026-35387  medium    configured      Applies only if this feature is configured  (a custom list of allowed ECDSA key algorithms)
+      CVE-2026-59995  medium    client          Affects client tools on the server, not the SSH service itself  (the sftp command)
+      CVE-2026-59997  medium    configured      Applies only if this feature is configured  (the built-in SFTP service (internal-sftp))
+      CVE-2026-73282  medium    client          Affects client tools on the server, not the SSH service itself  (the ssh command (remote forwarding))
+   resolved: fixed 15, not affected 16, not applicable (reviewed rule) 1
+   lookups to Ubuntu's website: 0 (0 failed or timed out; budget left unused for 0 CVEs); dropped by NVD conditions: 7
+
+Website score (all checks: 11 findings from the other checks + the CVE findings above):
+   BEFORE: confirmed problems 6 (critical 0, high 2, medium 1, low 3), score = max(0, 100 - 27) = 73 (grade C)   [critical: 0 x 25 = 0; high: 2 x 10 = 20; medium: 1 x 4 = 4; low: 3 x 1 = 3]
+   AFTER: confirmed problems 7 (critical 0, high 3, medium 1, low 3), score = max(0, 100 - 37) = 63 (grade C)   [critical: 0 x 25 = 0; high: 3 x 10 = 30; medium: 1 x 4 = 4; low: 3 x 1 = 3]
+
+Fix first (BEFORE):
+   CVE-2021-40438  EPSS 100%  may apply  Apache HTTP Server 2.4.7 has a known vulnerability (CVE
+   CVE-2024-38475  EPSS 78%  may apply  Apache HTTP Server 2.4.7 has a known vulnerability (CVE
+
+Fix first (AFTER):
+   CVE-2024-38475  EPSS 78%  may apply  Apache HTTP Server 2.4.7 has a known vulnerability (CVE
+
+CISA-listed but resolved by Ubuntu (still visible under Resolved by Ubuntu):
+   CVE-2021-40438  not_affected: Ubuntu says 14.04 is not affected (code not present).
+
+Wrote C:\Users\nalav\AppData\Local\Temp\claude\cde164632b0f4e69\16d727b5-4fbb-4912-adce-8df77f9d5178\scratchpad\replay_distro.json
