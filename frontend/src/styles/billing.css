@@ -66,3 +66,13 @@
 .sw-wp-attribution p { margin: 4px 0; }
 .sw-wp-attribution a { color: var(--accent-text); }
 @media print { .sw-wp-attribution { color: #000; border-top: 1px solid #000; } .sw-wp-attribution a { color: #000; text-decoration: underline; } }
+
+/* What we checked */
+.sw-coverage { border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius); padding: var(--space-3) var(--space-4); margin: var(--space-3) 0; color: var(--text); }
+.sw-coverage summary { cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sw-cov-group h4 { margin: var(--space-3) 0 4px; font-size: var(--fs-small); }
+.sw-cov-group.checked h4 { color: var(--good-text); }
+.sw-cov-group.not_checked { border-left: 3px solid var(--bad-border); padding-left: var(--space-2); margin-top: var(--space-2); }
+.sw-cov-group ul { margin: 0; padding-left: 18px; font-size: var(--fs-small); display: grid; gap: 2px; }
+.sw-cov-group li { overflow-wrap: anywhere; }
+@media print { .sw-coverage { border-color: #000; color: #000; } .sw-cov-group h4 { color: #000; } .sw-cov-group.not_checked { border-left-color: #000; } }

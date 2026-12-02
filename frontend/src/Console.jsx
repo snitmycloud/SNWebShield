@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import CoverageBox from "./CoverageBox.jsx";
 import {
   Activity, AlertTriangle, ArrowUpRight, Bug, Check, CheckCircle2, ChevronRight, Copy, FileText, Globe2,
   LayoutDashboard, LoaderCircle, LogOut, Plus, RefreshCw, Settings2, Shield, ShieldAlert, ShieldCheck, Users,
@@ -293,6 +294,7 @@ function ScanTabs({ site, scan, plan, initialTab, autoPrint }) {
   const running = ["queued", "running"].includes(data.scan.status);
   return <>
     <ScanBanner data={data} running={running} />
+    {!running && <CoverageBox coverage={data.coverage} />}
     <div className="sw-tabs sw-site-tabs" role="tablist" aria-label="Website sections">{TABS.map(t =>
       <button key={t.id} role="tab" aria-selected={tab === t.id} data-testid={`tab-${t.id}`} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>{t.label}</button>)}</div>
     {tab === "monitor" && <MonitorTab site={site} data={data} refreshKey={scan.id} />}
