@@ -4,6 +4,7 @@ import { api } from "./lib/api.js";
 import { REVIEW_OUTCOMES, STATUS_WORDS, checkSummaryLine, csvFileName } from "./lib/reports.js";
 import { exploitDataView } from "./lib/intel.js";
 import { distroDataView } from "./lib/distro.js";
+import { wordfenceDataView } from "./lib/wordpress.js";
 
 // Admin > Wrong-result reports: the list, filters, the review form and the CSV. A review never changes scan logic: it is a list for a person to decide.
 // All reporter text is shown as escaped text.
@@ -21,10 +22,14 @@ export function ExploitDataPanel() {
 export function DistroDataPanel() {
   const [state, setState] = useState(null);
   useEffect(() => { api.adminDistroData().then(setState).catch(() => setState(null)); }, []);
-  const view = distroDataView(state);
-  if (!view) return null;
-  return <section className={`panel sw-site-check ${view.tone}`} data-testid="distro-data" role={view.tone === "bad" ? "alert" : undefined}>
-    <h3><ShieldAlert size={15} /> Distro data (Ubuntu security data)</h3><p>{view.text}</p></section>;
+  const view = distroDataView(state), wordfence = wordfenceDataView(state);
+  if (!view && !wordfence) return null;
+  return <>
+    {view && <section className={`panel sw-site-check ${view.tone}`} data-testid="distro-data" role={view.tone === "bad" ? "alert" : undefined}>
+      <h3><ShieldAlert size={15} /> Distro data (Ubuntu security data)</h3><p>{view.text}</p></section>}
+    {wordfence && <section className={`panel sw-site-check ${wordfence.tone}`} data-testid="wordfence-data" role={wordfence.tone === "bad" ? "alert" : undefined}>
+      <h3><ShieldAlert size={15} /> WordPress vulnerability data (Wordfence Intelligence)</h3><p>{wordfence.text}</p></section>}
+  </>;
 }
 
 export default function ReportReview() {

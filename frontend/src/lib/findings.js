@@ -3,18 +3,21 @@
 
 export const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 export const SEVERITY_LABEL = { critical: "Critical", high: "High", medium: "Medium", low: "Low", info: "Info" };
-export const ENGINE_STEPS = { configuration: "Security settings", vulnerabilities: "Known vulnerabilities", lifecycle: "End of life" };   // core
+export const ENGINE_STEPS = { configuration: "Security settings", vulnerabilities: "Known vulnerabilities", lifecycle: "End of life" };
+// Steps that only exist for some scans (older scans never had them, and a site that is not WordPress has nothing to check): shown only when the step is there and did not finish.
+export const CONDITIONAL_STEPS = { wordpress: "WordPress plugins and themes" };   // core
 // Optional engines add depth. If one is off or cannot run, the scan and its core results are unaffected; it is only mentioned when it failed.
 export const OPTIONAL_ENGINES = { nuclei: "Extra template checks (Nuclei)" };
 
 const SOURCES = { nvd: "NVD (US National Vulnerability Database)", osv: "OSV (Open Source Vulnerabilities)",
-  "endoflife.date": "endoflife.date", snwebshield: "SNWebShield checks", nuclei: "Nuclei" };
+  "endoflife.date": "endoflife.date", snwebshield: "SNWebShield checks", nuclei: "Nuclei", wordfence: "Wordfence Intelligence (WordPress vulnerabilities)" };
 const REASONS = {
   timeout: "the database did not answer in time", connection: "the database could not be reached",
   http_429: "the database asked us to slow down", http_500: "the database had an error", http_502: "the database had an error",
   http_503: "the database was busy", http_504: "the database did not answer in time", circuit_open: "the database was not answering, so we stopped asking for a minute",
   budget: "the time set aside for these checks ran out", too_large: "the answer was too large to handle safely", malformed: "the answer could not be understood",
   redirect: "the database sent us somewhere else, which we do not follow", blocked: "the database address was not allowed",
+  wordpress_data_unavailable: "our WordPress vulnerability data is not available right now", wordpress_limit_reached: "this site loads more plugins or themes than we check in one scan",
   eol_data_unavailable: "our end-of-life data could not be read", timed_out: "the check took too long", unexpected_error: "the check failed unexpectedly",
 };
 
@@ -99,7 +102,7 @@ export function summaryText(findings) {
 export function checksNotFinished(result) {
   const steps = result?.steps || {};
   const rows = [];
-  for (const [key, label] of Object.entries(ENGINE_STEPS)) {
+  for (const [key, label] of Object.entries({ ...ENGINE_STEPS, ...CONDITIONAL_STEPS })) {
     const step = steps[key];
     if (!step) continue;
     if (["could_not_check", "stopped", "skipped"].includes(step.state)) {

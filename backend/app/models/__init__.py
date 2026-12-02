@@ -4,6 +4,7 @@ from app.models.watch import Alert, AlertPreference, ScoreHistory, UptimeCheck, 
 from app.models.authorization import WebsiteAuthorization
 from app.models.authorization_audit_event import AuthorizationAuditEvent
 from app.models.distro import DistroFix, DistroSource, DistroStatus
+from app.models.wordpress import WpFeedLog, WpFeedState, WpVulnerability
 from app.models.intel import EpssScore, FindingReport, IntelStatus, KevAlerted, KevEntry
 from app.models.billing import BillingPlan, Invoice, Payment, Subscription, WebhookEvent
 from app.models.client import Client

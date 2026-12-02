@@ -7,7 +7,8 @@ def register_builtin() -> None:
     from app.services.engine_eol import LifecycleEngine
     from app.services.engine_nuclei import NucleiEngine
     from app.services.engine_vulns import VulnerabilityEngine
+    from app.services.engine_wordpress import WordPressEngine
     have = {e.name for e in engines.registered()}
-    for engine in (ConfigurationEngine(), VulnerabilityEngine(), LifecycleEngine(), NucleiEngine()):
+    for engine in (ConfigurationEngine(), VulnerabilityEngine(), LifecycleEngine(), WordPressEngine(), NucleiEngine()):
         if engine.name not in have:
             engines.register(engine)

@@ -28,6 +28,12 @@ def _iso(value):
     return as_utc(value).isoformat() if value else None
 
 
+def _wp_cves(details) -> list[str]:
+    """The CVE ids inside a WordPress plugin / theme / core finding (its records), for the exploit data."""
+    records = ((details or {}).get("wp") or {}).get("records")
+    return [r["cve"] for r in records if isinstance(r, dict) and isinstance(r.get("cve"), str)] if isinstance(records, list) else []
+
+
 def scan_summary(db: Session, scan: Scan | None) -> dict | None:
     """Score, grade, counts by severity, certificate expiry, CDN and notes of one finished (or stopped) scan."""
     if scan is None or scan.status not in ("completed", "incomplete"):
@@ -54,6 +60,12 @@ def scan_summary(db: Session, scan: Scan | None) -> dict | None:
         summary["kev"] = {"confirmed": sum(1 for r in listed_rows if r[0] == "confirmed"), "possible": sum(1 for r in listed_rows if r[0] != "confirmed")}
     else:
         summary["kev"] = {"confirmed": 0, "possible": 0}
+    wp_rows = [r for r in db.execute(select(ScanFinding.confidence, ScanFinding.fingerprint, ScanFinding.details).where(ScanFinding.scan_id == scan.id, ScanFinding.check_id.like("wp-%"))).all() if _wp_cves(r[2])]
+    if wp_rows:      # a plugin with a CISA-listed vulnerability counts like a listed CVE finding
+        wp_listed = intel.listed_cves(db, [c for r in wp_rows for c in _wp_cves(r[2])])
+        hits = [r for r in wp_rows if wp_listed.intersection(_wp_cves(r[2])) and not set_aside({"fingerprint": r[1]})]
+        summary["kev"]["confirmed"] += sum(1 for r in hits if r[0] == "confirmed")
+        summary["kev"]["possible"] += sum(1 for r in hits if r[0] != "confirmed")
     summary["accepted"] = sum(1 for r in rows if finding_states.accepted_active(states.get(r[3]), now))
     summary["fixed"] = sum(1 for r in rows if (states.get(r[3]) is not None and states[r[3]].status == "fixed"))
     summary["changes"] = comparison.compare(db, scan)["counts"] if scan.status in ("completed", "incomplete") else None
@@ -344,7 +356,7 @@ def scan_detail(website_id: int, scan_id: str, account: Admin = Depends(get_curr
     is_latest = latest is not None and latest.id == scan.id
     states = finding_states.states_for(db, website.id) if is_latest else {}
     now = utc_now()
-    intel_by_cve = intel.annotate(db, [f.cve_id for f in stored], now)   # CISA KEV and EPSS, read now (a list entry added today shows today, without a rescan)
+    intel_by_cve = intel.annotate(db, [f.cve_id for f in stored] + [c for f in stored for c in _wp_cves(f.details)], now)   # CISA KEV and EPSS, read now (a list entry added today shows today, without a rescan)
     findings = sorted(({"id": f.id, "fingerprint": f.fingerprint, "kind": f.kind, "check_id": f.check_id, "title": f.title,
                         "location": f.location, "port": f.port, "severity": f.severity, "confidence": f.confidence, "group": f.group,
                         "scored": f.confidence == "confirmed" and f.severity != "info" and (f.fingerprint not in states or finding_states.view(states[f.fingerprint], now)["status"] == "open"),
@@ -353,7 +365,8 @@ def scan_detail(website_id: int, scan_id: str, account: Admin = Depends(get_curr
                         "you_should_have": f.you_should_have, "cve_id": f.cve_id, "cvss_score": f.cvss_score,
                         "cvss_vector": f.cvss_vector, "affected_range": f.affected_range, "first_fixed": f.first_fixed,
                         "why": f.why, "how_to_fix": f.how_to_fix, "evidence": f.evidence, "caveat": f.caveat,
-                        "sources": f.sources or [], "details": f.details or {}, "intel": intel_by_cve.get(f.cve_id)} for f in stored),
+                        "sources": f.sources or [], "details": f.details or {},
+                        "intel": intel.combine([intel_by_cve.get(c) for c in _wp_cves(f.details)]) if _wp_cves(f.details) else intel_by_cve.get(f.cve_id)} for f in stored),
                       key=lambda f: ((f["intel"] or {}).get("kev_status") != "listed", SEVERITY_ORDER.get(f["severity"], 9), f["group"] != "findings", -(f["cvss_score"] or 0), f["title"]))
     vuln_step = ((scan.result or {}).get("steps") or {}).get("vulnerabilities") or {}
     resolved_info = intel.annotate(db, [r.get("cve") for r in vuln_step.get("resolved_by_distro") or []], now)   # a resolved CISA-listed issue keeps its badge

@@ -28,7 +28,8 @@ HOSTS = {"nvd": "services.nvd.nist.gov", "osv": "api.osv.dev",
          "kev": "www.cisa.gov",       # CISA Known Exploited Vulnerabilities: one public list, nothing is sent about any website
          "epss": "api.first.org",    # FIRST EPSS: only CVE ids are sent
          "ubuntu_meta": "security-metadata.canonical.com",   # Ubuntu's bulk security data (one public file; nothing is sent)
-         "ubuntu_web": "ubuntu.com"}                         # Ubuntu's per-CVE record: only a CVE id is sent
+         "ubuntu_web": "ubuntu.com",                         # Ubuntu's per-CVE record: only a CVE id is sent
+         "wordfence": "www.wordfence.com"}                   # Wordfence Intelligence: the whole public feed is downloaded; nothing about any website is sent
 USER_AGENT = "SNWebShield/1.0 (vulnerability look-up; software name and version, CVE ids and public lists only)"
 MAX_RETRIES = 2
 RETRY_AFTER_CAP = 10.0
@@ -41,9 +42,10 @@ WINDOW_SECONDS = 30.0
 class SourceError(Exception):
     """A look-up that did not give an answer. `reason` is a short code, safe to store and show."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, retry_after: float | None = None):
         super().__init__(reason)
         self.reason = reason
+        self.retry_after = retry_after      # seconds the other side asked us to wait (HTTP 429 / 503), when it said so
 
 
 # --- Test seams ---------------------------------------------------------------------------------------------
@@ -212,6 +214,31 @@ def _http_json_impl(source, method, path, *, params=None, body=None, deadline=No
     raise SourceError(failure)
 
 
+def parse_retry_after(value, now=None) -> float | None:
+    """Seconds to wait from a Retry-After header: a number of seconds or an HTTP date. None when absent or unreadable. Capped at 24 hours (a hostile value never
+    parks us forever), never negative. The exact value is kept by the caller so it can be shown and logged (it is not secret)."""
+    import email.utils
+    from datetime import datetime, timezone
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        seconds = float(text)
+    except ValueError:
+        try:
+            moment = email.utils.parsedate_to_datetime(text)
+        except (TypeError, ValueError, IndexError):
+            return None
+        if moment is None:
+            return None
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        seconds = (moment - (now or datetime.now(timezone.utc))).total_seconds()
+    if seconds != seconds or seconds in (float("inf"), float("-inf")):
+        return None
+    return max(0.0, min(seconds, 86400.0))
+
+
 # --- Streaming a large public file (never written to disk) ------------------------------------------------------------------------------------------
 
 class StreamResult:
@@ -282,7 +309,7 @@ def open_stream(source: str, path: str, *, headers: dict | None = None, max_byte
     if status != 200:
         connection.close()
         _breaker_record(source, False)
-        raise SourceError(f"http_{status}")
+        raise SourceError(f"http_{status}", retry_after=parse_retry_after(reply.get("retry-after")))
     try:
         length = int(reply.get("content-length", "0") or 0)
     except ValueError:
