@@ -39,6 +39,17 @@ def _run(db, scan, site, probes, technologies, with_distro: bool):
         distro_data.fresh = original
 
 
+def full_summary(stored_other, replayed) -> dict:
+    """The website score the customer would see: every finding the stored scan has from the OTHER checks (lifecycle, HTTPS, headers, exposure...)
+    plus the replayed vulnerability findings. (The replay only re-runs the vulnerability engine; scoring only its findings would hide the rest.)"""
+    pick = lambda f: {"severity": f["severity"] if isinstance(f, dict) else f.severity, "confidence": f["confidence"] if isinstance(f, dict) else f.confidence}
+    rows = [pick(f) for f in list(stored_other) + list(replayed)]
+    out = scoring.summarize(rows)
+    out["steps"] = [f"{level}: {out['counts'][level]} x {out['weights'][level]} = {out['counts'][level] * out['weights'][level]}" for level in ("critical", "high", "medium", "low")]
+    out["penalty"] = sum(out["counts"][l] * out["weights"][l] for l in out["weights"])
+    return out
+
+
 def _fix_first(findings, info):
     rows = [f for f in findings if f.cve_id and info.get(f.cve_id, {}).get("kev_status") == "listed"]
     return sorted(rows, key=lambda f: (f.confidence != "confirmed", -(info[f.cve_id]["epss"] or {}).get("score", -1)))
@@ -66,6 +77,10 @@ def main(argv=None) -> int:
         cves = lambda result: [f for f in result.findings if f.kind == "vulnerability" and f.cve_id]
         b, a = cves(before), cves(after)
         info = intel.annotate(db, [f.cve_id for f in b] + [f.cve_id for f in a] + [r["cve"] for r in after.detail.get("resolved_by_distro", [])])
+        from sqlalchemy import select
+        from app.models.scan import ScanFinding
+        stored_other = [f for f in db.scalars(select(ScanFinding).where(ScanFinding.scan_id == scan.id)) if f.kind != "vulnerability"]
+        before_summary, after_summary = full_summary(stored_other, b), full_summary(stored_other, a)
         d = after.detail["distro"]
         resolved = after.detail["resolved_by_distro"]
         print(f"Replay of scan {args.scan_id[:8]} on {site.domain}. Ubuntu data: {distro_data.state_view(db)['ubuntu']['records']} records, fresh={distro_data.fresh(db)}.\n")
@@ -75,6 +90,10 @@ def main(argv=None) -> int:
         print(f"   confirmed by Ubuntu's data (affected / no fix / Pro-only): {sum(f.confidence == 'confirmed' for f in a)}")
         print(f"   resolved: fixed {sum(r['status'] == 'fixed' for r in resolved)}, not affected {sum(r['status'] == 'not_affected' for r in resolved)}")
         print(f"   lookups to Ubuntu's website: {d['fallback_requests']} ({d.get('fallback_failed', 0)} failed or timed out; budget left unused for {d['budget_exhausted']} CVEs); dropped by NVD conditions: {after.detail.get('dropped_by_condition')}")
+        print(f"\nWebsite score (all checks: {len(stored_other)} findings from the other checks + the CVE findings above):")
+        for label, sm in (("BEFORE", before_summary), ("AFTER", after_summary)):
+            print(f"   {label}: confirmed problems {sm['confirmed']} (critical {sm['counts']['critical']}, high {sm['counts']['high']}, medium {sm['counts']['medium']}, low {sm['counts']['low']}), "
+                  f"score = max(0, 100 - {sm['penalty']}) = {sm['score']} (grade {sm['grade']})   [{'; '.join(sm['steps'])}]")
         for label, found in (("BEFORE", b), ("AFTER", a)):
             print(f"\nFix first ({label}):")
             for f in _fix_first(found, info) or []:
@@ -94,7 +113,7 @@ def main(argv=None) -> int:
                 item.update(id=n, intel=info.get(f.cve_id), state={"status": "open"}, recheckable=False)
                 rows.append(item)
             rows.sort(key=lambda r: ((r["intel"] or {}).get("kev_status") != "listed", ["critical", "high", "medium", "low", "info"].index(r["severity"]), r["group"] != "findings", -(r["cvss_score"] or 0)))
-            summary = scoring.summarize(rows)
+            summary = after_summary
             summary["kev"] = {"confirmed": sum(1 for r in rows if (r["intel"] or {}).get("kev_status") == "listed" and r["confidence"] == "confirmed"),
                               "possible": sum(1 for r in rows if (r["intel"] or {}).get("kev_status") == "listed" and r["confidence"] != "confirmed")}
             res_rows = [{**r, "intel": info.get(r["cve"])} for r in resolved]
