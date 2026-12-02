@@ -45,3 +45,24 @@ class WpFeedState(Base):
     etag: Mapped[str | None] = mapped_column(String(200), nullable=True)
     last_modified: Mapped[str | None] = mapped_column(String(60), nullable=True)
     last_error: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # The other side asked us to wait (HTTP 429 / 503): no request of any kind is made before this time, by the command line or by the monitor.
+    retry_after_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_retry_after: Mapped[int | None] = mapped_column(Integer, nullable=True)       # seconds the other side said, exactly as sent (None: it said nothing)
+    consecutive_429: Mapped[int] = mapped_column(Integer, default=0)                    # for the backoff when no Retry-After was sent
+    # Only ONE download at a time, across processes: a lease that expires if the holder dies.
+    lock_token: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    lock_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lock_holder: Mapped[str | None] = mapped_column(String(60), nullable=True)         # "cli:1234" or "monitor:1234"
+
+
+class WpFeedLog(Base):
+    """One row per request to the feed (never the key, never a header): so "how many requests, from where" can always be answered."""
+    __tablename__ = "wp_feed_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    trigger: Mapped[str] = mapped_column(String(12))        # cli | monitor
+    pid: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    outcome: Mapped[str] = mapped_column(String(30))        # ok | not_modified | http_429 | http_401 | timeout | ...
+    retry_after: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    seconds: Mapped[float | None] = mapped_column(Float, nullable=True)

@@ -100,3 +100,12 @@ test("a WordPress step that could not check is listed with its reason, and a sca
   assert.deepEqual(engineProgress({ steps: core }, false).pending, []);
   assert.equal(emptyText({ steps: core }, false), "No findings from these checks. This does not prove that your website has no weaknesses.");
 });
+
+test("the admin sees the wait Wordfence asked for, and that nothing is requested before then", () => {
+  const future = new Date(Date.now() + 3600 * 1000).toISOString();
+  const view = wordfenceDataView({ wordfence: { key_set: true, last_success_at: null, last_error: "http_429", wait_until: future, last_retry_after_seconds: 3000 } });
+  assert.match(view.text, /never downloaded \(http_429\)\. WordPress sites are reported as "could not check"\. Wordfence asked us to wait until \d\d:\d\d \(Retry-After: 3000 seconds\); no request is made before then\./);
+  assert.match(wordfenceDataView({ wordfence: { key_set: true, last_success_at: null, last_error: "http_429", wait_until: future, last_retry_after_seconds: null } }).text, /\(it did not say how long\)/);
+  const past = new Date(Date.now() - 1000).toISOString();
+  assert.ok(!/asked us to wait/.test(wordfenceDataView({ wordfence: { key_set: true, last_success_at: null, last_error: "http_429", wait_until: past } }).text));
+});

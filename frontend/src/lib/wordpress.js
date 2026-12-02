@@ -67,8 +67,11 @@ export function wpAttribution(findings) {
 export function wordfenceDataView(state) {
   const w = state?.wordfence;
   if (!w) return null;
+  const clock = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false }); };
+  const wait = w.wait_until && new Date(w.wait_until) > new Date()
+    ? ` Wordfence asked us to wait until ${clock(w.wait_until)}${w.last_retry_after_seconds ? ` (Retry-After: ${w.last_retry_after_seconds} seconds)` : " (it did not say how long)"}; no request is made before then.` : "";
   if (!w.key_set && !w.last_success_at) return { tone: "bad", text: "WordPress vulnerability data: no Wordfence API key is set (WORDFENCE_API_KEY in backend/.env). WordPress sites are reported as \"could not check\"; nothing is called safe." };
-  if (!w.last_success_at) return { tone: "bad", text: `WordPress vulnerability data: never downloaded${w.last_error ? ` (${w.last_error})` : ""}. WordPress sites are reported as "could not check".` };
+  if (!w.last_success_at) return { tone: "bad", text: `WordPress vulnerability data: never downloaded${w.last_error ? ` (${w.last_error})` : ""}. WordPress sites are reported as "could not check".${wait}` };
   const age = w.age_hours === null || w.age_hours === undefined ? "" : w.age_hours < 48 ? `${w.age_hours} h ago` : `${Math.round(w.age_hours / 24)} days ago`;
-  return { tone: w.fresh ? "good" : "bad", text: `WordPress vulnerability data (Wordfence): ${w.records} records, updated ${age}${w.fresh ? "" : " (STALE: older than 14 days, not used)"}${w.last_error ? `; last try failed (${w.last_error})` : ""}.` };
+  return { tone: w.fresh ? "good" : "bad", text: `WordPress vulnerability data (Wordfence): ${w.records} records, updated ${age}${w.fresh ? "" : " (STALE: older than 14 days, not used)"}${w.last_error ? `; last try failed (${w.last_error})` : ""}.${wait}` };
 }

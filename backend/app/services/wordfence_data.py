@@ -3,7 +3,10 @@
 * The whole public "production" feed (over 100 MB of JSON) is downloaded ONCE A DAY at most (a failed attempt is retried after 6 hours), only when it changed
   (ETag / Last-Modified), and STREAM-PARSED in memory: the JSON is never held as one document and never written to disk. Size, time and per-record limits apply,
   a broken or partial download changes nothing, and a feed that suddenly shrinks to a fraction is refused.
-* HTTP 429 (and 503) are answered with a backoff that honours Retry-After (capped).
+* HTTP 429 (and 503) are answered by STOPPING: one request per run, never a retry. The wait Wordfence asked for (Retry-After, seconds or a date; without it 1 hour,
+  doubling to a day) is stored, and until then NO request is made, by the command line or by the monitor.
+* Only ONE download at a time, across processes (a lease in the database that expires if its holder dies). Every request is written to `wp_feed_log`
+  (time, who, process, outcome, Retry-After; never the key), so "how many requests, from where" can always be answered.
 * NOTHING about any website is sent: the request is a plain download of the public feed. The API key goes only in the Authorization header to www.wordfence.com
   (a fixed host in `vuln_sources`), is never logged, never stored and never part of an error text.
 * Attribution (licence): each record keeps its link, Defiant's copyright and licence and, where it applies, the MITRE copyright. The pages, the report and the PDF show them.
@@ -12,15 +15,18 @@
 """
 import codecs
 import json
+import os
 import re
+import secrets
+import time
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, or_, select, update
 
 from app.core.config import settings
 from app.core.time import as_utc, utc_now
-from app.models.wordpress import WpFeedState, WpVulnerability
+from app.models.wordpress import WpFeedLog, WpFeedState, WpVulnerability
 from app.services import vuln_sources
 
 SOURCE = "wordfence"
@@ -31,8 +37,13 @@ MAX_RECORD_BYTES = 4 * 1024 * 1024           # one record; a real one is a few k
 MAX_RECORDS = 400_000
 STALE_DAYS = 14
 RETRY_AFTER_FAILURE_HOURS = 6
-MAX_ATTEMPTS = 3                              # inside one refresh, for HTTP 429 / 503 only
-BACKOFF_CAP_SECONDS = 900
+RATE_LIMITED = ("http_429", "http_503")        # "slow down": ONE request is made, never a retry inside the same run
+MIN_WAIT_SECONDS = 60                          # whatever Retry-After says, never less than this, plus a small margin
+WAIT_MARGIN_SECONDS = 30
+DEFAULT_BACKOFF_SECONDS = 3600                 # no Retry-After sent: 1 hour, then 2, 4, ... at most a day
+MAX_BACKOFF_SECONDS = 86400
+LOCK_SECONDS = MAX_SECONDS + 300               # the download lease; it expires if its holder dies
+LOG_KEEP = 300
 IMPLAUSIBLE_SHRINK = 0.5
 
 RECORD_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
@@ -208,83 +219,157 @@ def parse_feed(read) -> list[dict]:
 def _state(db) -> WpFeedState:
     row = db.get(WpFeedState, SOURCE)
     if row is None:
-        row = WpFeedState(source=SOURCE, records=0)
+        row = WpFeedState(source=SOURCE, records=0, consecutive_429=0)
         db.add(row)
-        db.flush()
+        db.commit()
     return row
 
 
-def _fail(db, now, reason: str) -> dict:
+def local_clock(moment: datetime) -> str:
+    """HH:MM on this computer's clock (with the date when it is not today), for messages to the person running the command."""
+    local = as_utc(moment).astimezone()
+    return local.strftime("%H:%M") if local.date() == datetime.now().astimezone().date() else local.strftime("%d %b %H:%M")
+
+
+def active_wait(db, now: datetime | None = None) -> datetime | None:
+    """The time before which no request may be made (Wordfence asked us to wait), or None."""
+    now = now or utc_now()
+    state = db.get(WpFeedState, SOURCE)
+    if state is not None and state.retry_after_until is not None and as_utc(state.retry_after_until) > now:
+        return as_utc(state.retry_after_until)
+    return None
+
+
+def _log(db, now, trigger: str, outcome: str, started: float, retry_after=None) -> None:
+    """One row per request: who, when, what came back. Never the key or any header."""
+    db.add(WpFeedLog(at=now, trigger=trigger[:12], pid=os.getpid(), outcome=outcome[:30], retry_after=int(retry_after) if retry_after is not None else None,
+                     seconds=round(time.monotonic() - started, 2)))
+    db.commit()
+    keep = db.scalars(select(WpFeedLog.id).order_by(WpFeedLog.id.desc()).offset(LOG_KEEP).limit(1)).first()
+    if keep is not None:
+        db.execute(delete(WpFeedLog).where(WpFeedLog.id <= keep))
+        db.commit()
+
+
+def _acquire(db, now: datetime, trigger: str) -> str | None:
+    """The download lease. Atomic (one UPDATE): whoever changes the row owns it; a lease that ran out (its holder died) can be taken over."""
+    _state(db)
+    token = secrets.token_hex(16)
+    result = db.execute(update(WpFeedState).where(WpFeedState.source == SOURCE, or_(WpFeedState.lock_until.is_(None), WpFeedState.lock_until < now))
+                        .values(lock_token=token, lock_until=now + timedelta(seconds=LOCK_SECONDS), lock_holder=f"{trigger}:{os.getpid()}")
+                        .execution_options(synchronize_session=False))      # the database decides (atomic), not Python's copy of the row
+    db.commit()
+    return token if result.rowcount == 1 else None
+
+
+def _release(db, token: str) -> None:
+    db.rollback()
+    db.execute(update(WpFeedState).where(WpFeedState.source == SOURCE, WpFeedState.lock_token == token).values(lock_token=None, lock_until=None, lock_holder=None)
+               .execution_options(synchronize_session=False))
+    db.commit()
+
+
+def _fail(db, now, reason: str, **extra) -> dict:
     db.rollback()
     state = _state(db)
     state.last_attempt_at, state.last_error = now, reason[:60]
     db.commit()
-    return {"ok": False, "reason": reason}
+    return {"ok": False, "reason": reason, **extra}
 
 
-def refresh(db, now: datetime | None = None, opener=None, sleep=None) -> dict:
-    """Download (only if changed) and load the feed. All or nothing: a failure leaves the old data exactly as it was."""
-    import time
+def _rate_limited(db, now, error) -> dict:
+    """Wordfence said "slow down". Stop, remember how long, and do not ask again before then."""
+    db.rollback()
+    state = _state(db)
+    count = (state.consecutive_429 or 0) + 1
+    asked = error.retry_after
+    if asked is not None:
+        wait = max(asked, MIN_WAIT_SECONDS) + WAIT_MARGIN_SECONDS
+    else:
+        wait = min(DEFAULT_BACKOFF_SECONDS * 2 ** (count - 1), MAX_BACKOFF_SECONDS)
+    until = now + timedelta(seconds=wait)
+    state.last_attempt_at, state.last_error = now, error.reason[:60]
+    state.consecutive_429, state.retry_after_until = count, until
+    state.last_retry_after = int(asked) if asked is not None else None
+    db.commit()
+    return {"ok": False, "reason": error.reason, "until": until, "retry_after_seconds": state.last_retry_after, "said_nothing": asked is None}
+
+
+def refresh(db, now: datetime | None = None, opener=None, trigger: str = "cli") -> dict:
+    """Download (only if changed) and load the feed, with ONE request. All or nothing: a failure leaves the old data exactly as it was.
+    Nothing is requested when there is no key, while Wordfence's wait is active ("wait"), or while another process is downloading ("busy")."""
     now = now or utc_now()
     opener = opener or vuln_sources.open_stream
-    sleep = sleep or time.sleep
     key = settings.wordfence_api_key.get_secret_value()
     state = _state(db)
     if not key:
         state.last_error = "no_api_key"      # nothing is requested without a key
         db.commit()
         return {"ok": False, "reason": "no_api_key"}
-    state.last_attempt_at = now
-    headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
-    if state.etag:
-        headers["If-None-Match"] = state.etag
-    if state.last_modified:
-        headers["If-Modified-Since"] = state.last_modified
-    db.commit()
+    until = active_wait(db, now)
+    if until is not None:
+        return {"ok": False, "reason": "wait", "until": until, "retry_after_seconds": state.last_retry_after, "said_nothing": state.last_retry_after is None}
+    token = _acquire(db, now, trigger)
+    if token is None:
+        return {"ok": False, "reason": "busy", "holder": _state(db).lock_holder}
     stream = None
     try:
-        for attempt in range(MAX_ATTEMPTS):
-            try:
-                stream = opener(SOURCE, FEED_PATH, headers=headers, max_bytes=MAX_DOWNLOAD_BYTES, max_seconds=MAX_SECONDS)
-                break
-            except vuln_sources.SourceError as error:
-                if error.reason in ("http_429", "http_503") and attempt < MAX_ATTEMPTS - 1:
-                    sleep(min(error.retry_after or 60 * 2 ** attempt, BACKOFF_CAP_SECONDS))      # honour Retry-After, otherwise 1 and 2 minutes
-                    continue
-                raise
-        if stream.status == 304:
-            state = _state(db)
-            state.last_success_at, state.last_error = now, None      # unchanged on Wordfence's side: what we have is current
-            db.commit()
-            return {"ok": True, "changed": False, "records": state.records}
-        rows = parse_feed(stream.read)
-        if not rows:
-            raise vuln_sources.SourceError("implausible")
-        previous = db.scalar(select(func.count()).select_from(WpVulnerability)) or 0
-        if previous > 1000 and len(rows) < previous * IMPLAUSIBLE_SHRINK:
-            raise vuln_sources.SourceError("implausible")      # a feed that suddenly shrinks to a fraction is treated as broken
-        unique = {}
-        for row in rows:
-            unique[(row["record_id"], row["software_type"], row["slug"])] = row
-        db.execute(delete(WpVulnerability))
-        values = list(unique.values())
-        for start in range(0, len(values), 1000):
-            db.execute(insert(WpVulnerability), values[start:start + 1000])
         state = _state(db)
-        state.last_success_at, state.records, state.last_error = now, len(values), None
-        state.etag, state.last_modified = (stream.headers.get("etag") or None), (stream.headers.get("last-modified") or None)
+        state.last_attempt_at = now
+        headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+        if state.etag:
+            headers["If-None-Match"] = state.etag
+        if state.last_modified:
+            headers["If-Modified-Since"] = state.last_modified
         db.commit()
-        return {"ok": True, "changed": True, "records": len(values)}
-    except vuln_sources.SourceError as error:
-        return _fail(db, now, error.reason)
+        started = time.monotonic()
+        try:
+            stream = opener(SOURCE, FEED_PATH, headers=headers, max_bytes=MAX_DOWNLOAD_BYTES, max_seconds=MAX_SECONDS)
+        except vuln_sources.SourceError as error:
+            _log(db, now, trigger, error.reason, started, error.retry_after)
+            if error.reason in RATE_LIMITED:
+                return _rate_limited(db, now, error)
+            return _fail(db, now, error.reason)
+        _log(db, now, trigger, "not_modified" if stream.status == 304 else "ok", started)
+        try:
+            if stream.status == 304:
+                state = _state(db)
+                state.last_success_at, state.last_error = now, None      # unchanged on Wordfence's side: what we have is current
+                state.consecutive_429, state.retry_after_until, state.last_retry_after = 0, None, None
+                db.commit()
+                return {"ok": True, "changed": False, "records": state.records}
+            rows = parse_feed(stream.read)
+            if not rows:
+                raise vuln_sources.SourceError("implausible")
+            previous = db.scalar(select(func.count()).select_from(WpVulnerability)) or 0
+            if previous > 1000 and len(rows) < previous * IMPLAUSIBLE_SHRINK:
+                raise vuln_sources.SourceError("implausible")      # a feed that suddenly shrinks to a fraction is treated as broken
+            unique = {}
+            for row in rows:
+                unique[(row["record_id"], row["software_type"], row["slug"])] = row
+            db.execute(delete(WpVulnerability))
+            values = list(unique.values())
+            for start in range(0, len(values), 1000):
+                db.execute(insert(WpVulnerability), values[start:start + 1000])
+            state = _state(db)
+            state.last_success_at, state.records, state.last_error = now, len(values), None
+            state.consecutive_429, state.retry_after_until, state.last_retry_after = 0, None, None
+            state.etag, state.last_modified = (stream.headers.get("etag") or None), (stream.headers.get("last-modified") or None)
+            db.commit()
+            return {"ok": True, "changed": True, "records": len(values)}
+        except vuln_sources.SourceError as error:      # the download itself broke half way (cut off, too slow, malformed)
+            return _fail(db, now, error.reason)
     finally:
         if stream is not None:
             stream.close()
+        _release(db, token)
 
 
 def due(db, now: datetime | None = None) -> bool:
-    """A download is due once a day; a failed one is retried after six hours."""
+    """A download is due once a day; a failed one is retried after six hours; never while Wordfence's wait is active."""
     now = now or utc_now()
+    if active_wait(db, now) is not None:
+        return False
     state = db.get(WpFeedState, SOURCE)
     if state is None or state.last_attempt_at is None:
         return True
@@ -297,14 +382,31 @@ def fresh(db, now: datetime | None = None) -> bool:
     return bool(state and state.last_success_at and state.records and now - as_utc(state.last_success_at) < timedelta(days=STALE_DAYS))
 
 
+def recent_requests(db, limit: int = 10) -> list[dict]:
+    return [{"at": as_utc(r.at).isoformat(), "trigger": r.trigger, "pid": r.pid, "outcome": r.outcome, "retry_after": r.retry_after, "seconds": r.seconds}
+            for r in db.scalars(select(WpFeedLog).order_by(WpFeedLog.id.desc()).limit(limit))]
+
+
+def requests_since(db, hours: float, now: datetime | None = None) -> dict:
+    """{"total": n, "by_trigger": {"cli": n, "monitor": m}, "by_outcome": {...}} for the last `hours`."""
+    since = (now or utc_now()) - timedelta(hours=hours)
+    rows = list(db.scalars(select(WpFeedLog).where(WpFeedLog.at >= since)))
+    count = lambda key: {k: sum(1 for r in rows if getattr(r, key) == k) for k in sorted({getattr(r, key) for r in rows})}
+    return {"hours": hours, "total": len(rows), "by_trigger": count("trigger"), "by_outcome": count("outcome")}
+
+
 def state_view(db, now: datetime | None = None) -> dict:
     now = now or utc_now()
     state = db.get(WpFeedState, SOURCE)
+    until = active_wait(db, now)
+    held = state is not None and state.lock_until is not None and as_utc(state.lock_until) > now
     return {"wordfence": {"fresh": fresh(db, now), "records": state.records if state else 0, "key_set": bool(settings.wordfence_api_key.get_secret_value()),
                           "last_success_at": as_utc(state.last_success_at).isoformat() if state and state.last_success_at else None,
                           "last_attempt_at": as_utc(state.last_attempt_at).isoformat() if state and state.last_attempt_at else None,
                           "last_error": state.last_error if state else None,
-                          "age_hours": round((now - as_utc(state.last_success_at)).total_seconds() / 3600) if state and state.last_success_at else None}}
+                          "age_hours": round((now - as_utc(state.last_success_at)).total_seconds() / 3600) if state and state.last_success_at else None,
+                          "wait_until": until.isoformat() if until else None, "last_retry_after_seconds": state.last_retry_after if state else None,
+                          "consecutive_429": (state.consecutive_429 or 0) if state else 0, "downloading": state.lock_holder if held else None}}
 
 
 def lookup(db, software_type: str, slug: str) -> list[WpVulnerability]:
@@ -329,7 +431,7 @@ def _spawn():
     import sys
     from pathlib import Path
     flags = (getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)) if os.name == "nt" else 0
-    return subprocess.Popen([sys.executable, "-m", "app.cli.wordfence_refresh"], cwd=str(Path(__file__).resolve().parents[2]), stdin=subprocess.DEVNULL,
+    return subprocess.Popen([sys.executable, "-m", "app.cli.wordfence_refresh", "--trigger", "monitor"], cwd=str(Path(__file__).resolve().parents[2]), stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
 
 
@@ -342,6 +444,8 @@ def tick(db, now: datetime | None = None, spawn=None) -> str:
         _child["process"] = None
     if not settings.wordfence_api_key.get_secret_value():
         return "no_key"
+    if active_wait(db, now) is not None:
+        return "waiting"      # Wordfence asked us to wait: not even a process is started
     if not due(db, now):
         return "idle"
     _child["process"] = (spawn or _spawn)()

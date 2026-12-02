@@ -214,6 +214,31 @@ def _http_json_impl(source, method, path, *, params=None, body=None, deadline=No
     raise SourceError(failure)
 
 
+def parse_retry_after(value, now=None) -> float | None:
+    """Seconds to wait from a Retry-After header: a number of seconds or an HTTP date. None when absent or unreadable. Capped at 24 hours (a hostile value never
+    parks us forever), never negative. The exact value is kept by the caller so it can be shown and logged (it is not secret)."""
+    import email.utils
+    from datetime import datetime, timezone
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        seconds = float(text)
+    except ValueError:
+        try:
+            moment = email.utils.parsedate_to_datetime(text)
+        except (TypeError, ValueError, IndexError):
+            return None
+        if moment is None:
+            return None
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        seconds = (moment - (now or datetime.now(timezone.utc))).total_seconds()
+    if seconds != seconds or seconds in (float("inf"), float("-inf")):
+        return None
+    return max(0.0, min(seconds, 86400.0))
+
+
 # --- Streaming a large public file (never written to disk) ------------------------------------------------------------------------------------------
 
 class StreamResult:
@@ -284,11 +309,7 @@ def open_stream(source: str, path: str, *, headers: dict | None = None, max_byte
     if status != 200:
         connection.close()
         _breaker_record(source, False)
-        try:
-            wait = min(float(reply.get("retry-after") or 0), 900.0) or None
-        except ValueError:
-            wait = None
-        raise SourceError(f"http_{status}", retry_after=wait)
+        raise SourceError(f"http_{status}", retry_after=parse_retry_after(reply.get("retry-after")))
     try:
         length = int(reply.get("content-length", "0") or 0)
     except ValueError:

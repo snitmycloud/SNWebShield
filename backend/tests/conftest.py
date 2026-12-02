@@ -47,6 +47,16 @@ def no_internet(monkeypatch):
 
     vuln_sources.reset_state()
     monkeypatch.setattr(vuln_sources, "http_json", empty_vuln_databases)
+
+    def no_download(*args, **kwargs):
+        raise AssertionError("tests must not download from the internet: pass your own opener")
+
+    def no_process(*args, **kwargs):
+        raise AssertionError("tests must not start a refresh process: pass your own spawn")
+    from app.services import distro_data, wordfence_data
+    monkeypatch.setattr(vuln_sources, "_connect", no_download)      # no socket to any vulnerability host: the Ubuntu and Wordfence bulk downloads (a developer's real key must never be used by a test)
+    monkeypatch.setattr(wordfence_data, "_spawn", no_process)
+    monkeypatch.setattr(distro_data, "_spawn", no_process)
     monkeypatch.setattr(netio, "open_connection", loopback_only)
     monkeypatch.setattr(detect_dns, "lookup", no_dns)
     monkeypatch.setattr(detect_subdomains, "fetch", no_crtsh)
