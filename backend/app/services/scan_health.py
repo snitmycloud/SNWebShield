@@ -63,7 +63,7 @@ def report(db, days: int = 7, now=None, recent_limit: int = 15) -> dict:
         "duration_seconds": {"median": _median(durations), "longest": max(durations, default=None)},
         "outcomes": [{"status": s, "code": c, "count": n} for (s, c), n in codes.most_common()],
         "checks": sorted(({"step": name, "label": coverage.LABELS.get(name, name), "count": sum(reasons.values()),
-                           "reasons": [{"code": r, "text": r if " " in r else coverage.reason_words(r), "count": n}      # a sentence is already readable; a code is translated for r, n in reasons.most_common(3)]}
+                           "reasons": [{"code": r, "text": r if " " in r else coverage.reason_words(r), "count": n} for r, n in reasons.most_common(3)]}
                           for name, reasons in checks.items()), key=lambda r: (-r["count"], r["step"])),
         "recent": recent, "stuck_queued": len(stuck), "completed_without_score": no_point,
         "failures": failure_log.summary(days=days, now=now),
