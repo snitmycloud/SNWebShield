@@ -100,7 +100,13 @@ def build(result: dict | None, *, status: str = "completed", scan_type: str = "s
                 text = "could not look up: " + _list([f.get("item", "?") for f in step["failed"] if isinstance(f, dict)])
             else:
                 text = reason_words(reason)
+            groups = [g for g in step.get("groups") or [] if isinstance(g, dict)] if key == "nuclei" else []
+            done = [g.get("label", "?") for g in groups if g.get("state") == "finished"]
+            if groups:
+                text = f"could not check: {_list([g.get('label', '?') for g in groups if g.get('state') != 'finished'])} ({text})"
             add(NOT_CHECKED, key, text)
+            if done:
+                add(CHECKED, key, f"finished: {_list(done)} (the others are listed under could not check)")
             if key == "vulnerabilities" and step.get("checked"):
                 add(CHECKED, key, f"{_plural(step['checked'], 'product')} with a visible version looked up (the others are listed under could not check)")
             continue

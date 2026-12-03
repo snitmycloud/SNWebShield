@@ -948,3 +948,6 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 
 ## After phase 4 (3 Dec 2026)
 - Trend point retried and logged; missing points backfilled once by the scan worker (`score_trend_backfilled`). Test targets show extra template checks as Not applicable. Subdomain list: one retry, then the last good answer (7 days) with its date (`test_next_fixes.py`).
+
+## Nuclei groups (3 Dec 2026)
+- https only when http just redirects to https on the same host; three groups with their own share of the unchanged time limit; finished and unfinished groups listed; time per group in Scan health (`test_nuclei_groups.py`). No template removed. Limit: other http paths are not requested when http redirects its home page.

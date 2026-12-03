@@ -322,8 +322,10 @@ def engine_run(monkeypatch, probes, *, enabled=True, binary=Path("nuclei"), temp
 
 async def fake_run(binary, templates, targets, proxy_url, guard=None, **kw):
     fake_run.targets, fake_run.proxy_url = targets, proxy_url
-    return nr.RunResult(results=fake_run.results, exit_code=0)
+    first, fake_run.seen = proxy_url not in fake_run.seen, fake_run.seen | {proxy_url}      # one call per template group: the results come once per proxy
+    return nr.RunResult(results=fake_run.results if first else [], exit_code=0)
 fake_run.results = []
+fake_run.seen = set()
 
 
 def test_it_is_on_by_default_in_development_but_the_test_suite_runs_with_it_off():
