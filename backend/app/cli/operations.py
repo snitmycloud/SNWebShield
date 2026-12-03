@@ -7,6 +7,7 @@ import argparse
 import threading
 import time
 
+from app.core import failure_log
 from app.db.session import SessionLocal
 from app.services import job_engine as engine
 
@@ -27,7 +28,7 @@ def _heartbeat_loop(name, stop, progress, limit, interval=10):
             continue
         try:
             with SessionLocal() as db: engine.heartbeat(db, name); db.commit()
-        except Exception: pass  # a missed beat is itself the signal; never log details
+        except Exception as error: failure_log.record(name, "heartbeat", error)  # type only, never details
 
 
 def main():
@@ -52,9 +53,9 @@ def main():
             try:
                 if scan_worker is not None: scan_worker.tick()
                 else: monitor.tick()
-            except Exception:
-                # Never print URLs, credentials or response contents.
-                print(f"{args.role}: operation failed; inspect execution history and configuration", flush=True)
+            except Exception as error:
+                # Time, operation and error type only: never the message, URLs, credentials or response contents.
+                failure_log.record(args.role, getattr(scan_worker or monitor, "operation", "tick"), error)
                 if args.once: raise
             progress["at"] = time.monotonic()
             if args.once: break

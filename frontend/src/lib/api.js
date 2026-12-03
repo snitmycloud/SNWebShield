@@ -197,6 +197,7 @@ export const api = {
   setAlertPreference: (type, enabled) => request(`/alerts/preferences/${encodeURIComponent(type)}`, { method: "PUT", body: JSON.stringify({ enabled }) }),
   sendTestAlert: () => jsonPost("/alerts/test", {}),
   adminWorkers: () => request("/admin/workers"),
+  adminScanHealth: () => request("/admin/scan-health?days=7"),
   setHosting: (id, override) => request(`/websites/${id}/hosting`, { method: "POST", body: JSON.stringify({ override }) }),
   findingReports: id => request(`/websites/${encodeURIComponent(id)}/finding-reports`),
   reportFinding: (id, fingerprint, body) => jsonPost(`/websites/${encodeURIComponent(id)}/findings/${encodeURIComponent(fingerprint)}/report`, body),

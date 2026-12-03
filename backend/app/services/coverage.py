@@ -24,6 +24,12 @@ REASONS = {
     "no_open_ports": "no open ports were found",
     "not_wordpress": "this is not a WordPress site",
     "disabled": "this extra check is switched off",
+    "test_target": "not run on SNwebshield's test targets",
+    "not_installed": "this extra check is not installed",
+    "selftest_starting": "this extra check was still testing itself when the scan ran",
+    "selftest_failed": "this extra check failed its self-test, so it was not used",
+    "no_web_server_on_80_or_443": "no web server was found on port 80 or 443",
+    "bad_engine_result": "the check failed unexpectedly",
 }
 # step -> what the owner reads
 LABELS = {"ports": "Open ports", "versions": "Software and versions", "page": "Your website's page", "technologies": "Technologies the site uses",

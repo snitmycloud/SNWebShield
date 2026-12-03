@@ -39,6 +39,9 @@ An exposed address that now answers **401 or 403**, in a scan that otherwise loo
 ## Our scanner
 User-Agent `SNwebshield-Scanner/<version> (+https://<SITE_DOMAIN>/scanner)` on every web request (Nuclei too). The public page `/scanner` explains what we do and lists `SERVER_PUBLIC_IPS` (public addresses only; read at build time). Block messages show both.
 
+## Scan health (phase 4)
+Admin only (Admin page): scan outcomes for the last 7 days, median and longest duration, checks that did not finish with their reasons (checks switched off on purpose are left out), scans that did not complete, warnings for scans stuck in the queue or completed without a trend point, and the **top errors per operation** from the failure log.
+
 ## Recordings
 `backend/tests/compat/recordings/*.json`: hand-written answers modelled on how such sites respond (no live site is recorded, no internet in tests), replayed by `tests/test_compat_recordings.py` through a whole scan. Add a file to lock in a new behaviour.
 

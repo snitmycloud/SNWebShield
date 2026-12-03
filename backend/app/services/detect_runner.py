@@ -16,6 +16,7 @@ import time
 from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 
+from app.core import failure_log
 from app.core.config import settings
 from app.data.ports import SERVICE_NAMES, ports_for
 from app.services import (cdn as cdn_module, scan_notes, detect_dns, detect_exposed, detect_ports, detect_subdomains, detect_tech, detect_versions, engines,
@@ -260,7 +261,8 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
         except (ScanStopped, asyncio.CancelledError):
             state.steps[name] = {"state": "stopped"}
             raise
-        except Exception:
+        except Exception as error:
+            failure_log.record("scan-worker", f"scan_step:{name}", error, scan_id=ctx.scan_id)
             state.steps[name] = {"state": "could_not_check", "reason": "unexpected_error"}
             return None
 

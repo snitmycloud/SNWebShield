@@ -24,6 +24,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 BACKEND = Path(__file__).resolve().parents[2]
@@ -32,6 +33,7 @@ LOCK_PORT = 47831
 STABLE_SECONDS = 120
 MAX_BACKOFF = 60
 LOG_LIMIT_BYTES = 5 * 1024 * 1024
+LOG_BACKUPS = 3
 
 
 def log_dir() -> Path:
@@ -135,6 +137,50 @@ def kill_tree(process) -> None:
         pass
 
 
+class RotatingWriter:
+    """A role's log file with a size limit that also holds while the role runs: <name>.log, then <name>.1.log ... The oldest is removed."""
+
+    def __init__(self, path: Path, limit: int = LOG_LIMIT_BYTES, backups: int = LOG_BACKUPS):
+        self.path, self.limit, self.backups = Path(path), limit, backups
+        self.handle = open(self.path, "ab")
+
+    def write(self, data: bytes) -> None:
+        if self.handle.tell() and self.handle.tell() + len(data) > self.limit:
+            self.rotate()
+        self.handle.write(data[-self.limit:])
+        self.handle.flush()
+
+    def rotate(self) -> None:
+        self.handle.close()
+        try:
+            for n in range(self.backups, 0, -1):
+                source = self.path if n == 1 else self.path.with_suffix(f".{n - 1}.log")
+                if source.exists():
+                    source.replace(self.path.with_suffix(f".{n}.log"))
+            self.handle = open(self.path, "ab")
+        except OSError:      # something holds a file open: start this one again rather than grow without end
+            self.handle = open(self.path, "wb")
+
+    def close(self) -> None:
+        self.handle.close()
+
+
+def pump(stream, writer: RotatingWriter) -> None:
+    """Copy a role's output into its log. It never stops reading while the role writes: a full pipe would freeze the role."""
+    try:
+        for line in iter(lambda: stream.readline(65536), b""):
+            try:
+                writer.write(line)
+            except Exception:
+                pass      # a line is lost; the role carries on
+    finally:
+        try:
+            writer.close()
+            stream.close()
+        except Exception:
+            pass
+
+
 class Role:
     def __init__(self, spec: Spec):
         self.spec = spec
@@ -164,13 +210,11 @@ class Supervisor:
 
     def _spawn(self, spec: Spec):
         directory = self.logs or log_dir()
-        path = Path(directory) / f"{spec.name}.log"
-        if path.exists() and path.stat().st_size > LOG_LIMIT_BYTES:
-            path.replace(path.with_suffix(".old.log"))
-        handle = open(path, "ab")
+        writer = RotatingWriter(Path(directory) / f"{spec.name}.log")
         flags = (getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)) if os.name == "nt" else 0
-        process = subprocess.Popen(spec.command, cwd=str(spec.cwd), stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT, creationflags=flags)
-        process._sw_log = handle   # closed when the role is stopped
+        process = subprocess.Popen(spec.command, cwd=str(spec.cwd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=flags,
+                                   env={**os.environ, "PYTHONUNBUFFERED": "1"})
+        threading.Thread(target=pump, args=(process.stdout, writer), daemon=True, name=f"log-{spec.name}").start()
         add_to_job(self.job, process)
         return process
 
@@ -202,12 +246,6 @@ class Supervisor:
                 continue
             if process is not None:   # it was running and has stopped
                 role.last_exit_code = process.poll()
-                handle = getattr(process, "_sw_log", None)
-                if handle:
-                    try:
-                        handle.close()
-                    except Exception:
-                        pass
                 lived = now - role.started
                 role.in_a_row = 0 if lived >= self.stable else role.in_a_row + 1
                 role.restarts += 1
@@ -226,12 +264,6 @@ class Supervisor:
         for role in self.roles:
             if role.process is not None and role.process.poll() is None:
                 kill_tree(role.process)
-            handle = getattr(role.process, "_sw_log", None) if role.process else None
-            if handle:
-                try:
-                    handle.close()
-                except Exception:
-                    pass
             role.state = "stopped"
 
 
