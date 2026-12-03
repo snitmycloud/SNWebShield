@@ -938,3 +938,7 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 - Shared hosting and platforms: host-run parts listed, not scored; owner override is audit-logged (`hosting_override`). Migration 0029.
 - New scoring model; matrix rows 4, 7, 9, 10, 13.
 - Hosting risk next to the score; caps with progress; live reverse-DNS lookup recorded. update-run.ps1: verified backup and automatic way back (`test_update_run.py`).
+
+## Failure log (3 Dec 2026)
+- Every failed background operation writes one line: time, role, operation, website id, scan id, error type (never a message, URL, body or secret). `failures-<role>.log`, rotated by size; role logs rotate while running (`test_failure_log.py`).
+- Retired heartbeat rows: `python -m app.cli.cleanup_heartbeats --apply` (audit-logged). End-to-end check: `python -m app.cli.queue_scan --domain scanme.nmap.org` (development only, test targets only, audit-logged).

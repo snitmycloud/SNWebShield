@@ -21,6 +21,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.core import failure_log
 from app.services import scoring
 from app.core.config import settings
 from app.core.time import as_utc, utc_now
@@ -470,8 +471,9 @@ def _after_full_scan(db, scan_id: str) -> None:
         if scan is not None and scan.scan_type != "recheck" and scan.status in ("completed", "incomplete"):
             finding_states.refresh_from_scan(db, scan)
             db.commit()
-    except Exception:
+    except Exception as error:
         db.rollback()
+        failure_log.record("scan-worker", "update_finding_states", error, scan_id=scan_id)
     # Each of these is separate: one failing must not stop the others, and none may spoil the finished scan.
     for step in ("record_score", "send_alerts"):
         try:
@@ -486,8 +488,9 @@ def _after_full_scan(db, scan_id: str) -> None:
                 alerts.after_scan(db, scan)
                 alerts.kev_after_scan(db, scan)
             db.commit()
-        except Exception:
+        except Exception as error:
             db.rollback()
+            failure_log.record("scan-worker", step, error, scan_id=scan_id)
 
 
 def _conclude_recheck(db, scan_id, token, website_id, state, guard) -> str:
@@ -600,12 +603,14 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
             override = website.hosting_override
             ready = (website.id, website.domain, addresses[0], scan.scan_type,
                      {"ownership": reason, "all_addresses": addresses[:8]})
-        except Exception:
+        except Exception as error:
             db.rollback()
+            failure_log.record("scan-worker", "prepare_scan", error, scan_id=scan_id)
             try:
                 _finish(db, scan_id, token, "incomplete", "internal_error")
-            except Exception:
+            except Exception as second:
                 db.rollback()
+                failure_log.record("scan-worker", "finish_scan", second, scan_id=scan_id)
             return "incomplete"
 
     website_id, domain, ip, scan_type, meta = ready
@@ -627,12 +632,13 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
             result = _conclude(db, scan_id, token, website_id, state, guard, meta)
             _after_full_scan(db, scan_id)
             return result
-    except Exception:
+    except Exception as error:
+        failure_log.record("scan-worker", "run_scan", error, website_id=website_id, scan_id=scan_id)
         try:
             with SessionLocal() as db:
                 _finish(db, scan_id, token, "incomplete", "internal_error", steps=state.steps)
-        except Exception:
-            pass
+        except Exception as second:
+            failure_log.record("scan-worker", "finish_scan", second, website_id=website_id, scan_id=scan_id)
         return "incomplete"
 
 
@@ -651,23 +657,28 @@ class Worker:
         try:
             from app.services import nuclei_selftest
             asyncio.run(nuclei_selftest.ensure())
-        except Exception:
-            pass   # a failed or crashed self-test simply leaves the engine off
+        except Exception as error:
+            failure_log.record("scan-worker", "nuclei_selftest", error)   # a failed or crashed self-test simply leaves the engine off
+
+    operation = "tick"      # what tick() is doing now, for the failure log
 
     def tick(self):
         from app.db.session import SessionLocal
         with SessionLocal() as db:
+            self.operation = "heartbeat"
             engine.heartbeat(db, WORKER_NAME)
             db.commit()
+            self.operation = "recover_expired_scans"
             recover_expired(db)
         try:   # accepted risks whose period ended go back to Open (and are audit-logged)
             from app.services import finding_states
             with SessionLocal() as db:
                 finding_states.expire_due(db)
                 db.commit()
-        except Exception:
-            pass
+        except Exception as error:
+            failure_log.record("scan-worker", "expire_accepted_risks", error)
         self.running = {f for f in self.running if not f.done()}
+        self.operation = "claim_scan"
         while len(self.running) < settings.scan_max_concurrent:
             with SessionLocal() as db:
                 claimed = claim(db)

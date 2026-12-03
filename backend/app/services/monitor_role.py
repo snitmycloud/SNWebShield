@@ -5,6 +5,7 @@ must not stop the others"). The role writes its own heartbeat (name `monitor`), 
 """
 import time
 
+from app.core import failure_log
 from app.db.session import SessionLocal
 from app.services import alerts, billing, distro_data, finding_states, intel, scheduling, uptime, wordfence_data
 from app.services import job_engine as engine
@@ -49,8 +50,8 @@ class Monitor:
             with SessionLocal() as db:
                 engine.heartbeat(db, NAME)
                 db.commit()
-        except Exception:
-            pass
+        except Exception as error:
+            failure_log.record(NAME, "heartbeat", error)
         for name, every, function in self.jobs:
             if self.clock() < self.next_run[name]:
                 continue
@@ -59,7 +60,8 @@ class Monitor:
                 with SessionLocal() as db:
                     ran[name] = function(db)
                 self.runs[name] += 1
-            except Exception:   # never print details; the other job types carry on
+            except Exception as error:   # type only, never details; the other job types carry on
+                failure_log.record(NAME, name, error)
                 self.failures[name] += 1
                 ran[name] = "failed"
         return ran

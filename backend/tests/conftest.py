@@ -22,7 +22,7 @@ os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["JWT_SECRET_KEY"] = "test-only-secret-key-not-for-any-real-environment-123456789"
 
 @pytest.fixture(autouse=True)
-def no_internet(monkeypatch):
+def no_internet(monkeypatch, tmp_path):
     """No test may reach the internet: scan connections are limited to loopback test servers, and real DNS and
     crt.sh are replaced by errors (tests that need them install their own fakes)."""
     from app.core.config import settings
@@ -59,6 +59,7 @@ def no_internet(monkeypatch):
     monkeypatch.setattr(distro_data, "_spawn", no_process)
     monkeypatch.setattr(netio, "open_connection", loopback_only)
     monkeypatch.setattr(detect_dns, "lookup", no_dns)
+    monkeypatch.setattr(settings, "log_folder", str(tmp_path / "logs"))
     monkeypatch.setattr(detect_subdomains, "fetch", no_crtsh)
     monkeypatch.setattr(settings, "scan_ports_per_second", 1_000_000)  # tests are not rate-limited unless they say so
     yield

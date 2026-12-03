@@ -145,6 +145,9 @@ class Settings(BaseSettings):
 
     # --- Score and grade (spec section 7): start at 100, subtract per open confirmed finding ---
     # Points for the FIRST problem of each severity; each further one costs `score_diminish` times the previous. The cap is the best score possible while one is open.
+    log_folder: str = ""          # empty: ~/SNWebShield-Private/logs
+    failure_log_max_bytes: int = Field(default=1024 * 1024, ge=200, le=50 * 1024 * 1024)
+    failure_log_backups: int = Field(default=3, ge=1, le=20)
     score_weight_critical: int = Field(default=30, ge=0, le=100)
     score_weight_high: int = Field(default=12, ge=0, le=100)
     score_weight_medium: int = Field(default=5, ge=0, le=100)

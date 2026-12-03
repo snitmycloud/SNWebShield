@@ -272,3 +272,6 @@ After the switch the live data is the run folder's database; the editing folder 
 
 ## Score and shared hosting
 The score counts each thing to fix once and covers only what you control. Parts run by your hosting provider or platform are listed under *Ask your hosting provider* and are not scored. See `docs/COMPATIBILITY.md`. Updating needs migration 0029 (back up first).
+
+## Logs
+In `~/SNWebShield-Private/logs`: each role has `<role>.log`, and `failures-<role>.log` lists every failed background operation (time, operation, website id, scan id, error type only). Both rotate by size.
