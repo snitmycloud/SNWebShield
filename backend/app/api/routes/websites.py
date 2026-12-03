@@ -21,7 +21,7 @@ from app.models.website import Website
 from app.schemas.website import AcceptRiskRequest, ManualVerifyRequest, RemoveRequest, ScanRequest, VerifyRequest, WebsiteCreate
 from app.services import job_engine as engine
 from app.services import comparison, coverage, finding_states, intel, ownership, plans, scans, score_history, scheduling, scoring, uptime
-from app.services.domains import DomainError, normalize_domain
+from app.services.domains import DomainError, normalize_domain, readable
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 router = APIRouter(prefix="/websites", tags=["Websites"])
@@ -109,7 +109,7 @@ def read_website(db: Session, website: Website, *, with_instructions=False, acco
         db.commit()
     latest = scans.latest_scan(db, website.id)
     data = {
-        "id": website.id, "domain": website.domain, "name": website.name, "url": website.url,
+        "id": website.id, "domain": website.domain, "display_domain": readable(website.domain), "name": website.name, "url": website.url,
         "owner_id": website.owner_id, "legacy": website.owner_id is None or website.domain is None,
         "verification_status": website.verification_status, "verification_method": website.verification_method,
         "verified_at": _iso(website.verified_at), "verification_checked_at": _iso(website.verification_checked_at),

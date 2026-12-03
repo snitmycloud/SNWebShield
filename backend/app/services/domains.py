@@ -53,6 +53,17 @@ def normalize_domain(raw: str) -> str:
     return host
 
 
+def readable(domain: str | None) -> str | None:
+    """The international form of a punycode name (shown NEXT TO the stored one, never instead of it: look-alike letters). None when there is nothing to add."""
+    if not domain or "xn--" not in domain:
+        return None
+    try:
+        text = domain.encode("ascii").decode("idna")
+    except UnicodeError:
+        return None
+    return text if text != domain and text.isprintable() else None
+
+
 def parents(domain: str) -> list[str]:
     """Parent domains, nearest first, excluding the bare top-level label: a.b.example.com -> b.example.com, example.com."""
     labels = domain.split(".")

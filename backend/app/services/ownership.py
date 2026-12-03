@@ -203,6 +203,14 @@ def _web_failure(method: str, expected: str, error: Exception) -> CheckResult:
                        "Your website did not answer over HTTPS in time.", DNS_HINT_NO_HTTPS)
 
 
+def _no_address_hint(result: CheckResult, domain: str, error: Exception) -> CheckResult:
+    """A bare domain often has no address of its own while www does: say so instead of "check the spelling"."""
+    if isinstance(error, ip_policy.Blocked) and error.code == "dns_lookup_failed" and not domain.startswith("www."):
+        result.message = f"{domain} has no address in DNS, so there is no page to read there."
+        result.hint = f"If your website opens at www.{domain}, add www.{domain} as the website, or use the DNS TXT method."
+    return result
+
+
 def _redirected(method: str, expected: str, fetched: Fetched, domain: str) -> CheckResult:
     return CheckResult(method, "redirected", expected, [f"Redirected to {fetched.redirected_to}"],
                        f"https://{domain} redirects to another address, so we could not read the page there.",
@@ -252,7 +260,7 @@ def _check_file_at(domain: str, token: str, fetch=fetch_https) -> CheckResult:
     try:
         fetched = fetch(domain, file_path(token))
     except Exception as error:
-        return _web_failure("file", expected, error)
+        return _no_address_hint(_web_failure("file", expected, error), domain, error)
     if fetched.redirected_to:
         return _redirected("file", expected, fetched, domain)
     first_line = fetched.body.strip().splitlines()[0] if fetched.body.strip() else ""
@@ -286,7 +294,7 @@ def _check_meta_at(domain: str, token: str, fetch=fetch_https) -> CheckResult:
     try:
         fetched = fetch(domain, "/")
     except Exception as error:
-        return _web_failure("meta", expected, error)
+        return _no_address_hint(_web_failure("meta", expected, error), domain, error)
     if fetched.redirected_to:
         return _redirected("meta", expected, fetched, domain)
     if fetched.status != 200:

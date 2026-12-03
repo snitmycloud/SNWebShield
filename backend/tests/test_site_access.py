@@ -318,7 +318,6 @@ def test_question_javascript_frameworks_react_and_angular_are_recognised():
     assert "React" in names('<div id="root" data-reactroot=""></div><script src="/js/react.production.min.js"></script>')
 
 
-@pytest.mark.xfail(strict=True, reason="COMPATIBILITY.md row 7, phase 3: Next.js is not recognised yet")
 def test_question_next_js_is_recognised():
     rules = detect_tech.load_rules()
     found = detect_tech.detect(rules, page(200, {"x-powered-by": "Next.js"}, '<div id="__next"></div><script id="__NEXT_DATA__" type="application/json">{}</script>'), port=443)

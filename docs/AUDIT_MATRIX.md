@@ -931,3 +931,9 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 | Requirement | Where | Tests |
 |---|---|---|
 | Checked / could not check (with reason) / not applicable on the website page, report and PDF; nothing "checked" unless its step finished; partial results split; older scans derived; no box for rechecks | `services/coverage.py`, `CoverageBox.jsx`, `lib/coverage.js` | `test_coverage.py` (every step and state, every recording), `coverage.test.js` |
+
+## Compatibility phase 3 (3 Dec 2026)
+- Manual verification refused in production; reason rules; expiry shown.
+- Matching: unbounded ranges verify nothing, unknown system = Needs checking, component rules for every match, one finding per CVE across ports.
+- Shared hosting and platforms: host-run parts listed, not scored; owner override is audit-logged (`hosting_override`). Migration 0029.
+- New scoring model; matrix rows 4, 7, 9, 10, 13.

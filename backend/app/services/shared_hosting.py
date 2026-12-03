@@ -16,6 +16,7 @@ HOST_PORTS = {21, 22, 25, 26, 53, 110, 143, 465, 587, 993, 995, 2077, 2078, 2082
 # software the provider installs and patches on a shared server. PHP and WordPress are chosen and updated by the owner, so they stay theirs.
 HOST_SOFTWARE = {"openssh", "apache", "nginx", "lighttpd", "exim", "postfix", "sendmail", "dovecot", "proftpd", "pure-ftpd", "vsftpd", "mysql", "mariadb",
                  "ubuntu", "debian", "centos", "almalinux", "rhel", "cloudlinux"}
+JS_LIBRARIES = {"jquery", "bootstrap", "lodash", "moment", "moment.js", "react", "angular", "vue", "next.js"}      # chosen by the site owner, wherever it is hosted
 ASK = ("This is part of the server your hosting provider runs, so you cannot change it yourself. Send them this item and ask: is it patched or can it be switched off, "
        "and when will it be updated?")
 
@@ -26,6 +27,23 @@ def providers() -> list[dict]:
         return [p for p in data.get("providers", []) if isinstance(p, dict) and p.get("name") and p.get("ptr")]
     except (OSError, ValueError):
         return []      # no list: nothing is recognised, so nothing is moved out of the score
+
+
+# Platforms that run the whole server. Only their own response headers count as evidence (a link to their files in a page does not).
+PLATFORMS = ("Shopify", "Wix", "Squarespace", "WordPress.com")
+PLATFORM_MANAGED = ("port:", "cve:", "cve-more:", "cve-group:", "eol:", "header:", "cookie:", "cors:", "disclosure:")
+
+
+def platform_of(technologies) -> str | None:
+    return next((t["name"] for t in technologies or [] if t.get("name") in PLATFORMS and t.get("source") == "header"), None)
+
+
+def on_platform(hosting: dict | None, technologies) -> dict | None:
+    """Adds the hosted platform to the detection. The owner saying "my own server" still wins."""
+    name = platform_of(technologies)
+    if not name or (hosting or {}).get("override") == "own_server":
+        return hosting
+    return {**(hosting or {"override": "auto"}), "shared": True, "provider": name, "platform": True, "evidence": [f"your website runs on {name}, which operates the server for you"]}
 
 
 def reverse_name(ip: str) -> str | None:
@@ -86,6 +104,7 @@ def apply(findings, hosting: dict | None) -> list:
     if not hosting or not hosting.get("shared"):
         return findings
     for finding in findings:
-        if is_host_managed(finding) and not (finding.details or {}).get("hosting"):
+        platform = hosting.get("platform") and finding.check_id.startswith(PLATFORM_MANAGED) and _software(finding) not in JS_LIBRARIES
+        if (platform or is_host_managed(finding)) and not (finding.details or {}).get("hosting"):
             finding.details = {**(finding.details or {}), "hosting": {"managed": True, "provider": hosting.get("provider"), "ask": ASK}}
     return findings

@@ -13,6 +13,7 @@ import ErrorBoundary from "./ErrorBoundary.jsx";
 import ReportView from "./ReportView.jsx";
 import ChangesPanel from "./ChangesPanel.jsx";
 import ScoreDetails from "./ScoreDetails.jsx";
+import { PLATFORM_ADDRESS_NOTE, PLATFORM_GUIDE } from "./lib/platforms.js";
 import TrendChart from "./TrendChart.jsx";
 import AuditHistory from "./AuditHistory.jsx";
 import AlertSettings from "./AlertSettings.jsx";
@@ -132,7 +133,7 @@ function DashboardView({ account, websites, plan, loading, onOpen, onAdd }) {
       : <div className="sw-cards">{websites.map(site => {
         const v = verificationView(site), s = scanView(site.latest_scan);
         return <button key={site.id} className="panel sw-card" onClick={() => onOpen(site.id)}>
-          <div className="sw-card-top"><div className="site-icon"><Globe2 size={17} /></div><strong>{site.domain || site.name}</strong>
+          <div className="sw-card-top"><div className="site-icon"><Globe2 size={17} /></div><strong>{site.display_domain ? `${site.display_domain} (${site.domain})` : site.domain || site.name}</strong>
             {site.test_target && <Badge tone="info">Test target</Badge>}<ChevronRight size={16} /></div>
           <div className="sw-card-row"><span>Ownership</span><Badge tone={v.tone}>{v.label}</Badge></div>
           <div className="sw-card-row"><span>Last scan</span><Badge tone={s.tone}>{s.label}</Badge></div>
@@ -204,6 +205,13 @@ function ManualVerify({ site, onDone }) {
   </form>;
 }
 
+// Shop and website builders run the server themselves, so only some verification methods work there.
+function PlatformGuide() {
+  return <details className="sw-more" data-testid="platform-guide"><summary>Using Shopify, Wix, Squarespace or WordPress.com?</summary>
+    <ul>{PLATFORM_GUIDE.map(p => <li key={p.name}><b>{p.name}:</b> {p.text}</li>)}</ul>
+    <p className="sw-note">{PLATFORM_ADDRESS_NOTE}</p></details>;
+}
+
 function VerifyPanel({ site, onVerified }) {
   const [method, setMethod] = useState(site.verification_method && !["parent", "manual"].includes(site.verification_method) ? site.verification_method : "dns");
   const [busy, setBusy] = useState(false), [result, setResult] = useState(null), [error, setError] = useState(""), [tries, setTries] = useState(0);
@@ -217,7 +225,7 @@ function VerifyPanel({ site, onVerified }) {
   if (!site.instructions) return null;
   const www = site.domain?.startsWith("www.") ? site.domain.slice(4) : `www.${site.domain}`;
   return <section className="panel sw-verify" aria-label="Verify ownership">
-    <h2>Prove you own {site.domain}</h2>
+    <h2>Prove you own {site.display_domain ? `${site.display_domain} (${site.domain})` : site.domain}</h2>
     <p>Pick one way. It usually takes about a minute. Then press <b>{tries ? "Check again" : "Check now"}</b>.</p>
     <div className="sw-kv"><span>Your code</span><CopyValue value={site.verification_code} label="Your verification code" /></div>
     <div className="sw-tabs" role="tablist">{METHODS.map(m => <button key={m.id} role="tab" aria-selected={method === m.id}
@@ -245,6 +253,7 @@ function VerifyPanel({ site, onVerified }) {
       <Step n={2}>Paste it inside the <code>&lt;head&gt;</code> of your home page ({info.meta.page}). If your site caches pages, clear the cache.</Step>
       <Step n={3}>Press {tries ? "Check again" : "Check now"}.</Step>
     </ol>}
+    <PlatformGuide />
     {method !== "dns" && <p className="sw-note">If <b>{site.domain}</b> and <b>{www}</b> send visitors to each other, no problem: we check both and tell you exactly what we found.</p>}
     <div className="sw-verify-actions">
       <button className="primary-button" onClick={verify} disabled={busy} data-testid="check-now">{busy ? <LoaderCircle className="spin" size={15} /> : <ShieldCheck size={15} />}{busy ? "Checking\u2026" : tries ? "Check again" : "Check now"}</button>
