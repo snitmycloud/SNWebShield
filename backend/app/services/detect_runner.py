@@ -396,11 +396,13 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
 
     # 6. subdomains (list only)
     async def subdomains_step():
-        result = await detect_subdomains.list_subdomains(ctx.domain)
+        result = await detect_subdomains.list_subdomains(ctx.domain, _sessions(ctx))
+        if result.get("error") is not None:      # crt.sh failed twice, even when a saved answer can be shown: kept visible in Scan health
+            failure_log.record("scan-worker", "subdomain_lookup", result["error"], scan_id=ctx.scan_id)
         if result["status"] == "listed":
             save_observations(ctx, "subdomain", [{"key": n, "status": "listed", "data": None} for n in result["names"]])
             state.observations["subdomain"] = len(result["names"])
-            state.steps["subdomains"] = {"state": "ok", "found": len(result["names"])}
+            state.steps["subdomains"] = {"state": "ok", "found": len(result["names"]), **({"from_date": result["from_date"]} if result.get("from_date") else {})}
         else:
             state.steps["subdomains"] = {"state": "could_not_check", "reason": result.get("reason")}
 

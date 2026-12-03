@@ -24,7 +24,7 @@ REASONS = {
     "no_open_ports": "no open ports were found",
     "not_wordpress": "this is not a WordPress site",
     "disabled": "this extra check is switched off",
-    "test_target": "not run on SNwebshield's test targets",
+    "test_target": "extra template checks are not run on test targets",
     "not_installed": "this extra check is not installed",
     "selftest_starting": "this extra check was still testing itself when the scan ran",
     "selftest_failed": "this extra check failed its self-test, so it was not used",
@@ -84,7 +84,7 @@ def build(result: dict | None, *, status: str = "completed", scan_type: str = "s
                 add(NOT_CHECKED, key, "the scan ended before this check")
             continue
         state, reason = step.get("state"), step.get("reason")
-        if state == "not_applicable":
+        if state == "not_applicable" or (state == "skipped" and reason == "test_target"):      # off on purpose: not something that failed
             add(NOT_APPLICABLE, key, reason_words(reason) if reason else "does not apply to this website")
             continue
         if state != "ok":
@@ -144,7 +144,8 @@ def build(result: dict | None, *, status: str = "completed", scan_type: str = "s
         elif key == "dns":
             add(CHECKED, key, "SPF, DMARC and related records read")
         elif key == "subdomains":
-            add(CHECKED, key, f"{_plural(step.get('found', 0), 'name')} listed from public certificate records (listed only, not scanned)")
+            saved = f", from {_clip(step['from_date'], 10)} (the outside service did not answer this time)" if step.get("from_date") else ""
+            add(CHECKED, key, f"{_plural(step.get('found', 0), 'name')} listed from public certificate records{saved} (listed only, not scanned)")
         elif key == "vulnerabilities":
             checked = step.get("checked", 0)
             if checked:

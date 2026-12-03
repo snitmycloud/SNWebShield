@@ -85,6 +85,7 @@ export function DetectSections({ data, running }) {
     </Section>
 
     <Section title="Subdomains" state={stepState(result, "subdomains")} hasData={data.subdomains.length > 0} running={running} empty="No subdomains were listed in public certificate records.">
+      {result?.steps?.subdomains?.from_date && <p className="sw-note" data-testid="subdomains-from">Saved list from {result.steps.subdomains.from_date}: the outside service did not answer during this scan.</p>}
       {data.subdomains.length > 0 && <><p className="sw-note">Listed from public certificate records. They are only listed, not scanned.</p>
         <ul className="sw-subs">{data.subdomains.map(name => <li key={name}>{name}</li>)}</ul></>}
     </Section>
