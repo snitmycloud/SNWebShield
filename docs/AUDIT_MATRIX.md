@@ -954,3 +954,9 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 
 ## Audit history order (3 Dec 2026)
 - Events recorded in the same clock tick could be listed out of order. Each event from a process now gets a time later than its previous one (at most a microsecond nudge; a real clock change of a second or more is recorded as read) (`test_audit_event_order.py`). Events already stored with equal times are unchanged.
+
+## Sign-in lockout (3 Dec 2026)
+- Message says how many minutes remain and suggests a password reset; identical for unknown emails.
+- A completed password reset now lifts the account's lockout (email scopes).
+- `python -m app.cli.clear_lockout --email <address>`: one account, development only, refused (and ignored) in production, audit event `login_lockout_cleared`, password untouched, `auth_events` unchanged. No migration.
+- Tests: `backend/tests/test_signin_lockout.py`.

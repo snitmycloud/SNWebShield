@@ -78,7 +78,7 @@ export function apiError(status, detail, retryAfter) {
         ? detail.message
         : `Request failed with HTTP ${status}`;
   const wait = Number(retryAfter);
-  if (status === 429 && Number.isFinite(wait) && wait > 0) {
+  if (status === 429 && Number.isFinite(wait) && wait > 0 && !/try again in \d+ minute/i.test(message)) {
     message += ` (retry in about ${Math.ceil(wait / 60)} min)`;
   }
   const error = new Error(message);

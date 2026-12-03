@@ -103,6 +103,7 @@ Answer truthfully for your own project.
 ## 3. If something fails
 | Problem | Do |
 |---|---|
+| "Too many failed attempts" | Five wrong passwords lock sign-in for up to 15 minutes. Wait, or in a development build run `.\.venv\Scripts\python.exe -m app.cli.clear_lockout --email demo-admin@example.com` from `C:\SNWebShield-Run\backend`. |
 | Page does not load | `Get-ScheduledTask SNWebShield-Supervisor` (PowerShell); start it with `Start-ScheduledTask SNWebShield-Supervisor`. |
 | Scan stuck in queued | Admin > Workers; check the scan worker. |
 | Scan limit message | scanme allows 10 a day. Show the last result. |
