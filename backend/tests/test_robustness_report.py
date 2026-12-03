@@ -126,7 +126,7 @@ def test_the_score_formula_and_grade_limits(findings, score, grade):
 
 def test_one_action_is_one_problem_and_takes_the_worst_severity():
     rows = [f("medium", check="cve:CVE-1", you_have="OpenSSH 8.9"), f("critical", check="cve:CVE-2", you_have="OpenSSH 8.9"),
-            f("high", check="eol:openssh:8", title="x"), f("high", check="port:3306"), f("low", check="headers:hsts"), f("low", check="headers:hsts")]
+            f("high", check="eol:product:openssh-8", title="x"), f("high", check="port:3306"), f("low", check="headers:hsts"), f("low", check="headers:hsts")]
     result = scoring.summarize(rows)
     assert result["problems"] == {"total": 3, "critical": 1, "high": 1, "medium": 0, "low": 1} and result["confirmed"] == 6
     parts = {c["key"]: (c["problems"], c["score"]) for c in result["categories"]}

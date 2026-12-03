@@ -127,7 +127,7 @@ export default function FindingsPanel({ findings, resolved = [], result, running
     {host.length > 0 && <div className="sw-needs" data-testid="host-section">
       <h4>{hostHeading(host.length)}</h4>
       <p className="sw-note">{HOST_NOTE}</p>
-      <ul className="sw-flist">{host.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
+      <ul className="sw-flist">{host.map(f => <FindingCard key={f.fingerprint} finding={f} possible={f.confidence !== "confirmed"} site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
     </div>}
     <HostingChoice hosting={result?.hosting} site={site} />
 

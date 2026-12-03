@@ -25,7 +25,7 @@ def test_the_owner_can_override_either_way():
 
 
 def test_host_parts_move_out_of_the_score_but_the_database_port_and_php_stay():
-    rows = [finding("port:21"), finding("port:22"), finding("cve:CVE-1", "critical", "OpenSSH 8.0"), finding("eol:nginx:1.18"),
+    rows = [finding("port:21"), finding("port:22"), finding("cve:CVE-1", "critical", "OpenSSH 8.0"), finding("eol:product:mysql-5.7"),
             finding("port:3306"), finding("cve:CVE-2", "medium", "PHP 8.0"), finding("headers:hsts", "low")]
     shared_hosting.apply(rows, {"shared": True, "provider": "Webhostbox"})
     assert [r.group for r in rows] == ["host"] * 4 + ["findings"] * 3
@@ -46,3 +46,12 @@ def test_only_the_owner_can_say_what_kind_of_server_it_is(client):
     assert client.post(f"{W}/{site}/hosting", headers=other, json={"override": "shared"}).status_code == 404
     assert client.post(f"{W}/{site}/hosting", headers=headers, json={"override": "nonsense"}).status_code == 422
     assert client.post(f"{W}/{site}/hosting", headers=headers, json={"override": "own_server"}).json() == {"override": "own_server"}
+
+
+def test_end_of_life_findings_name_their_product_and_unconfirmed_host_items_are_still_counted_on_the_hosting_list():
+    assert scoring.problem_key({"check_id": "eol:product:mysql-5.7"}) == "update:mysql" and scoring.problem_key({"check_id": "eol:distro:ubuntu-14.04"}) == "update:ubuntu"
+    rows = [finding("eol:distro:debian-9"), finding("cve:CVE-3", "critical", "OpenSSH 9.9")]
+    rows[1].confidence = "possible"
+    shared_hosting.apply(rows, {"shared": True})
+    summary = scoring.summarize([r.as_dict() for r in rows])
+    assert summary["host"] == {"count": 2, "worst": "critical"} and summary["score"] == 100

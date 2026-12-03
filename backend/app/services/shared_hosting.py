@@ -9,6 +9,8 @@ import ipaddress
 import json
 from pathlib import Path
 
+from app.services import scoring
+
 PROVIDERS_FILE = Path(__file__).resolve().parents[2] / "data" / "hosting_providers.json"
 OVERRIDES = ("auto", "own_server", "shared")
 PANEL_PORTS = {2082, 2083, 2086, 2087}
@@ -83,8 +85,10 @@ def _software(finding) -> str | None:
     check = finding.check_id
     if check.startswith("cve-group:") or check.startswith("disclosure:version-hidden:"):
         return check.rsplit(":", 1)[-1].lower()
+    if check.startswith("eol:distro:"):
+        return "ubuntu"      # any operating system is the provider's part
     if check.startswith("eol:"):
-        return check.split(":")[1].lower()
+        return scoring.eol_name(check)
     if check.startswith(("cve:", "cve-more:")):
         words = str(finding.you_have or finding.title or "").split()
         return words[0].lower() if words else None

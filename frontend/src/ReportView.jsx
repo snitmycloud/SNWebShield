@@ -91,7 +91,7 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
 
     {host.length > 0 && <div data-testid="report-host"><h3 className="sw-report-h">{hostHeading(host.length)}</h3>
       <p className="sw-note">{HOST_NOTE}</p>
-      {host.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}</div>}
+      {host.map(f => <FindingBlock key={f.fingerprint} finding={f} possible={f.confidence !== "confirmed"} />)}</div>}
 
     {information.length > 0 && <>
       <h3 className="sw-report-h" data-testid="report-information">{informationHeading(information.length)}</h3>

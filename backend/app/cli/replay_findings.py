@@ -78,7 +78,7 @@ def main(argv=None) -> int:
         info = intel.annotate(db, [f.cve_id for f in b] + [f.cve_id for f in a] + [r["cve"] for r in after.detail.get("resolved_by_distro", [])])
         from sqlalchemy import select
         from app.models.scan import ScanFinding
-        stored_other = [f for f in db.scalars(select(ScanFinding).where(ScanFinding.scan_id == scan.id)) if f.kind != "vulnerability"]
+        stored_other = [f for f in db.scalars(select(ScanFinding).where(ScanFinding.scan_id == scan.id)) if f.kind != "vulnerability" or f.check_id.startswith("wp-")]      # the replay re-runs only the software matching
         vuln = lambda result: [f for f in result.findings if f.kind == "vulnerability"]      # CVE findings, the grouped finding and the "more issues" lines
         before_summary, after_summary = full_summary(stored_other, vuln(before)), full_summary(stored_other, vuln(after))
         d = after.detail["distro"]

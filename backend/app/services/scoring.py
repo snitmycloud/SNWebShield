@@ -47,6 +47,11 @@ def _field(item, name):
     return item.get(name) if isinstance(item, dict) else getattr(item, name, None)
 
 
+def eol_name(check_id: str) -> str:
+    """"eol:product:mysql-5.7" -> "mysql"; "eol:distro:ubuntu-14.04" -> "ubuntu"."""
+    return check_id.split(":", 2)[-1].rsplit("-", 1)[0].lower()
+
+
 def problem_key(item) -> str:
     """The one action that would fix this finding."""
     check = str(_field(item, "check_id") or "")
@@ -58,7 +63,7 @@ def problem_key(item) -> str:
         words = str(_field(item, "you_have") or _field(item, "title") or "").split()
         return f"update:{words[0].lower()}" if words else check
     if check.startswith("eol:"):
-        return f"update:{check.split(':')[1].lower()}"
+        return f"update:{eol_name(check)}"
     if check.startswith("wp-core:"):
         return "update:wordpress"
     return check
@@ -96,8 +101,8 @@ def summarize(findings, *, incomplete: bool = False, excluded=lambda item: False
             continue
         severity, confidence = _field(item, "severity"), _field(item, "confidence")
         if _field(item, "group") == "host":
-            if severity != "info" and confidence == "confirmed":
-                host.append(severity)
+            if severity != "info":
+                host.append(severity)      # confirmed or not: it is on the list for the provider, with its severity, and never scored
             continue
         if confidence != "confirmed":
             needs_checking += 1
