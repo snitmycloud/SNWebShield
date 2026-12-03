@@ -6,7 +6,7 @@ import {
   UserCheck, X, Menu,
 } from "lucide-react";
 import { api } from "./lib/api.js";
-import { METHODS, MANUAL_REASON_MIN, CONSENT_METHODS, checkView, isStaff, manualDetailsProblem, passwordHint, planLimit, removalConfirmed, scanView, verificationView } from "./lib/account.js";
+import { METHODS, MANUAL_REASON_MIN, manualExpiryText, CONSENT_METHODS, checkView, isStaff, manualDetailsProblem, passwordHint, planLimit, removalConfirmed, scanView, verificationView } from "./lib/account.js";
 import { DetectSections, ScanBanner, useScanDetail } from "./DetectResults.jsx";
 import FindingsPanel from "./FindingsPanel.jsx";
 import ErrorBoundary from "./ErrorBoundary.jsx";
@@ -371,6 +371,7 @@ function WebsiteDetail({ id, onBack, onChanged, onRemoved, onUpgrade, plan, init
     <Heading eyebrow="WEBSITE" title={site.domain || site.name} text={v.text}
       action={<div className="sw-heading-actions">{site.test_target && <Badge tone="info">Test target</Badge>}
         {!site.test_target && <Badge tone={v.tone}>{v.label}</Badge>}
+        {site.manual_verification && <strong className="sw-manual-expiry" data-testid="manual-expiry">{manualExpiryText(site.manual_verification.expires_at)}</strong>}
         {site.manual_verification && <span className="sw-muted" data-testid="manual-detail" title={site.manual_verification.reason}>
           {site.manual_verification.owner_name ? `Owner: ${site.manual_verification.owner_name} \u00b7 Consent: ${site.manual_verification.consent_label || "\u2014"} \u00b7 ` : ""}Reason: {site.manual_verification.reason}</span>}
         <button className="secondary-button sw-remove-button" onClick={() => setRemoving(true)}>Remove website</button></div>} />

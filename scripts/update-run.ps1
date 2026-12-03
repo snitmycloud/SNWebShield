@@ -18,7 +18,12 @@ $python = Join-Path $backend ".venv\Scripts\python.exe"
 if (-not (Test-Path (Join-Path $RunFolder ".git"))) { throw "$RunFolder is not set up: run scripts\setup-run-folder.ps1 first." }
 $changes = git -C $RunFolder status --porcelain
 if ($LASTEXITCODE -ne 0) {
-  throw "Git cannot work in $RunFolder. If it says 'dubious ownership', the folder belongs to Administrators: in an ADMINISTRATOR window run  icacls $RunFolder /setowner $env:USERNAME /T /C /Q  and try again. Nothing was changed."
+  $record = $null
+  $pointer = Join-Path $RunFolder ".git"
+  if (Test-Path $pointer -PathType Leaf) { $record = ((Get-Content $pointer -TotalCount 1) -replace '^gitdir:\s*', '').Trim() -replace '/', '\' }
+  $fix = "icacls `"$RunFolder`" /setowner `"$env:USERDOMAIN\$env:USERNAME`" /T /C /Q"
+  if ($record) { $fix += "`n  icacls `"$record`" /setowner `"$env:USERDOMAIN\$env:USERNAME`" /T /C /Q" }
+  throw "Git cannot work in $RunFolder. If it says 'dubious ownership', BOTH the run folder and Git's record of it (inside the editing folder) must belong to you. In an ADMINISTRATOR window run:`n  $fix`nthen try again. Nothing was changed."
 }
 if ($changes) { throw "$RunFolder has changed files. It is never edited by hand: look with 'git -C $RunFolder status' first. Nothing was changed." }
 $previous = (git -C $RunFolder rev-parse HEAD).Trim()

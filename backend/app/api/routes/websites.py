@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import environment
 from app.core.config import settings
 from app.core.security import get_current_account, get_current_admin
 from app.core.time import as_utc, utc_now
@@ -118,7 +119,7 @@ def read_website(db: Session, website: Website, *, with_instructions=False, acco
                                  "granted_at": (website.verification_result or {}).get("granted_at"),
                                  "expires_at": (website.verification_result or {}).get("expires_at")}
                                 if website.verification_method == "manual" and website.verification_status == "verified" else None),
-        "can_verify_manually": bool(account is not None and account.role == "admin" and website.owner_id is not None
+        "can_verify_manually": bool(not environment.is_production() and account is not None and account.role == "admin" and website.owner_id is not None
                                     and website.removed_at is None and website.verification_method != "test_target"
                                     and website.verification_status != "verified"),
         "latest_scan": scans.serial(latest) if latest else None,
@@ -273,6 +274,8 @@ def verify_manually(website_id: int, payload: ManualVerifyRequest, account: Admi
 
     Normal users get 403 whatever they send. A website that is already verified by DNS, file or meta is never downgraded.
     """
+    if environment.is_production():
+        raise HTTPException(403, ownership.PRODUCTION_REFUSAL)
     if account.role != "admin" or not account.is_active:
         raise HTTPException(403, "Only an administrator can verify a website manually.")
     website = db.get(Website, website_id)

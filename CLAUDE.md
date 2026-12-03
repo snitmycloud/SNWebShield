@@ -4,7 +4,7 @@
 **Product spec:** `docs/SNWEBSHIELD_SPEC.md` — its section 1 rules apply to every task; work one phase at a time.
 
 ## Non-Negotiable Security Invariants
-- Domain ownership verification (DNS TXT, file or meta tag) is the only approval step. Never scan a website unless the account that owns it has verified ownership; re-check ownership before every scan (24-hour cache) and pause scans when verification is lost.
+- Domain ownership verification (DNS TXT, file or meta tag) is the only approval step. The one exception is for development only: with `ENVIRONMENT=development` an administrator may verify a website by hand for 24 hours (owner name, how they consented and a real reason of at least 5 words are required, the expiry is shown, and it is audit-logged). With `ENVIRONMENT=production` manual verification is refused (button hidden, API refuses, earlier manual verifications count as ended). Never scan a website unless the account that owns it has verified ownership; re-check ownership before every scan (24-hour cache) and pause scans when verification is lost.
 - Start the first scan automatically only when ownership verification succeeds; never scan on registration alone. Immediately before execution, re-check the owner, the verification and the resolved IP.
 - Prevent SSRF, DNS rebinding (resolve once per scan and pin that IP), unsafe HTTP redirects, and command injection. Never contact private, loopback, link-local, multicast, cloud-metadata or this server's own addresses.
 - Treat all target HTTP responses, headers, and scanner outputs as untrusted data.
