@@ -145,7 +145,7 @@ def run_engine(monkeypatch, tmp_path, *, scan_type="standard", probes=None, tech
 def test_a_normal_scan_runs_the_quick_set_with_the_quick_time_limit(monkeypatch, tmp_path):
     result, calls = run_engine(monkeypatch, tmp_path)
     names = sorted(p.name for p in calls["templates"])
-    assert result.state == "ok" and result.detail["mode"] == "quick" and calls["timeout"] == settings.nuclei_run_seconds
+    assert result.state == "ok" and result.detail["mode"] == "quick" and settings.nuclei_run_seconds - 5 < calls["timeout"] <= settings.nuclei_run_seconds   # time left, so just under the limit
     assert names == sorted(["e1.yaml", "e2.yaml", "m1.yaml", "m2.yaml", "p1.yaml", "p3.yaml", "c1.yaml", "c2.yaml"])   # Apache was detected
     assert all(p.parent == en.TEMPLATES_DIR for p in calls["templates"])                     # only vendored files
     assert result.detail["templates"] == 8 and result.detail["templates_available"] == len(INDEX) and "requests" in result.detail and "seconds" in result.detail
@@ -153,7 +153,7 @@ def test_a_normal_scan_runs_the_quick_set_with_the_quick_time_limit(monkeypatch,
 
 def test_a_deep_scan_runs_every_template_with_the_deep_time_limit(monkeypatch, tmp_path):
     result, calls = run_engine(monkeypatch, tmp_path, scan_type="deep")
-    assert result.detail["mode"] == "deep" and calls["timeout"] == settings.nuclei_deep_run_seconds
+    assert result.detail["mode"] == "deep" and settings.nuclei_deep_run_seconds - 5 < calls["timeout"] <= settings.nuclei_deep_run_seconds
     assert sorted(p.name for p in calls["templates"]) == sorted(INDEX)
 
 
