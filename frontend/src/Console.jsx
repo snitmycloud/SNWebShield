@@ -20,6 +20,7 @@ import TrendChart from "./TrendChart.jsx";
 import AuditHistory from "./AuditHistory.jsx";
 import AlertSettings from "./AlertSettings.jsx";
 import BillingPanel, { BillingBanner, SubscriptionsPanel } from "./BillingPanel.jsx";
+import ScanHealthPanel from "./ScanHealthPanel.jsx";
 import ReportReview, { DistroDataPanel, ExploitDataPanel } from "./ReportReview.jsx";
 import WorkersPanel, { SitePricesPanel } from "./WorkersPanel.jsx";
 import Logo from "./Logo.jsx";
@@ -475,6 +476,7 @@ function AdminView({ account }) {
     <DistroDataPanel />
     <ReportReview />
     <WorkersPanel />
+    <ScanHealthPanel />
     {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
     <section className="panel table-panel"><div className="table-scroll"><table>
       <thead><tr><th>User</th><th>Role</th><th>Plan</th><th>Websites</th><th>Email confirmed</th><th>Status</th><th /></tr></thead>

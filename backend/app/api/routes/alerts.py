@@ -1,5 +1,5 @@
 """Alert settings (per account) and the admin worker-health page."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -9,7 +9,7 @@ from app.core.time import utc_now
 from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.jobs import ExecutionEvent
-from app.services import alerts, plans, worker_health
+from app.services import alerts, plans, scan_health, worker_health
 from app.services.scans import _day_start
 
 router = APIRouter(tags=["Alerts"])
@@ -54,6 +54,12 @@ def send_test_alert(account: Admin = Depends(get_current_account), db: Session =
 def worker_status(admin: Admin = Depends(require_platform_admin), db: Session = Depends(get_db)):
     """Administrator only: is each background role running (judged by the server clock)."""
     return worker_health.status(db)
+
+
+@router.get("/admin/scan-health")
+def scan_health_report(days: int = Query(default=7, ge=1, le=30), admin: Admin = Depends(require_platform_admin), db: Session = Depends(get_db)):
+    """Administrator only: scan outcomes, checks that did not finish, and failed background operations."""
+    return scan_health.report(db, days=days)
 
 
 @router.get("/admin/site-check")

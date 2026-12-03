@@ -942,3 +942,6 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 ## Failure log (3 Dec 2026)
 - Every failed background operation writes one line: time, role, operation, website id, scan id, error type (never a message, URL, body or secret). `failures-<role>.log`, rotated by size; role logs rotate while running (`test_failure_log.py`).
 - Retired heartbeat rows: `python -m app.cli.cleanup_heartbeats --apply` (audit-logged). End-to-end check: `python -m app.cli.queue_scan --domain scanme.nmap.org` (development only, test targets only, audit-logged).
+
+## Compatibility phase 4: Scan health (3 Dec 2026)
+- `GET /admin/scan-health` (administrators only) and the Admin panel (`test_scan_health.py`, `health.test.js`). Coverage box now says why an extra check was skipped.
