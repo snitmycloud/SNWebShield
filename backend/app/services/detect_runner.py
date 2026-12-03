@@ -316,13 +316,14 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
         await stage("page", lambda: visit_site(ctx, state, guard))
     state.cdn = state.cdn or cdn_module.detect(state.probes)
     ptr: list = []
+    ptr_failed = False
     name = shared_hosting.reverse_name(ctx.ip)
     if ports_ok and name:
         try:
             ptr = await detect_dns.lookup(name, "PTR")
         except Exception:
-            ptr = []      # no reverse name: nothing is assumed about the hosting
-    state.hosting = shared_hosting.detect(ptr, state.ports.open, ctx.hosting_override)
+            ptr_failed = True      # no answer: nothing is assumed about the hosting
+    state.hosting = {**shared_hosting.detect(ptr, state.ports.open, ctx.hosting_override), "reverse_names": [netio.clean_text(n, 200) for n in ptr[:4]], "lookup_failed": ptr_failed}
 
     # 3. technologies (from the pages already fetched, plus a few known files)
     pages = [p.web for p in state.probes if p.web]
@@ -380,7 +381,7 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
         await stage("exposed", exposed_step)
 
     state.notes = scan_notes.build(ctx.domain, ports_ok=ports_ok, open_ports=state.ports.open, probes=state.probes, cdn=state.cdn, steps=state.steps,
-                                    technologies=state.technologies)
+                                    technologies=state.technologies, hosting=state.hosting)
 
     # 5. DNS / email
     async def dns_step():

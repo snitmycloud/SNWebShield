@@ -937,3 +937,4 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 - Matching: unbounded ranges verify nothing, unknown system = Needs checking, component rules for every match, one finding per CVE across ports.
 - Shared hosting and platforms: host-run parts listed, not scored; owner override is audit-logged (`hosting_override`). Migration 0029.
 - New scoring model; matrix rows 4, 7, 9, 10, 13.
+- Hosting risk next to the score; caps with progress; live reverse-DNS lookup recorded. update-run.ps1: verified backup and automatic way back (`test_update_run.py`).

@@ -31,7 +31,7 @@ def test_host_parts_move_out_of_the_score_but_the_database_port_and_php_stay():
     assert [r.group for r in rows] == ["host"] * 4 + ["findings"] * 3
     assert rows[2].severity == "critical" and not rows[2].scored and rows[4].scored
     summary = scoring.summarize([r.as_dict() for r in rows])
-    assert summary["host"] == {"count": 4, "worst": "critical"} and summary["counts"]["critical"] == 0 and summary["problems"]["total"] == 3
+    assert summary["host"] == {"count": 4, "worst": "critical", "confirmed": 4, "worst_confirmed": "critical", "may_apply": 0} and summary["counts"]["critical"] == 0 and summary["problems"]["total"] == 3
 
 
 def test_nothing_moves_on_a_server_that_is_not_shared():
@@ -54,4 +54,28 @@ def test_end_of_life_findings_name_their_product_and_unconfirmed_host_items_are_
     rows[1].confidence = "possible"
     shared_hosting.apply(rows, {"shared": True})
     summary = scoring.summarize([r.as_dict() for r in rows])
-    assert summary["host"] == {"count": 2, "worst": "critical"} and summary["score"] == 100
+    assert summary["host"] == {"count": 2, "worst": "critical", "confirmed": 1, "worst_confirmed": "high", "may_apply": 1} and summary["score"] == 100
+
+
+def test_the_scan_looks_up_the_servers_reverse_name_itself(client, monkeypatch):
+    from app.services import detect_dns
+    from tests.test_findings_lifecycle import Site
+    from tests.test_site_access import BackgroundServer, http_handler
+    asked = []
+
+    async def lookup(name, rdtype):
+        if rdtype == "PTR":
+            asked.append(name)
+            return ["md-in-40.webhostbox.net."]
+        return []
+    pages = {"/": (200, {}, b"<html><body>hello</body></html>")}
+    with BackgroundServer(http_handler(pages)) as server:
+        site = Site(client, monkeypatch, pages)
+        monkeypatch.setattr(detect_dns, "lookup", lookup)
+        status, scan_id = site.full_scan(server.port)
+    from app.db.session import SessionLocal
+    from app.models.scan import Scan
+    with SessionLocal() as db:
+        hosting = db.get(Scan, scan_id).result["hosting"]
+    assert asked and asked[0].endswith(".in-addr.arpa")
+    assert hosting["provider"] == "Webhostbox" and hosting["reverse_names"] == ["md-in-40.webhostbox.net."] and hosting["lookup_failed"] is False

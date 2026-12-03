@@ -220,7 +220,7 @@ def test_scanme_style_numbers_for_a_wordpress_site_one_scored_finding_per_plugin
     result, *_ = run_engine(monkeypatch)
     other = [{"severity": "high", "confidence": "confirmed"}, {"severity": "low", "confidence": "confirmed"}]
     summary = scoring.summarize(other + [f.as_dict() for f in result.findings])
-    assert summary["counts"]["high"] == 2 and summary["counts"]["low"] == 1 and summary["score"] == 74 and summary["confirmed"] == 3      # the inventory line is Info: not counted
+    assert summary["counts"]["high"] == 2 and summary["counts"]["low"] == 1 and summary["score"] == 69 and summary["confirmed"] == 3      # the inventory line is Info: not counted
 
 
 def test_without_fresh_vulnerability_data_the_engine_says_could_not_check_and_still_lists_what_it_found(monkeypatch):

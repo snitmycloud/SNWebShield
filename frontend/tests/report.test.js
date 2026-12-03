@@ -144,9 +144,9 @@ test("a manual verification always shows when it expires", async () => {
 
 test("the score explanation says it covers only what the owner controls, and when old scans were re-scored", async () => {
   const { scoreExplanation } = await import("../src/lib/report.js");
-  const lines = scoreExplanation({ score: 74, weights: { critical: 30, high: 12, medium: 5, low: 2 }, caps: { critical: 59, high: 74, medium: 89 }, host: { count: 2, worst: "critical" }, model_note: "Scoring updated 3 Dec 2026: older scans are shown with the new model." }).join(" ");
+  const lines = scoreExplanation({ score: 74, weights: { critical: 30, high: 12, medium: 5, low: 2 }, caps: { critical: 59, high: 74, medium: 89 }, host: { count: 2, worst: "critical" }, cap_step: 5, floors: { critical: 40, high: 60, medium: 75 }, model_note: "Scoring updated 3 Dec 2026: older scans are shown with the new model." }).join(" ");
   assert.match(lines, /covers only what you control/);
-  assert.match(lines, /2 items managed by your hosting provider \(worst: Critical\) are not counted/);
+  assert.match(lines, /2 items managed by your hosting provider are not counted/);
   assert.match(lines, /updated 3 Dec 2026/);
   assert.deepEqual(scoreExplanation({ score: null, not_scored: "x" }), []);
 });
@@ -155,4 +155,12 @@ test("host-managed findings are their own group and not among the problems", asy
   const { reportGroups } = await import("../src/lib/report.js");
   const groups = reportGroups([{ fingerprint: "a", group: "host", severity: "critical", title: "a" }, { fingerprint: "b", group: "findings", severity: "low", title: "b" }]);
   assert.deepEqual([groups.host.length, groups.problems.length], [1, 1]);
+});
+
+test("the hosting risk shows the worst CONFIRMED severity and the may-apply count apart", async () => {
+  const { hostingRisk, SCORE_LABEL } = await import("../src/lib/report.js");
+  assert.equal(SCORE_LABEL, "Your score (what you control)");
+  assert.equal(hostingRisk({ host: { count: 46, confirmed: 4, worst_confirmed: "high", may_apply: 42 } }).text, "Hosting risk: High \u2013 4 confirmed issues your host must fix (42 more may apply)");
+  assert.match(hostingRisk({ host: { count: 2, confirmed: 0, may_apply: 2 } }).text, /nothing confirmed, but 2 issues/);
+  assert.equal(hostingRisk({ host: { count: 0 } }), null);
 });

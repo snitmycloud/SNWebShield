@@ -9,7 +9,8 @@ import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
 import ResolvedByDistro from "./ResolvedByDistro.jsx";
 import { distroInfo } from "./lib/distro.js";
 import { KEV_LABEL, intelInfo } from "./lib/intel.js";
-import { HOST_NOTE, hostHeading } from "./lib/report.js";
+import { HOST_NOTE, hostHeading, SCORE_LABEL } from "./lib/report.js";
+import HostingRisk from "./HostingRisk.jsx";
 import ScoreDetails from "./ScoreDetails.jsx";
 import { REPORT_DISCLAIMER, certificateView, gradeView, notScoredText, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
 
@@ -68,9 +69,10 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
 
     <div className="sw-report-summary">
       {grade ? <div className={`sw-grade ${grade.tone}`} data-testid="report-grade"><span className="sw-grade-letter">{grade.grade}</span>
-        <span className="sw-grade-score">{grade.label}</span></div> : <div className="sw-grade muted" data-testid="report-not-scored"><span className="sw-grade-letter">{"—"}</span><span className="sw-grade-score">{notScoredText(summary)}</span></div>}
+        <span className="sw-grade-score">{grade.label}</span><small>{SCORE_LABEL}</small></div> : <div className="sw-grade muted" data-testid="report-not-scored"><span className="sw-grade-letter">{"—"}</span><span className="sw-grade-score">{notScoredText(summary)}</span></div>}
       <div className="sw-report-counts">
         <h3>Findings</h3>
+        <HostingRisk summary={summary} />
         <ul>{severityRows(summary).map(row => <li key={row.level}><span className={`sw-sev sev-${row.level}`}>{row.label}</span> <b>{row.count}</b></li>)}
           <li><span className="sw-sev sev-info">Needs checking</span> <b>{summary?.needs_checking ?? 0}</b></li></ul>
         {grade?.note && <p className="sw-note-line warn"><Info size={15} />{grade.note}</p>}

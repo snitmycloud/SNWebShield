@@ -4,7 +4,7 @@ Model (updated 3 Dec 2026):
   * ONE PROBLEM PER ACTION: "update OpenSSH" is one problem however many CVEs, ports or end-of-life notices it covers; a header missing on two ports is one
     problem. Its severity is the worst inside it.
   * DIMINISHING POINTS: the first problem of a severity costs its weight, each further one half the previous (so a severity never costs more than twice its weight).
-  * CAPPED BY THE WORST: any Critical caps the score at 59, High at 74, Medium at 89.
+  * CAPPED BY THE WORST: one Critical caps the score at 59, High at 74, Medium at 89; each further one of that severity lowers the cap by 5 (floors 40, 60, 75).
 Only OPEN, CONFIRMED problems the owner controls count. "Needs checking", Info, host-managed ("Ask your hosting provider"), fixed and accepted findings do not.
 A score from a scan that did not finish is marked `incomplete`: it can only be too good, never too bad.
 """
@@ -23,6 +23,19 @@ def weights() -> dict:
 
 def caps() -> dict:
     return {"critical": settings.score_cap_critical, "high": settings.score_cap_high, "medium": settings.score_cap_medium, "low": 100}
+
+
+def floors() -> dict:
+    return {"critical": settings.score_floor_critical, "high": settings.score_floor_high, "medium": settings.score_floor_medium}
+
+
+def cap_for(severities) -> int:
+    """The best score possible: set by the worst open severity, lower for each further problem of it (fixing one always raises it, above the floor)."""
+    worst = next((level for level in SEVERITIES if level in severities), None)
+    if worst in (None, "low"):
+        return 100
+    more = sum(1 for s in severities if s == worst) - 1
+    return max(floors()[worst], caps()[worst] - settings.score_cap_step * more)
 
 
 def grade_for(score: int) -> str:
@@ -84,8 +97,7 @@ def score_of(severities) -> tuple[int, int]:
         count = sum(1 for s in severities if s == level)
         if count:
             penalty += weights()[level] * (1 - settings.score_diminish ** count) / (1 - settings.score_diminish)
-    cap = next((caps()[level] for level in SEVERITIES if level in severities), 100)
-    return max(0, min(cap, int(round(100 - penalty)))), int(round(penalty))
+    return max(0, min(cap_for(severities), int(round(100 - penalty)))), int(round(penalty))
 
 
 def summarize(findings, *, incomplete: bool = False, excluded=lambda item: False) -> dict:
@@ -94,7 +106,7 @@ def summarize(findings, *, incomplete: bool = False, excluded=lambda item: False
     needs_checking = 0
     set_aside = 0   # fixed or accepted: still listed, not counted
     problems: dict[str, str] = {}
-    host = []
+    host = []      # (severity, confirmed)
     for number, item in enumerate(findings):
         if excluded(item):
             set_aside += 1
@@ -102,7 +114,7 @@ def summarize(findings, *, incomplete: bool = False, excluded=lambda item: False
         severity, confidence = _field(item, "severity"), _field(item, "confidence")
         if _field(item, "group") == "host":
             if severity != "info":
-                host.append(severity)      # confirmed or not: it is on the list for the provider, with its severity, and never scored
+                host.append((severity, confidence == "confirmed"))      # on the list for the provider, with its severity, never scored
             continue
         if confidence != "confirmed":
             needs_checking += 1
@@ -118,7 +130,10 @@ def summarize(findings, *, incomplete: bool = False, excluded=lambda item: False
         inside = [severity for problem, severity in problems.items() if category(problem) == key]
         part = score_of(inside)[0]
         categories.append({"key": key, "label": label, "score": part, "grade": grade_for(part), "problems": len(inside)})
+    sure = [severity for severity, confirmed in host if confirmed]
+    hosting = {"count": len(host), "worst": min((s for s, _ in host), key=SEVERITIES.index) if host else None, "confirmed": len(sure),
+               "worst_confirmed": min(sure, key=SEVERITIES.index) if sure else None, "may_apply": len(host) - len(sure)}
     return {"score": score, "grade": grade_for(score), "counts": counts, "needs_checking": needs_checking,
             "confirmed": sum(counts[k] for k in SEVERITIES), "incomplete": bool(incomplete), "set_aside": set_aside, "weights": weights(), "caps": caps(),
             "penalty": penalty, "problems": {"total": len(problems), **{level: sum(1 for s in problems.values() if s == level) for level in SEVERITIES}},
-            "categories": categories, "host": {"count": len(host), "worst": min(host, key=SEVERITIES.index) if host else None}}
+            "categories": categories, "host": hosting, "cap_step": settings.score_cap_step, "floors": floors()}

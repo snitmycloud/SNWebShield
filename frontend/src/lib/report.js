@@ -20,13 +20,25 @@ export function gradeView(summary) {
 export const hostHeading = count => `Ask your hosting provider (${count})`;
 export const HOST_NOTE = "Your hosting provider runs these parts of the server, so you cannot change them yourself. They keep their severity but are not counted in your score. Send this list to your provider.";
 
+export const SCORE_LABEL = "Your score (what you control)";
+
+// What the host must fix, shown next to the score: the score leaves it out, so it must never be out of sight.
+export function hostingRisk(summary) {
+  const host = summary?.host;
+  if (!host?.count) return null;
+  const may = host.may_apply ? `${host.may_apply} more may apply` : "";
+  if (!host.confirmed) return { tone: "warn", text: `Hosting risk: nothing confirmed, but ${host.may_apply} issue${host.may_apply === 1 ? "" : "s"} on your host's side may apply` };
+  const text = `Hosting risk: ${SEVERITY_LABEL[host.worst_confirmed] || host.worst_confirmed} \u2013 ${host.confirmed} confirmed issue${host.confirmed === 1 ? "" : "s"} your host must fix`;
+  return { tone: ["critical", "high"].includes(host.worst_confirmed) ? "bad" : "warn", text: may ? `${text} (${may})` : text };
+}
+
 // How the score was worked out, in plain words. `summary` carries the weights and caps the server used.
 export function scoreExplanation(summary) {
   if (!summary || typeof summary.score !== "number" || summary.not_scored) return [];
   const w = summary.weights || {}, c = summary.caps || {}, lines = [];
   lines.push(`Each thing to fix is counted once. The first of a severity takes off ${w.critical} (Critical), ${w.high} (High), ${w.medium} (Medium) or ${w.low} (Low); each further one half as much.`);
-  lines.push(`While a Critical problem is open the score cannot be above ${c.critical}; High ${c.high}; Medium ${c.medium}. Items that need checking are not counted.`);
-  if (summary.host?.count) lines.push(`This score covers only what you control. ${summary.host.count} item${summary.host.count === 1 ? "" : "s"} managed by your hosting provider (worst: ${SEVERITY_LABEL[summary.host.worst] || summary.host.worst}) ${summary.host.count === 1 ? "is" : "are"} not counted.`);
+  lines.push(`While a Critical problem is open the score cannot be above ${c.critical}; High ${c.high}; Medium ${c.medium}. Each further problem of that severity lowers this limit by ${summary.cap_step} (not below ${summary.floors?.critical}, ${summary.floors?.high} and ${summary.floors?.medium}). Items that need checking are not counted.`);
+  if (summary.host?.count) lines.push(`This score covers only what you control. ${summary.host.count} item${summary.host.count === 1 ? "" : "s"} managed by your hosting provider ${summary.host.count === 1 ? "is" : "are"} not counted.`);
   if (summary.model_note) lines.push(summary.model_note);
   return lines;
 }

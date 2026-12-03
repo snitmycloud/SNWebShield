@@ -266,7 +266,7 @@ SNwebshield aims never to give a false clean report: a maintenance, login, error
 The app runs from `C:\SNWebShield-Run`, a second checkout that only ever holds `main` (its own Python environment, web build, `.env` and database).
 - One-time setup (no administrator): `scripts\setup-run-folder.ps1`
 - Switch the scheduled task (administrator): `C:\SNWebShield-Run\scripts\switch-to-run-folder.ps1 -Show` to preview, then without `-Show`
-- After a merge to main: `C:\SNWebShield-Run\scripts\update-run.ps1` (backs up the database, updates, rebuilds, migrates, restarts, checks health)
+- After a merge to main: `C:\SNWebShield-Run\scripts\update-run.ps1` (stops the app, makes a checked backup, updates, rebuilds, migrates, starts, checks health; on failure restores the backup and starts the previous version)
 
 After the switch the live data is the run folder's database; the editing folder keeps its own copy for development. Run status commands about the live app from `C:\SNWebShield-Run\backend`.
 

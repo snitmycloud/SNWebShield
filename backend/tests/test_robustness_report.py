@@ -115,8 +115,8 @@ def f(severity, confidence="confirmed", check=None, **more):
 
 
 @pytest.mark.parametrize("findings, score, grade", [
-    ([], 100, "A"), ([f("low")], 98, "A"), ([f("low")] * 40, 96, "A"), ([f("medium")], 89, "B"), ([f("high")], 74, "C"), ([f("high")] * 9, 74, "C"),
-    ([f("critical")], 59, "D"), ([f("critical")] * 2, 55, "D"), ([f("critical")] * 9, 40, "D"),
+    ([], 100, "A"), ([f("low")], 98, "A"), ([f("low")] * 40, 96, "A"), ([f("medium")], 89, "B"), ([f("high")], 74, "C"), ([f("high")] * 9, 60, "C"),
+    ([f("critical")], 59, "D"), ([f("critical")] * 2, 54, "D"), ([f("critical")] * 9, 40, "D"),
     ([f("critical")] * 4 + [f("high")] * 4 + [f("medium")] * 4 + [f("low")] * 4, 8, "F"),
 ])
 def test_the_score_formula_and_grade_limits(findings, score, grade):
@@ -136,7 +136,12 @@ def test_one_action_is_one_problem_and_takes_the_worst_severity():
 def test_host_managed_findings_are_listed_with_their_worst_severity_and_not_scored():
     rows = [{**f("critical"), "group": "host"}, {**f("high"), "group": "host"}, f("low")]
     result = scoring.summarize(rows)
-    assert result["score"] == 98 and result["host"] == {"count": 2, "worst": "critical"} and result["counts"]["critical"] == 0
+    assert result["score"] == 98 and result["host"]["confirmed"] == 2 and result["host"]["worst_confirmed"] == "critical" and result["counts"]["critical"] == 0
+
+
+@pytest.mark.parametrize("severity, expected", [("high", [74, 69, 64, 60, 60]), ("medium", [89, 84, 79, 75, 75]), ("critical", [59, 54, 48, 44, 40])])
+def test_the_cap_drops_for_each_further_problem_down_to_a_floor_so_fixing_one_raises_the_score(severity, expected):
+    assert [scoring.summarize([f(severity) for _ in range(n)])["score"] for n in range(1, 6)] == expected
 
 
 def test_needs_checking_and_info_never_count():

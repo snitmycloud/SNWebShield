@@ -25,7 +25,7 @@ Status: **Done** (locked by a test), **Open** (phase noted).
 A server counts as shared only on strong evidence (a known provider's reverse DNS name plus hosting services, or a control panel port); `data/hosting_providers.json` is editable and the owner can override. What the provider runs (mail, FTP, SSH, web server, MySQL software, operating system) is listed under **Ask your hosting provider**, with its severity, and not scored. An open database port and PHP stay scored.
 
 ## Score
-One problem per thing to fix; the first of a severity takes off 30/12/5/2, each further one half as much; an open Critical, High or Medium caps the score at 59, 74 or 89. Weights and caps are settings. Older scans are shown with this model and say "Scoring updated 3 Dec 2026".
+One problem per thing to fix; the first of a severity takes off 30/12/5/2, each further one half as much; an open Critical, High or Medium caps the score at 59, 74 or 89, and each further problem of that severity lowers the cap by 5 (floors 40, 60, 75), so fixing one raises the score. The score is labelled *Your score (what you control)* and the *Hosting risk* line sits next to it. Weights and caps are settings. Older scans are shown with this model and say "Scoring updated 3 Dec 2026".
 
 ## When is there no score?
 When the **Website page** step or the **Open ports** step is "could not check". Counts and findings are still shown; no score or grade, and no point on the score trend.

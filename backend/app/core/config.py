@@ -153,6 +153,11 @@ class Settings(BaseSettings):
     score_cap_critical: int = Field(default=59, ge=0, le=100)
     score_cap_high: int = Field(default=74, ge=0, le=100)
     score_cap_medium: int = Field(default=89, ge=0, le=100)
+    # Each further problem of the worst severity lowers its cap by this much, never below that severity's floor (the next band down).
+    score_cap_step: int = Field(default=5, ge=0, le=50)
+    score_floor_critical: int = Field(default=40, ge=0, le=100)
+    score_floor_high: int = Field(default=60, ge=0, le=100)
+    score_floor_medium: int = Field(default=75, ge=0, le=100)
     grade_a_min: int = Field(default=90, ge=0, le=100)
     grade_b_min: int = Field(default=75, ge=0, le=100)
     grade_c_min: int = Field(default=60, ge=0, le=100)

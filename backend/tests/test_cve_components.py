@@ -143,13 +143,13 @@ def test_scanme_the_eight_applicable_unpatched_cves_become_one_grouped_high_find
     assert result.detail["components"] == {"client": 4, "configured": 4, "not_applicable": 1, "grouped_products": {"openssh": 8}}
 
 
-def test_scanme_numbers_seven_confirmed_problems_and_score_70(monkeypatch):
+def test_scanme_numbers_seven_confirmed_problems_and_score_64(monkeypatch):
     result = run_scanme(monkeypatch)
     other = [{"severity": s, "confidence": "confirmed"} for s in ("high", "high", "medium", "low", "low", "low", "info", "info")]      # the stored scan's non-CVE findings
     summary = scoring.summarize(other + [f.as_dict() for f in result.findings])
     assert summary["counts"] == {"critical": 0, "high": 3, "medium": 1, "low": 3, "info": 2}
     assert summary["confirmed"] == 7
-    assert summary["score"] == 70
+    assert summary["score"] == 64
     assert summary["grade"] == "C"      # 60 and above is C (A 90, B 75, C 60, D 40)
     assert summary["needs_checking"] == 8      # the eight single CVEs, listed but not scored
 

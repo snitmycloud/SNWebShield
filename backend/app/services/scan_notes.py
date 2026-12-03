@@ -5,7 +5,7 @@ Built only from what the scan already collected. A note explains a limitation; i
 from app.services import cdn as cdn_module, pacer as pacing, scanner_identity, web_page
 
 
-def build(domain: str, *, ports_ok: bool, open_ports, probes, cdn: dict | None, steps: dict | None = None, technologies=()) -> list[dict]:
+def build(domain: str, *, ports_ok: bool, open_ports, probes, cdn: dict | None, steps: dict | None = None, technologies=(), hosting: dict | None = None) -> list[dict]:
     steps = steps or {}
     notes = []
     if cdn:
@@ -37,6 +37,9 @@ def build(domain: str, *, ports_ok: bool, open_ports, probes, cdn: dict | None, 
             f"Your server refused {exposed['refused']} of the addresses we tried (403 or 401). We could not look at them, so they are not counted as checked.")})
     if page.get("login_page"):
         notes.append({"kind": "login", "tone": "info", "text": "Your website shows a login page first. That page was checked; pages behind the login were not checked."})
+    if (hosting or {}).get("lookup_failed") and not hosting.get("shared"):
+        notes.append({"kind": "hosting", "tone": "info", "text": (
+            "We could not look up who runs your server, so nothing was moved to your hosting provider's list. If you use shared hosting, say so on the findings page.")})
     names = [t.get("name") for t in technologies or []]
     framework = next((n for n in ("Next.js", "React", "Angular", "Vue") if n in names), None)
     if framework:

@@ -564,3 +564,4 @@ tbody tr:last-child td{border-bottom:0}
 
 .sw-score-details{margin-top:10px}
 .sw-score-cats{list-style:none;padding:0;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:6px 18px}
+.sw-hosting-risk{display:block;font-size:.85rem;margin-top:4px}
