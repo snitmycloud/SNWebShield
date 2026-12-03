@@ -46,7 +46,7 @@ def report(db, days: int = 7, now=None, recent_limit: int = 15) -> dict:
         for name, step in (result.get("steps") or {}).items():
             if step.get("state") not in UNFINISHED or step.get("reason") in BY_DESIGN:
                 continue
-            reason = step.get("reason") or "unknown"
+            reason = step.get("reason") or (f"could not test: {', '.join(str(x)[:60] for x in step['unchecked'][:4])}" if step.get("unchecked") else "no reason recorded")
             checks.setdefault(name, Counter())[reason] += 1
             unfinished.append(coverage.LABELS.get(name, name))
         if scan.status in ("incomplete", "refused"):
@@ -63,7 +63,7 @@ def report(db, days: int = 7, now=None, recent_limit: int = 15) -> dict:
         "duration_seconds": {"median": _median(durations), "longest": max(durations, default=None)},
         "outcomes": [{"status": s, "code": c, "count": n} for (s, c), n in codes.most_common()],
         "checks": sorted(({"step": name, "label": coverage.LABELS.get(name, name), "count": sum(reasons.values()),
-                           "reasons": [{"code": r, "text": coverage.reason_words(r), "count": n} for r, n in reasons.most_common(3)]}
+                           "reasons": [{"code": r, "text": r if " " in r else coverage.reason_words(r), "count": n}      # a sentence is already readable; a code is translated for r, n in reasons.most_common(3)]}
                           for name, reasons in checks.items()), key=lambda r: (-r["count"], r["step"])),
         "recent": recent, "stuck_queued": len(stuck), "completed_without_score": no_point,
         "failures": failure_log.summary(days=days, now=now),
