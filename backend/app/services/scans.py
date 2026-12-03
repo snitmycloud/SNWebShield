@@ -21,6 +21,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.models.watch import ScoreHistory
 from app.core import failure_log
 from app.services import scoring
 from app.core.config import settings
@@ -475,22 +476,68 @@ def _after_full_scan(db, scan_id: str) -> None:
         db.rollback()
         failure_log.record("scan-worker", "update_finding_states", error, scan_id=scan_id)
     # Each of these is separate: one failing must not stop the others, and none may spoil the finished scan.
-    for step in ("record_score", "send_alerts"):
+    _record_trend_point(db, scan_id)
+    try:
+        scan = db.get(Scan, scan_id)
+        if scan is not None and scan.scan_type != "recheck" and scan.status in ("completed", "incomplete"):
+            from app.services import alerts
+            alerts.after_scan(db, scan)
+            alerts.kev_after_scan(db, scan)
+            db.commit()
+    except Exception as error:
+        db.rollback()
+        failure_log.record("scan-worker", "send_alerts", error, scan_id=scan_id)
+
+
+TREND_ATTEMPTS = 3
+
+
+def _record_trend_point(db, scan_id: str) -> bool:
+    """The score trend point, recorded as the scan finishes. A failure (usually a busy database) is tried again, and EVERY failed attempt is logged."""
+    from app.services import score_history
+    website_id = None
+    for attempt in range(1, TREND_ATTEMPTS + 1):
         try:
             scan = db.get(Scan, scan_id)
-            if scan is None or scan.scan_type == "recheck" or scan.status not in ("completed", "incomplete"):
-                return
-            if step == "record_score":
-                from app.services import score_history
-                score_history.record(db, scan)
-            else:
-                from app.services import alerts
-                alerts.after_scan(db, scan)
-                alerts.kev_after_scan(db, scan)
+            if scan is None:
+                return False
+            website_id = scan.website_id
+            score_history.record(db, scan)      # None, with nothing to record, for a recheck or a scan that did not see the website
+            db.commit()
+            return True
+        except Exception as error:
+            db.rollback()
+            failure_log.record("scan-worker", "record_score", error, website_id=website_id, scan_id=scan_id)
+            if attempt < TREND_ATTEMPTS:
+                time.sleep(0.5 * attempt)
+    return False
+
+
+BACKFILL_DONE = "score_trend_backfilled"
+
+
+def backfill_trend_once(db) -> int | None:
+    """Once per database: record the missing trend points of old finished scans. Returns how many, or None when it had already been done.
+    A scan that fails is logged and the backfill is NOT marked done, so it is tried again at the next start."""
+    from app.services import score_history
+    if db.scalar(select(ExecutionEvent.id).where(ExecutionEvent.action == BACKFILL_DONE).limit(1)):
+        return None
+    have = set(db.scalars(select(ScoreHistory.scan_id)))
+    ids = [i for i in db.scalars(select(Scan.id).where(Scan.scan_type != "recheck", Scan.status.in_(score_history.FINISHED))) if i not in have]
+    added, failed = 0, 0
+    for scan_id in ids:
+        try:
+            if score_history.record(db, db.get(Scan, scan_id), use_states=False) is not None:
+                added += 1
             db.commit()
         except Exception as error:
             db.rollback()
-            failure_log.record("scan-worker", step, error, scan_id=scan_id)
+            failed += 1
+            failure_log.record("scan-worker", "backfill_score", error, scan_id=scan_id)
+    if not failed:
+        engine.event(db, BACKFILL_DONE, detail={"added": added})
+        db.commit()
+    return added
 
 
 def _conclude_recheck(db, scan_id, token, website_id, state, guard) -> str:
@@ -661,6 +708,7 @@ class Worker:
             failure_log.record("scan-worker", "nuclei_selftest", error)   # a failed or crashed self-test simply leaves the engine off
 
     operation = "tick"      # what tick() is doing now, for the failure log
+    backfilled = False
 
     def tick(self):
         from app.db.session import SessionLocal
@@ -670,6 +718,13 @@ class Worker:
             db.commit()
             self.operation = "recover_expired_scans"
             recover_expired(db)
+        if not self.backfilled:
+            self.backfilled = True      # one try per start; the database remembers when it is done
+            try:
+                with SessionLocal() as db:
+                    backfill_trend_once(db)
+            except Exception as error:
+                failure_log.record("scan-worker", "backfill_score", error)
         try:   # accepted risks whose period ended go back to Open (and are audit-logged)
             from app.services import finding_states
             with SessionLocal() as db:

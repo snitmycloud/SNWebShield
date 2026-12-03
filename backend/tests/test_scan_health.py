@@ -50,4 +50,5 @@ def test_outcomes_unfinished_checks_and_failures_are_counted_for_the_period(clie
 
 def test_the_coverage_box_says_why_an_extra_check_was_skipped():
     box = coverage.build({"steps": {"ports": {"state": "ok", "scanned": 1}, "page": {"state": "ok", "host": "a.example"}, "nuclei": {"state": "skipped", "reason": "test_target"}}})
-    assert box["not_checked"][-1]["detail"] == "not run on SNwebshield's test targets"
+    assert box["not_applicable"][-1]["detail"] == "extra template checks are not run on test targets"
+    assert not [x for x in box["not_checked"] if x["key"] == "nuclei"]

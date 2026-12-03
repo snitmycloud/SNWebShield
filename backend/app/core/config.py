@@ -94,6 +94,8 @@ class Settings(BaseSettings):
     # A SECOND resolver tried on the retry (plain DNS, never DNS-over-HTTPS). Comma-separated; empty = only this machine's resolvers.
     scan_dns_fallback_resolvers: str = "1.1.1.1,9.9.9.9"
     crtsh_timeout_seconds: float = Field(default=6.0, ge=1, le=15)           # short: never holds up the scan
+    crtsh_retry_seconds: float = Field(default=2.0, ge=0, le=30)             # wait before the one retry
+    subdomain_cache_days: int = Field(default=7, ge=1, le=30)                # how long the last good answer may be shown, with its date
     # How often a running scan re-reads the website, owner and verification, so it can stop cleanly (seconds).
     scan_guard_poll_seconds: float = Field(default=1.0, ge=0.2, le=10)
     # Extra addresses of this server (comma-separated) that a scan must never target, on top of its own

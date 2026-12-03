@@ -59,6 +59,7 @@ def no_internet(monkeypatch, tmp_path):
     monkeypatch.setattr(distro_data, "_spawn", no_process)
     monkeypatch.setattr(netio, "open_connection", loopback_only)
     monkeypatch.setattr(detect_dns, "lookup", no_dns)
+    monkeypatch.setattr(settings, "crtsh_retry_seconds", 0)
     monkeypatch.setattr(settings, "log_folder", str(tmp_path / "logs"))
     monkeypatch.setattr(detect_subdomains, "fetch", no_crtsh)
     monkeypatch.setattr(settings, "scan_ports_per_second", 1_000_000)  # tests are not rate-limited unless they say so

@@ -945,3 +945,6 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 
 ## Compatibility phase 4: Scan health (3 Dec 2026)
 - `GET /admin/scan-health` (administrators only) and the Admin panel (`test_scan_health.py`, `health.test.js`). Coverage box now says why an extra check was skipped.
+
+## After phase 4 (3 Dec 2026)
+- Trend point retried and logged; missing points backfilled once by the scan worker (`score_trend_backfilled`). Test targets show extra template checks as Not applicable. Subdomain list: one retry, then the last good answer (7 days) with its date (`test_next_fixes.py`).

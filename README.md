@@ -276,3 +276,6 @@ The score counts each thing to fix once and covers only what you control. Parts 
 ## Logs
 The Admin page's **Scan health** panel summarises the last 7 days: outcomes, checks that did not finish and top errors per operation.
 In `~/SNWebShield-Private/logs`: each role has `<role>.log`, and `failures-<role>.log` lists every failed background operation (time, operation, website id, scan id, error type only). Both rotate by size.
+
+## Subdomain list
+From crt.sh, retried once; if it still fails, the last good answer (up to 7 days old) is shown with its date. Only the domain name is sent.
