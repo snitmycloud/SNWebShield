@@ -22,7 +22,7 @@ from app.services.x509_lite import parse_certificate
 WEB_PORTS = {80, 81, 443, 591, 3000, 5000, 8000, 8008, 8080, 8081, 8088, 8443, 8888, 9000, 9090, 9443, 10443}
 KEPT_HEADERS = (
     "server", "x-powered-by", "x-aspnet-version", "x-aspnetmvc-version", "x-generator", "via", "x-drupal-cache",
-    "x-shopid", "x-shopify-stage", "x-wix-request-id", "cf-ray", "x-served-by", "content-type", "location",
+    "x-shopid", "x-shopify-stage", "x-wix-request-id", "x-nextjs-cache", "host-header", "cf-ray", "x-served-by", "content-type", "location",
     "strict-transport-security", "content-security-policy", "x-frame-options", "x-content-type-options",
     "referrer-policy", "permissions-policy", "access-control-allow-origin", "access-control-allow-credentials",
 )

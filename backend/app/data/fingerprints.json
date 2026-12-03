@@ -46,6 +46,15 @@
       {"where": "header", "name": "x-wix-request-id", "pattern": "."},
       {"where": "meta", "name": "generator", "pattern": "Wix\\.com"},
       {"where": "html", "pattern": "static\\.wixstatic\\.com"}]},
+    {"name": "Squarespace", "category": "Website builder", "rules": [
+      {"where": "header", "name": "server", "pattern": "^Squarespace"},
+      {"where": "html", "pattern": "static1\\.squarespace\\.com"}]},
+    {"name": "WordPress.com", "category": "Website builder", "rules": [
+      {"where": "header", "name": "host-header", "pattern": "wordpress\\.com"}]},
+    {"name": "Next.js", "category": "JavaScript framework", "rules": [
+      {"where": "header", "name": "x-powered-by", "pattern": "Next\\.js"},
+      {"where": "header", "name": "x-nextjs-cache", "pattern": "."},
+      {"where": "html", "pattern": "id=\"__NEXT_DATA__\"|/_next/static/"}]},
     {"name": "jQuery", "category": "JavaScript library", "rules": [
       {"where": "script", "pattern": "jquery", "version": "jquery[-.@/](\\d+\\.\\d+(?:\\.\\d+)?)"},
       {"where": "script", "pattern": "jquery", "version": "jquery/(\\d+\\.\\d+(?:\\.\\d+)?)/"}]},

@@ -146,6 +146,9 @@ def verify(version: str, advisory: dict) -> tuple[bool | None, dict | None]:
     """(True, range) if our own comparison says the version is inside an affected range; (False|None, None) otherwise."""
     result = False
     for rng in advisory.get("ranges") or []:
+        if not any(rng.get(k) for k in ("exact", "start_including", "start_excluding", "end_including", "end_excluding")):
+            result = None      # "every version", with no first fixed one: usually an old or incomplete record. It cannot confirm anything.
+            continue
         if rng.get("exact"):
             answer = versions.compare(version, rng["exact"])
             answer = None if answer is None else answer == 0
@@ -190,11 +193,17 @@ def advisory_outcome(item: identify_items.Item, advisory: dict, *, stale_at: dat
         reasons.append("distro")
     if item.proxy:
         reasons.append("proxy")
+    unknown_system = item.ecosystem == "cpe" and item.key in distro.PACKAGES and not item.family
+    if unknown_system:
+        reasons.append("distro_unknown")
     caveat = distro.caveat(item.family, item.key, item.display, item.version, proxy=item.proxy)
     if ok is not True:
         reasons.append("range_not_verified")
         caveat = caveat or (f"We could not verify against {advisory['source'].upper()}'s data that version {item.version} is inside the "
                             "affected range, so please check the details before acting on this.")
+    if unknown_system:
+        caveat = ((caveat + " ") if caveat else "") + (f"Your server does not say which operating system build of {item.display} it runs. Linux distributions often fix security "
+                                                     "problems without changing the version number, so the version alone cannot confirm these. Ask your host or check the package's change log.")
     if advisory.get("disputed"):
         reasons.append("disputed")
         caveat = (caveat + " " if caveat else "") + "This issue is disputed by the software's maker, so it may not apply."
@@ -225,7 +234,7 @@ def advisory_outcome(item: identify_items.Item, advisory: dict, *, stale_at: dat
             caveat = ((caveat + " ") if caveat else "") + (f"Ubuntu fixed this in package version {dv.fixed_in}" + (" (only for Ubuntu Pro, ESM)" if dv.fixed_by_pro else "") +
                                                           f". Your server does not show its exact package version. On the server run `apt-cache policy {binary}`: "
                                                           f"version {dv.fixed_in} or newer means it is fixed.")
-    confident = not any(r in reasons for r in ("distro", "proxy", "range_not_verified", "disputed", "needs_other_component", "unscored"))
+    confident = not any(r in reasons for r in ("distro", "distro_unknown", "proxy", "range_not_verified", "disputed", "needs_other_component", "unscored"))
     first_fixed = (matched or {}).get("end_excluding") or next((r.get("end_excluding") for r in advisory.get("ranges", []) if r.get("end_excluding")), None)
     ranged = versions.describe_range(**{k: (matched or {}).get(k) for k in ("start_including", "start_excluding", "end_including", "end_excluding")},
                                      exact=(matched or {}).get("exact")) if matched else None
@@ -287,6 +296,40 @@ def fold_into_group(item: identify_items.Item, finding: Finding, dv, decision) -
     return {"cve": finding.cve_id, "severity": finding.severity, "cvss_score": finding.cvss_score, "status": dv.status, "fixed_in": dv.fixed_in, "pro_only": dv.fixed_by_pro,
             "component": decision.component if decision else None, "label": decision.label if decision else "", "feature": decision.feature if decision else "",
             "source": decision.source if decision else "", "reason": decision.reason if decision else "", "matched": decision.matched if decision else ""}
+
+
+def label_component(item: identify_items.Item, finding: Finding, decision) -> None:
+    """A CVE about a client tool, or about a feature that must be configured, is never confirmed from outside: "Needs checking", with the label."""
+    text = (f"It is about {decision.feature}, which is installed on the server but is not the service people reach from the internet." if decision.component == "client"
+            else f"It only applies if {decision.feature} is configured, which we cannot see from outside.")
+    finding.confidence = "possible"
+    finding.details["component"] = decision.as_details()
+    finding.details["setup"] = {"label": decision.label, "conditions": [], "text": text}
+    finding.details["reasons"] = list(finding.details.get("reasons", [])) + ["client_side" if decision.component == "client" else "needs_feature_configured"]
+    finding.caveat = (text + " " + (finding.caveat or "")).strip()
+
+
+def merge_ports(items: list) -> tuple[list, dict]:
+    """The same software and version on several ports is ONE thing to fix: keep the lowest port's item and remember the others.
+    Returns (items, {(key, version, family): [ports]})."""
+    kept, ports = {}, {}
+    for item in sorted(items, key=lambda i: (i.port is None, i.port or 0)):
+        slot = (item.ecosystem, item.key, item.version, item.family, item.proxy)
+        if slot not in kept:
+            kept[slot] = item
+        if item.port is not None:
+            ports.setdefault(slot, []).append(item.port)
+    order = {id(i): n for n, i in enumerate(items)}
+    result = sorted(kept.values(), key=lambda i: order[id(i)])
+    return result, {id(kept[slot]): sorted(set(found)) for slot, found in ports.items()}
+
+
+def note_ports(finding: Finding, ports: list) -> None:
+    if len(ports) < 2:
+        return
+    listed = ", ".join(str(p) for p in ports)
+    finding.details["ports"] = ports
+    finding.evidence = f"{(finding.evidence or '').rstrip()} It runs on ports {listed}; this is counted once.".strip()
 
 
 def group_finding(item: identify_items.Item, entries: list[dict], listed: set, dv) -> Finding:
@@ -388,7 +431,7 @@ class VulnerabilityEngine(engines.Engine):
     async def run(self, ctx, state, guard) -> engines.EngineResult:
         sessions = _sessions(ctx)
         deadline = vuln_sources._monotonic() + settings.scan_identify_budget_seconds
-        items = identify_items.collect(ctx.domain, state.probes, state.technologies)
+        items, ports_of = merge_ports(identify_items.collect(ctx.domain, state.probes, state.technologies))
         found: list[Finding] = []
         failed, checked, stale = [], 0, 0
         dropped = relabelled = 0   # CVEs left out because their conditions do not hold / kept under "applies only in specific setups"
@@ -461,6 +504,11 @@ class VulnerabilityEngine(engines.Engine):
                     unpatched.append(fold_into_group(item, finding, dv, decision))
                     if decision is not None and decision.component in ("client", "configured"):
                         components[decision.component] += 1
+                elif decision is not None and decision.component in ("client", "configured"):
+                    label_component(item, finding, decision)
+                    components[decision.component] += 1
+                    if dv is not None and dv.status == "fix_exists_version_unknown":
+                        distro_summary["version_unknown"] += 1
                 elif dv is not None and dv.status == "fix_exists_version_unknown":
                     distro_summary["version_unknown"] += 1
                 elif resolution is not None and resolution.detected is not None and (dv is None or dv.status == "unknown"):
@@ -470,11 +518,15 @@ class VulnerabilityEngine(engines.Engine):
             listed = await engines.run_blocking(_listed_on_kev, sessions, [f.cve_id for f in kept])
             kept = [f for f in kept if f.cve_id in listed] + [f for f in kept if f.cve_id not in listed]
             limit = max(MAX_PER_ITEM, len(listed))
+            for finding in kept:
+                note_ports(finding, ports_of.get(id(item), []))
             found += kept[:limit]
             if len(kept) > limit:
                 found.append(more_not_shown_finding(item, len(kept) - limit))
             if unpatched:
-                found.append(group_finding(item, unpatched, listed, resolution.detected if resolution is not None else None))
+                grouped = group_finding(item, unpatched, listed, resolution.detected if resolution is not None else None)
+                note_ports(grouped, ports_of.get(id(item), []))
+                found.append(grouped)
                 components["grouped_products"][item.key] = len(unpatched)
             publish = getattr(state, "publish", None)
             if publish is not None:

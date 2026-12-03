@@ -352,7 +352,7 @@ def test_all_three_fields_are_required_and_a_short_vague_reason_is_refused(clien
     for body in ({"reason": REASON}, {"owner_name": OWNER, "reason": REASON}, {"owner_name": OWNER, "consent_method": "email"}, {}):
         assert client.post(url, headers=admin, json=body).status_code == 422
     assert verify_manually(client, admin, site["id"], "Owner agreed by mai").status_code == 422      # 19 characters
-    assert verify_manually(client, admin, site["id"], "Owner agreed by mail").status_code == 200     # exactly 20 characters, and it says something
+    assert verify_manually(client, admin, site["id"], "Owner agreed by mail on Monday").status_code == 200     # exactly 20 characters, and it says something
 
 
 @pytest.mark.parametrize("consent", ["email", "written_letter", "in_person"])
@@ -422,3 +422,40 @@ def test_the_audit_history_hides_fields_it_does_not_list(client):
         db.commit()
     body = client.get(f"{W}/{site['id']}/audit", headers=admin).text
     assert "should-not-appear" not in body and "password" not in body
+
+
+@pytest.mark.parametrize("reason", ["I am the owner of the company and I allow this scan today", "i am agreed to admin only for this website now", "Admin-only, requested by the shop manager today",
+                                    "this is just a test of the scanning feature", "demo only, nothing else to say here today", "Owner agreed by mail", "asdfg hjkl qwrt zxcv bnm qqq www"])
+def test_more_placeholder_reasons_are_refused_and_five_real_words_are_required(reason):
+    from app.services import ownership
+    assert ownership.manual_details_problem("Asha Rao", "email", reason)[0] == "reason"
+
+
+def test_a_real_reason_of_five_words_or_more_is_accepted():
+    from app.services import ownership
+    for reason in ("Asha Rao emailed on 26 Nov to allow a scan", "Owner agreed by mail on Monday", "allow the scan for the customer demo on Friday"):
+        assert ownership.manual_details_problem("Asha Rao", "email", reason) is None, reason
+
+
+def test_production_refuses_manual_verification_hides_the_button_and_ends_earlier_ones(client, monkeypatch):
+    from app.core import environment
+    from app.db.session import SessionLocal
+    from app.models.website import Website
+    from app.services import ownership
+    from account_helpers import account_headers
+    _, _, admin = account_headers(client, role="admin")
+    site = client.post("/api/v1/websites", headers=admin, json={"domain": "prod.example.org"}).json()
+    body = {"owner_name": "Asha Rao", "consent_method": "email", "reason": "Asha Rao emailed on Monday to allow a scan"}
+    assert client.post(f"/api/v1/websites/{site['id']}/verify-manual", headers=admin, json=body).status_code == 200
+    with SessionLocal() as db:
+        assert ownership.has_valid_verification(db, db.get(Website, site["id"]))
+    monkeypatch.setattr(environment, "is_production", lambda: True)
+    listed = client.get(f"/api/v1/websites/{site['id']}", headers=admin).json()
+    assert listed["can_verify_manually"] is False
+    refused = client.post(f"/api/v1/websites/{site['id']}/verify-manual", headers=admin, json=body)
+    assert refused.status_code == 403 and "switched off in production" in refused.text
+    with SessionLocal() as db:
+        row = db.get(Website, site["id"])
+        assert not ownership.has_valid_verification(db, row)      # no scan, uptime check or schedule will touch it
+        ownership.expire_manual(row)
+        assert row.verification_status == "lost" and "production" in row.verification_result["message"]

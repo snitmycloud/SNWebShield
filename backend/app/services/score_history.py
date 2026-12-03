@@ -20,7 +20,8 @@ def _score(db, scan: Scan, states: dict) -> dict:
     def set_aside(item):
         state = states.get(item["fingerprint"])
         return bool(state and (state.status in finding_states.SET_ASIDE or finding_states.accepted_active(state, now)))
-    return scoring.summarize([{"severity": r.severity, "confidence": r.confidence, "group": r.group, "fingerprint": r.fingerprint} for r in rows],
+    return scoring.summarize([{"severity": r.severity, "confidence": r.confidence, "group": r.group, "fingerprint": r.fingerprint, "check_id": r.check_id, "title": r.title,
+                               "you_have": r.you_have} for r in rows],
                              incomplete=scan.status == "incomplete", excluded=set_aside)
 
 
@@ -51,5 +52,12 @@ def trend(db, website_id: int, limit: int = 60) -> list[dict]:
     if missing:
         db.commit()
     rows = list(db.scalars(select(ScoreHistory).where(ScoreHistory.website_id == website_id).order_by(ScoreHistory.scored_at.desc()).limit(limit)))
-    return [{"scan_id": r.scan_id, "at": as_utc(r.scored_at).isoformat(), "score": r.score, "grade": r.grade, "incomplete": r.incomplete,
-             "counts": r.counts} for r in reversed(rows)]
+    out = []
+    for row in reversed(rows):
+        score, grade = row.score, row.grade
+        scan = db.get(Scan, row.scan_id)
+        if scan is not None and (scan.result or {}).get("score_model") != scoring.MODEL:      # old model: shown with the current one (the stored row is not changed)
+            now_summary = _score(db, scan, {})
+            score, grade = now_summary["score"], now_summary["grade"]
+        out.append({"scan_id": row.scan_id, "at": as_utc(row.scored_at).isoformat(), "score": score, "grade": grade, "incomplete": row.incomplete, "counts": row.counts})
+    return out

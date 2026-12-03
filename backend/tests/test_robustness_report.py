@@ -110,36 +110,56 @@ def test_no_answering_ports_is_explained_only_when_the_port_step_worked():
 
 # --- score and grade (spec section 7) ----------------------------------------------------------------------------------------------------
 
-def f(severity, confidence="confirmed"):
-    return {"severity": severity, "confidence": confidence, "group": "findings" if confidence == "confirmed" else "needs_checking"}
+def f(severity, confidence="confirmed", check=None, **more):
+    return {"severity": severity, "confidence": confidence, "group": "findings" if confidence == "confirmed" else "needs_checking", "check_id": check, **more}
 
 
 @pytest.mark.parametrize("findings, score, grade", [
-    ([], 100, "A"), ([f("low")], 99, "A"), ([f("high")], 90, "A"), ([f("high"), f("low")], 89, "B"), ([f("critical")], 75, "B"),
-    ([f("critical"), f("low")], 74, "C"), ([f("critical"), f("high")], 65, "C"), ([f("critical"), f("high"), f("medium")], 61, "C"),
-    ([f("critical"), f("high"), f("medium"), f("low")], 60, "C"), ([f("critical"), f("critical")], 50, "D"), ([f("critical"), f("critical"), f("high")], 40, "D"),
-    ([f("critical")] * 2 + [f("high")] * 2, 30, "F"), ([f("critical")] * 5, 0, "F"), ([f("critical")] * 9, 0, "F"),
+    ([], 100, "A"), ([f("low")], 98, "A"), ([f("low")] * 40, 96, "A"), ([f("medium")], 89, "B"), ([f("high")], 74, "C"), ([f("high")] * 9, 60, "C"),
+    ([f("critical")], 59, "D"), ([f("critical")] * 2, 54, "D"), ([f("critical")] * 9, 40, "D"),
+    ([f("critical")] * 4 + [f("high")] * 4 + [f("medium")] * 4 + [f("low")] * 4, 8, "F"),
 ])
 def test_the_score_formula_and_grade_limits(findings, score, grade):
     result = scoring.summarize(findings)
     assert (result["score"], result["grade"]) == (score, grade)
 
 
+def test_one_action_is_one_problem_and_takes_the_worst_severity():
+    rows = [f("medium", check="cve:CVE-1", you_have="OpenSSH 8.9"), f("critical", check="cve:CVE-2", you_have="OpenSSH 8.9"),
+            f("high", check="eol:product:openssh-8", title="x"), f("high", check="port:3306"), f("low", check="headers:hsts"), f("low", check="headers:hsts")]
+    result = scoring.summarize(rows)
+    assert result["problems"] == {"total": 3, "critical": 1, "high": 1, "medium": 0, "low": 1} and result["confirmed"] == 6
+    parts = {c["key"]: (c["problems"], c["score"]) for c in result["categories"]}
+    assert parts == {"software": (1, 59), "services": (1, 74), "web": (1, 98), "wordpress": (0, 100)}
+
+
+def test_host_managed_findings_are_listed_with_their_worst_severity_and_not_scored():
+    rows = [{**f("critical"), "group": "host"}, {**f("high"), "group": "host"}, f("low")]
+    result = scoring.summarize(rows)
+    assert result["score"] == 98 and result["host"]["confirmed"] == 2 and result["host"]["worst_confirmed"] == "critical" and result["counts"]["critical"] == 0
+
+
+@pytest.mark.parametrize("severity, expected", [("high", [74, 69, 64, 60, 60]), ("medium", [89, 84, 79, 75, 75]), ("critical", [59, 54, 48, 44, 40])])
+def test_the_cap_drops_for_each_further_problem_down_to_a_floor_so_fixing_one_raises_the_score(severity, expected):
+    assert [scoring.summarize([f(severity) for _ in range(n)])["score"] for n in range(1, 6)] == expected
+
+
 def test_needs_checking_and_info_never_count():
     result = scoring.summarize([f("critical", "possible")] * 50 + [f("info")] * 20 + [f("medium")])
-    assert result["score"] == 96 and result["counts"]["info"] == 20 and result["needs_checking"] == 50 and result["confirmed"] == 1
+    assert result["score"] == 89 and result["counts"]["info"] == 20 and result["needs_checking"] == 50 and result["confirmed"] == 1
 
 
 def test_weights_and_limits_come_from_settings(monkeypatch):
-    monkeypatch.setattr(settings, "score_weight_high", 20)
+    monkeypatch.setattr(settings, "score_weight_low", 20)
     monkeypatch.setattr(settings, "grade_a_min", 95)
-    result = scoring.summarize([f("high")])
-    assert result["score"] == 80 and result["grade"] == "B" and result["weights"]["high"] == 20
+    result = scoring.summarize([f("low")])
+    assert result["score"] == 80 and result["grade"] == "B" and result["weights"]["low"] == 20
 
 
 def test_the_spec_weights_are_the_defaults():
-    assert scoring.weights() == {"critical": 25, "high": 10, "medium": 4, "low": 1}
-    assert [scoring.grade_for(s) for s in (100, 90, 89, 75, 74, 60, 59, 40, 39, 0)] == list("AABBCCDDFF")
+    assert scoring.weights() == {"critical": 30, "high": 12, "medium": 5, "low": 2}
+    assert scoring.caps() == {"critical": 59, "high": 74, "medium": 89, "low": 100}
+    assert (settings.grade_a_min, settings.grade_b_min, settings.grade_c_min, settings.grade_d_min) == (90, 75, 60, 40)
 
 
 def test_an_incomplete_scan_is_marked_so():

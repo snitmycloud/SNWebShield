@@ -44,7 +44,7 @@ def compare(db, scan: Scan) -> dict:
     unchanged = [_brief(r) for fp, r in now_rows.items() if fp in old_rows]
     fixed, unsure, blocked = [], [], []
     for fp, row in old_rows.items():
-        if fp in now_rows:
+        if fp in now_rows or finding_states.merged_away(now_rows.values(), row.check_id, row.location):
             continue
         group = fixed if finding_states.step_finished_ok(steps, row.check_id, row.location) else blocked if finding_states.access_blocked(steps, row.check_id) else unsure
         group.append(_brief(row))

@@ -144,10 +144,20 @@ class Settings(BaseSettings):
     monitor_domain_allowlist: str = ""
 
     # --- Score and grade (spec section 7): start at 100, subtract per open confirmed finding ---
-    score_weight_critical: int = Field(default=25, ge=0, le=100)
-    score_weight_high: int = Field(default=10, ge=0, le=100)
-    score_weight_medium: int = Field(default=4, ge=0, le=100)
-    score_weight_low: int = Field(default=1, ge=0, le=100)
+    # Points for the FIRST problem of each severity; each further one costs `score_diminish` times the previous. The cap is the best score possible while one is open.
+    score_weight_critical: int = Field(default=30, ge=0, le=100)
+    score_weight_high: int = Field(default=12, ge=0, le=100)
+    score_weight_medium: int = Field(default=5, ge=0, le=100)
+    score_weight_low: int = Field(default=2, ge=0, le=100)
+    score_diminish: float = Field(default=0.5, ge=0.0, lt=1.0)
+    score_cap_critical: int = Field(default=59, ge=0, le=100)
+    score_cap_high: int = Field(default=74, ge=0, le=100)
+    score_cap_medium: int = Field(default=89, ge=0, le=100)
+    # Each further problem of the worst severity lowers its cap by this much, never below that severity's floor (the next band down).
+    score_cap_step: int = Field(default=5, ge=0, le=50)
+    score_floor_critical: int = Field(default=40, ge=0, le=100)
+    score_floor_high: int = Field(default=60, ge=0, le=100)
+    score_floor_medium: int = Field(default=75, ge=0, le=100)
     grade_a_min: int = Field(default=90, ge=0, le=100)
     grade_b_min: int = Field(default=75, ge=0, le=100)
     grade_c_min: int = Field(default=60, ge=0, le=100)

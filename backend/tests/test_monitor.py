@@ -469,7 +469,7 @@ def test_trend_lists_the_score_after_each_scan_oldest_first_and_fills_in_older_s
     second = add_scan(site, owner, when=t0 + timedelta(days=1))
     points = client.get(f"{W}/{site}/trend", headers=headers).json()["points"]
     assert [p["scan_id"] for p in points] == [first, second]
-    assert points[0]["score"] == 90 and points[1]["score"] == 100 and points[0]["grade"] == "A"
+    assert points[0]["score"] == 74 and points[1]["score"] == 100 and points[0]["grade"] == "C"
     with SessionLocal() as db:
         assert db.query(ScoreHistory).filter_by(website_id=site).count() == 2
     _, _, other = account_headers(client)

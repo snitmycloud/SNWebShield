@@ -35,9 +35,21 @@ const FILLER = new Set(["admin", "only", "test", "testing", "tests", "demo", "ok
   "company", "name", "asdf", "qwerty", "xxx", "abc", "temp", "temporary", "just", "because", "needed", "need", "for", "the", "a", "is", "i", "am"]);
 const words = text => String(text || "").toLowerCase().match(/[a-z0-9']+/g) || [];
 
+export const MANUAL_REAL_WORDS = 5;
+const PLACEHOLDERS = [/\badmin[\s-]*only\b/i, /\bi\s*(am|'m|m)\s+(the\s+)?(real\s+)?owner\b/i, /\bi\s+am\s+agreed\b/i, /\b(just|only)\s+(a\s+|for\s+)?test(ing)?\b/i,
+  /\btest(ing)?\s+(only|purposes?)\b/i, /\bdemo\s+only\b/i, /\blorem\s+ipsum\b/i];
+const realWords = list => new Set(list.filter(w => /^[a-z][a-z']+$/.test(w) && /[aeiouy]/.test(w)));
+
 export function manualReasonOk(reason) {
   const text = String(reason || "").trim(), list = words(text);
-  return text.length >= MANUAL_REASON_MIN && text.length <= 300 && list.length >= 4 && new Set(list).size >= 3 && list.filter(w => !FILLER.has(w)).length >= 2;
+  return text.length >= MANUAL_REASON_MIN && text.length <= 300 && !PLACEHOLDERS.some(p => p.test(text)) && realWords(list).size >= MANUAL_REAL_WORDS && list.filter(w => !FILLER.has(w)).length >= 2;
+}
+
+// "Expires 04 Dec 2026, 01:27 (23 hours left)": shown next to every manual verification.
+export function manualExpiryText(expiresAt, now = Date.now()) {
+  const when = new Date(expiresAt);
+  if (!expiresAt || Number.isNaN(when.getTime())) return "Expiry unknown: treated as expired";
+  return `Expires ${when.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })} (${manualTimeLeft(expiresAt, now)})`;
 }
 
 export function manualOwnerOk(name) {
@@ -49,7 +61,7 @@ export function manualOwnerOk(name) {
 export function manualDetailsProblem({ ownerName, consent, reason }) {
   if (!manualOwnerOk(ownerName)) return "Enter the name of the website's owner or their company (not \u201cadmin\u201d, \u201ctest\u201d or \u201cowner\u201d).";
   if (!CONSENT_METHODS.some(([value]) => value === consent)) return "Say how the owner gave consent: email, written letter or in person.";
-  if (!manualReasonOk(reason)) return `Write a reason of at least ${MANUAL_REASON_MIN} characters that says what the owner agreed to. \u201cadmin only\u201d or \u201ctest\u201d is not a reason.`;
+  if (!manualReasonOk(reason)) return `Write a reason of at least ${MANUAL_REASON_MIN} characters and ${MANUAL_REAL_WORDS} real words that say what the owner agreed to. \u201cadmin only\u201d, \u201ctest\u201d or \u201cI am the owner\u201d is not a reason.`;
   return "";
 }
 

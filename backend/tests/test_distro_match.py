@@ -325,4 +325,4 @@ def test_confirmed_findings_from_distro_data_count_in_the_score(monkeypatch):
     result = run_engine(monkeypatch, [nvd("CVE-2016-0002", 9.8), nvd("CVE-2016-0009", 9.8)], tracker=None)
     assert [f.cve_id for f in result.findings if f.cve_id] == ["CVE-2016-0002"]                         # the fixed one is resolved, the older-than-fix one is unpatched
     summary = scoring.summarize([f.as_dict() for f in result.findings])
-    assert summary["counts"] == {"critical": 1, "high": 0, "medium": 0, "low": 0, "info": 0} and summary["score"] == 75      # ONE grouped finding, scored once (Critical: an unclassified 9.8)
+    assert summary["counts"] == {"critical": 1, "high": 0, "medium": 0, "low": 0, "info": 0} and summary["score"] == 59      # ONE grouped finding, scored once (Critical: an unclassified 9.8)

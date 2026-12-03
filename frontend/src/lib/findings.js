@@ -88,6 +88,7 @@ export function groupFindings(findings) {
     accepted: [...accepted].sort((a, b) => rank(a) - rank(b)), fixed: [...fixed].sort((a, b) => rank(a) - rank(b)), blocked: [...blocked].sort((a, b) => rank(a) - rank(b)),
     confirmed: sorted.filter(f => f.group === "findings" && f.severity !== "info"),
     needsChecking: sorted.filter(f => f.group === "needs_checking"),
+    host: sorted.filter(f => f.group === "host"),      // the hosting provider's part: shown with its severity, not scored
     info: sorted.filter(f => f.group === "findings" && f.severity === "info"),
   };
 }
@@ -103,7 +104,9 @@ export function summaryText(findings) {
   const counts = severityCounts(findings);
   const parts = ["critical", "high", "medium", "low"].filter(k => counts[k]).map(k => `${counts[k]} ${SEVERITY_LABEL[k].toLowerCase()}`);
   const head = confirmed.length ? `${confirmed.length} finding${confirmed.length === 1 ? "" : "s"} (${parts.join(", ")})` : "No findings from these checks";
-  return needsChecking.length ? `${head}; ${needsChecking.length} need${needsChecking.length === 1 ? "s" : ""} your check` : head;
+  const { host } = groupFindings(findings);
+  const text = needsChecking.length ? `${head}; ${needsChecking.length} need${needsChecking.length === 1 ? "s" : ""} your check` : head;
+  return host.length ? `${text}; ${host.length} to ask your hosting provider about` : text;
 }
 
 // Which finding steps ran, and which did not finish. A step that did not finish is listed, never counted as "nothing found".

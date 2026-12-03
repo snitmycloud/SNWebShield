@@ -8,10 +8,24 @@ import { distroInfo } from "./lib/distro.js";
 import ReportWrong from "./ReportWrong.jsx";
 import { KEV_LABEL, epssText, intelInfo } from "./lib/intel.js";
 import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
+import { HOST_NOTE, hostHeading } from "./lib/report.js";
 import { BLOCKED_LABEL, BLOCKED_NOTE, groupItems, rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
 
 // Every field here came from our own rules or from public vulnerability databases. It is untrusted text and is shown as
 // escaped plain text (React escapes it), never as HTML.
+
+// The owner's answer when we got the kind of server wrong. It applies from the next scan.
+function HostingChoice({ hosting, site }) {
+  const [saved, setSaved] = useState("");
+  if (!site?.id || !hosting || !(hosting.shared || hosting.provider || hosting.override !== "auto")) return null;
+  const choose = override => api.setHosting(site.id, override).then(() => setSaved("Saved. It applies from the next scan."), () => setSaved("Could not save. Only the owner of this website can change it."));
+  return <div className="sw-noprint" data-testid="hosting-choice">
+    <p className="sw-note">{hosting.shared ? "We treated this as shared hosting" : "We treated this as your own server"}{hosting.evidence?.length ? `: ${hosting.evidence.join("; ")}.` : "."}</p>
+    <label className="sw-note">Kind of server <select defaultValue={hosting.override || "auto"} onChange={e => choose(e.target.value)}>
+      <option value="auto">Detect automatically</option><option value="shared">Shared hosting</option><option value="own_server">My own server</option></select></label>
+    {saved && <p className="sw-note" role="status">{saved}</p>}
+  </div>;
+}
 
 const SHOWN_FIRST = 10; // the highest-scored ones; the rest sit behind one click so the page stays readable
 
@@ -70,7 +84,7 @@ function FindingCard({ finding, possible, site, onChanged, reportSite, report, o
 }
 
 export default function FindingsPanel({ findings, resolved = [], result, running, site, onChanged }) {
-  const { confirmed, needsChecking, info, accepted, fixed, blocked } = groupFindings(findings);
+  const { confirmed, needsChecking, info, accepted, fixed, blocked, host } = groupFindings(findings);
   const [reports, setReports] = useState({});
   const loadReports = useCallback(() => { if (site?.scan_now) api.findingReports(site.id).then(d => setReports(Object.fromEntries(d.reports.map(r => [r.fingerprint, r])))).catch(() => {}); }, [site?.id, site?.scan_now]);
   useEffect(() => { loadReports(); }, [loadReports]);
@@ -78,7 +92,7 @@ export default function FindingsPanel({ findings, resolved = [], result, running
   const counts = severityCounts(findings);
   const problems = checksNotFinished(result);
   const progress = engineProgress(result, running);
-  const nothing = confirmed.length === 0 && needsChecking.length === 0;
+  const nothing = confirmed.length === 0 && needsChecking.length === 0 && host.length === 0;
 
   return <section className="panel sw-findings" data-testid="findings-panel">
     <h3><ShieldAlert size={15} /> Findings</h3>
@@ -109,6 +123,13 @@ export default function FindingsPanel({ findings, resolved = [], result, running
         <ul className="sw-flist">{needsChecking.slice(SHOWN_FIRST).map(f => <FindingCard key={f.fingerprint} finding={f} possible report={reports[f.fingerprint]} {...shared} />)}</ul>
       </details>}
     </div>}
+
+    {host.length > 0 && <div className="sw-needs" data-testid="host-section">
+      <h4>{hostHeading(host.length)}</h4>
+      <p className="sw-note">{HOST_NOTE}</p>
+      <ul className="sw-flist">{host.map(f => <FindingCard key={f.fingerprint} finding={f} possible={f.confidence !== "confirmed"} site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
+    </div>}
+    <HostingChoice hosting={result?.hosting} site={site} />
 
     <ResolvedByDistro items={resolved} />
     <WpAttribution findings={findings} />

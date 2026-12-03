@@ -5,7 +5,7 @@ Built only from what the scan already collected. A note explains a limitation; i
 from app.services import cdn as cdn_module, pacer as pacing, scanner_identity, web_page
 
 
-def build(domain: str, *, ports_ok: bool, open_ports, probes, cdn: dict | None, steps: dict | None = None) -> list[dict]:
+def build(domain: str, *, ports_ok: bool, open_ports, probes, cdn: dict | None, steps: dict | None = None, technologies=(), hosting: dict | None = None) -> list[dict]:
     steps = steps or {}
     notes = []
     if cdn:
@@ -37,6 +37,20 @@ def build(domain: str, *, ports_ok: bool, open_ports, probes, cdn: dict | None, 
             f"Your server refused {exposed['refused']} of the addresses we tried (403 or 401). We could not look at them, so they are not counted as checked.")})
     if page.get("login_page"):
         notes.append({"kind": "login", "tone": "info", "text": "Your website shows a login page first. That page was checked; pages behind the login were not checked."})
+    if (hosting or {}).get("lookup_failed") and not hosting.get("shared"):
+        notes.append({"kind": "hosting", "tone": "info", "text": (
+            "We could not look up who runs your server, so nothing was moved to your hosting provider's list. If you use shared hosting, say so on the findings page.")})
+    names = [t.get("name") for t in technologies or []]
+    framework = next((n for n in ("Next.js", "React", "Angular", "Vue") if n in names), None)
+    if framework:
+        notes.append({"kind": "browser_built", "tone": "info", "text": (
+            f"Your website uses {framework}, which can build pages in the visitor's browser. We checked what your server sends (its answers and files); "
+            "what the browser builds afterwards, and the data it loads, was not checked.")})
+    if any(getattr(getattr(p, "web", None), "truncated", False) for p in probes or []):
+        notes.append({"kind": "cut", "tone": "info", "text": "Your home page is very large, so only its first part was read. Anything further down was not checked."})
+    if any("probe_time_limit" in (getattr(p, "notes", None) or []) for p in probes or []):
+        notes.append({"kind": "cut", "tone": "warn", "text": (
+            "Your server answered slowly, so we stopped identifying the software on some ports. Those were not checked, which is not the same as being secure.")})
     if ports_ok and not list(open_ports):
         notes.append({"kind": "no_ports", "tone": "warn", "text": (
             "None of the ports we checked answered. The website may be offline, or a firewall may be blocking our scanner. "

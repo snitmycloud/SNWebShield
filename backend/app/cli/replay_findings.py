@@ -42,12 +42,9 @@ def _run(db, scan, site, probes, technologies, with_distro: bool):
 def full_summary(stored_other, replayed) -> dict:
     """The website score the customer would see: every finding the stored scan has from the OTHER checks (lifecycle, HTTPS, headers, exposure...)
     plus the replayed vulnerability findings. (The replay only re-runs the vulnerability engine; scoring only its findings would hide the rest.)"""
-    pick = lambda f: {"severity": f["severity"] if isinstance(f, dict) else f.severity, "confidence": f["confidence"] if isinstance(f, dict) else f.confidence}
-    rows = [pick(f) for f in list(stored_other) + list(replayed)]
-    out = scoring.summarize(rows)
-    out["steps"] = [f"{level}: {out['counts'][level]} x {out['weights'][level]} = {out['counts'][level] * out['weights'][level]}" for level in ("critical", "high", "medium", "low")]
-    out["penalty"] = sum(out["counts"][l] * out["weights"][l] for l in out["weights"])
-    return out
+    def pick(f):
+        return {k: (f.get(k) if isinstance(f, dict) else getattr(f, k, None)) for k in ("severity", "confidence", "group", "check_id", "title", "you_have")}
+    return scoring.summarize([pick(f) for f in list(stored_other) + list(replayed)])
 
 
 def _fix_first(findings, info):
@@ -81,7 +78,7 @@ def main(argv=None) -> int:
         info = intel.annotate(db, [f.cve_id for f in b] + [f.cve_id for f in a] + [r["cve"] for r in after.detail.get("resolved_by_distro", [])])
         from sqlalchemy import select
         from app.models.scan import ScanFinding
-        stored_other = [f for f in db.scalars(select(ScanFinding).where(ScanFinding.scan_id == scan.id)) if f.kind != "vulnerability"]
+        stored_other = [f for f in db.scalars(select(ScanFinding).where(ScanFinding.scan_id == scan.id)) if f.kind != "vulnerability" or f.check_id.startswith("wp-")]      # the replay re-runs only the software matching
         vuln = lambda result: [f for f in result.findings if f.kind == "vulnerability"]      # CVE findings, the grouped finding and the "more issues" lines
         before_summary, after_summary = full_summary(stored_other, vuln(before)), full_summary(stored_other, vuln(after))
         d = after.detail["distro"]
@@ -101,8 +98,10 @@ def main(argv=None) -> int:
         print(f"   lookups to Ubuntu's website: {d['fallback_requests']} ({d.get('fallback_failed', 0)} failed or timed out; budget left unused for {d['budget_exhausted']} CVEs); dropped by NVD conditions: {after.detail.get('dropped_by_condition')}")
         print(f"\nWebsite score (all checks: {len(stored_other)} findings from the other checks + the CVE findings above):")
         for label, sm in (("BEFORE", before_summary), ("AFTER", after_summary)):
-            print(f"   {label}: confirmed problems {sm['confirmed']} (critical {sm['counts']['critical']}, high {sm['counts']['high']}, medium {sm['counts']['medium']}, low {sm['counts']['low']}), "
-                  f"score = max(0, 100 - {sm['penalty']}) = {sm['score']} (grade {sm['grade']})   [{'; '.join(sm['steps'])}]")
+            p = sm["problems"]
+            print(f"   {label}: {sm['confirmed']} confirmed findings = {p['total']} problems (critical {p['critical']}, high {p['high']}, medium {p['medium']}, low {p['low']}), "
+                  f"score {sm['score']} (grade {sm['grade']}); with your hosting provider: {sm['host']['count']} (worst {sm['host']['worst'] or '-'})")
+            print("      " + "; ".join(f"{c['label']} {c['score']} {c['grade']} ({c['problems']})" for c in sm["categories"]))
         for label, found in (("BEFORE", b), ("AFTER", a)):
             print(f"\nFix first ({label}):")
             for f in _fix_first(found, info) or []:

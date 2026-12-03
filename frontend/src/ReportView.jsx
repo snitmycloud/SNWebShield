@@ -9,6 +9,9 @@ import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
 import ResolvedByDistro from "./ResolvedByDistro.jsx";
 import { distroInfo } from "./lib/distro.js";
 import { KEV_LABEL, intelInfo } from "./lib/intel.js";
+import { HOST_NOTE, hostHeading, SCORE_LABEL } from "./lib/report.js";
+import HostingRisk from "./HostingRisk.jsx";
+import ScoreDetails from "./ScoreDetails.jsx";
 import { REPORT_DISCLAIMER, certificateView, gradeView, notScoredText, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
 
 // The website report. Everything from a scan is untrusted text and is shown escaped (React escapes it).
@@ -44,7 +47,7 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
   }, [autoPrint, Boolean(data), pdfAllowed(plan)]);
   if (!data) return <div className="loading-rows"><div /><div /></div>;
   const summary = data.summary, grade = gradeView(summary);
-  const { problems, information, needsChecking, accepted, fixed, blocked } = reportGroups(data.findings || []);
+  const { problems, information, needsChecking, accepted, fixed, blocked, host } = reportGroups(data.findings || []);
   const result = data.scan.result || {};
   const unfinished = checksNotFinished(result);
   const when = data.scan.ended_at ? new Date(data.scan.ended_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -66,13 +69,14 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
 
     <div className="sw-report-summary">
       {grade ? <div className={`sw-grade ${grade.tone}`} data-testid="report-grade"><span className="sw-grade-letter">{grade.grade}</span>
-        <span className="sw-grade-score">{grade.label}</span></div> : <div className="sw-grade muted" data-testid="report-not-scored"><span className="sw-grade-letter">{"—"}</span><span className="sw-grade-score">{notScoredText(summary)}</span></div>}
+        <span className="sw-grade-score">{grade.label}</span><small>{SCORE_LABEL}</small></div> : <div className="sw-grade muted" data-testid="report-not-scored"><span className="sw-grade-letter">{"—"}</span><span className="sw-grade-score">{notScoredText(summary)}</span></div>}
       <div className="sw-report-counts">
         <h3>Findings</h3>
+        <HostingRisk summary={summary} />
         <ul>{severityRows(summary).map(row => <li key={row.level}><span className={`sw-sev sev-${row.level}`}>{row.label}</span> <b>{row.count}</b></li>)}
           <li><span className="sw-sev sev-info">Needs checking</span> <b>{summary?.needs_checking ?? 0}</b></li></ul>
         {grade?.note && <p className="sw-note-line warn"><Info size={15} />{grade.note}</p>}
-        <p className="sw-note">Score: starts at 100; each confirmed finding takes off 25 (Critical), 10 (High), 4 (Medium) or 1 (Low). Items that need checking are not counted.</p>
+        <ScoreDetails summary={summary} />
       </div>
       <div className="sw-report-meta"><h3>Certificate</h3><p className={`tone-${cert.tone}`}>{cert.text}</p></div>
     </div>
@@ -86,6 +90,10 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     <h3 className="sw-report-h">{problemsHeading(problems.length)}</h3>
     {problems.length === 0 ? <p className="sw-none" data-testid="report-none">No confirmed problems from these checks. This does not prove that your website has no weaknesses.</p>
       : problems.map(f => <FindingBlock key={f.fingerprint} finding={f} />)}
+
+    {host.length > 0 && <div data-testid="report-host"><h3 className="sw-report-h">{hostHeading(host.length)}</h3>
+      <p className="sw-note">{HOST_NOTE}</p>
+      {host.map(f => <FindingBlock key={f.fingerprint} finding={f} possible={f.confidence !== "confirmed"} />)}</div>}
 
     {information.length > 0 && <>
       <h3 className="sw-report-h" data-testid="report-information">{informationHeading(information.length)}</h3>

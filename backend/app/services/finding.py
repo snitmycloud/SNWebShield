@@ -59,11 +59,13 @@ class Finding:
 
     @property
     def group(self) -> str:
+        if ((self.details or {}).get("hosting") or {}).get("managed"):
+            return "host"      # "Ask your hosting provider": shown with its severity, not scored
         return "findings" if self.confidence == "confirmed" else "needs_checking"
 
     @property
     def scored(self) -> bool:
-        return self.confidence == "confirmed" and self.severity != "info"
+        return self.confidence == "confirmed" and self.severity != "info" and self.group != "host"
 
     def as_dict(self) -> dict:
         data = asdict(self)

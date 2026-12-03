@@ -1,0 +1,64 @@
+{
+ "about": "Hosting providers whose servers are usually shared. 'ptr' are endings of the server's reverse DNS name. Edit freely; a wrong entry only moves findings into 'Ask your hosting provider', and the owner can override.",
+ "providers": [
+  {
+   "name": "Webhostbox",
+   "ptr": [
+    "webhostbox.net"
+   ]
+  },
+  {
+   "name": "GoDaddy",
+   "ptr": [
+    "secureserver.net"
+   ]
+  },
+  {
+   "name": "HostGator",
+   "ptr": [
+    "hostgator.com",
+    "websitewelcome.com",
+    "hostgator.in"
+   ]
+  },
+  {
+   "name": "Bluehost",
+   "ptr": [
+    "bluehost.com",
+    "unifiedlayer.com"
+   ]
+  },
+  {
+   "name": "Hostinger",
+   "ptr": [
+    "hstgr.io",
+    "main-hosting.eu"
+   ]
+  },
+  {
+   "name": "Namecheap",
+   "ptr": [
+    "web-hosting.com"
+   ]
+  },
+  {
+   "name": "SiteGround",
+   "ptr": [
+    "siteground.net",
+    "siteground.biz"
+   ]
+  },
+  {
+   "name": "DreamHost",
+   "ptr": [
+    "dreamhost.com"
+   ]
+  },
+  {
+   "name": "A2 Hosting",
+   "ptr": [
+    "a2hosting.com"
+   ]
+  }
+ ]
+}

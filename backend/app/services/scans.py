@@ -21,6 +21,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.services import scoring
 from app.core.config import settings
 from app.core.time import as_utc, utc_now
 from app.models.admin import Admin
@@ -427,7 +428,7 @@ async def _drive(ctx, state, guard, detect) -> None:
 
 def _conclude(db, scan_id, token, website_id, state, guard, meta) -> str:
     from app.services.detect_runner import OPTIONAL_STEPS, STEP_NAMES
-    extra = {"steps": state.steps, "ports": state.ports.summary(), "counts": state.counts(), "cdn": state.cdn, "notes": state.notes, **meta}
+    extra = {"steps": state.steps, "ports": state.ports.summary(), "counts": state.counts(), "cdn": state.cdn, "hosting": state.hosting, "score_model": scoring.MODEL, "notes": state.notes, **meta}
     stop = guard.stop
     if stop is not None:
         engine.event(db, "scan_worker_stopped", resource_id=website_id, detail={
@@ -596,6 +597,7 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
             if time.monotonic() > deadline:
                 _finish(db, scan_id, token, "incomplete", "time_limit")
                 return "incomplete"
+            override = website.hosting_override
             ready = (website.id, website.domain, addresses[0], scan.scan_type,
                      {"ownership": reason, "all_addresses": addresses[:8]})
         except Exception:
@@ -614,7 +616,7 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
         else:
             detect = detect_runner.run
     state = detect_runner.ScanState()
-    ctx = detect_runner.ScanContext(scan_id=scan_id, domain=domain, ip=ip, scan_type=scan_type,
+    ctx = detect_runner.ScanContext(scan_id=scan_id, domain=domain, ip=ip, scan_type=scan_type, hosting_override=override,
                                     progress=lambda step, message: _write_progress(scan_id, token, step, message), resolve=resolve)
     guard = ScanGuard(scan_id, token, deadline)
     try:

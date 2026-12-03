@@ -1,6 +1,8 @@
 """Websites: add, list, verify ownership. Customers see only their own; staff can see all (read-only)."""
 import secrets
 
+from pydantic import BaseModel
+from typing import Literal
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -8,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import environment
 from app.core.config import settings
 from app.core.security import get_current_account, get_current_admin
 from app.core.time import as_utc, utc_now
@@ -18,7 +21,7 @@ from app.models.website import Website
 from app.schemas.website import AcceptRiskRequest, ManualVerifyRequest, RemoveRequest, ScanRequest, VerifyRequest, WebsiteCreate
 from app.services import job_engine as engine
 from app.services import comparison, coverage, finding_states, intel, ownership, plans, scans, score_history, scheduling, scoring, uptime
-from app.services.domains import DomainError, normalize_domain
+from app.services.domains import DomainError, normalize_domain, readable
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 router = APIRouter(prefix="/websites", tags=["Websites"])
@@ -38,7 +41,7 @@ def scan_summary(db: Session, scan: Scan | None) -> dict | None:
     """Score, grade, counts by severity, certificate expiry, CDN and notes of one finished (or stopped) scan."""
     if scan is None or scan.status not in ("completed", "incomplete"):
         return None
-    rows = db.execute(select(ScanFinding.severity, ScanFinding.confidence, ScanFinding.group, ScanFinding.fingerprint)
+    rows = db.execute(select(ScanFinding.severity, ScanFinding.confidence, ScanFinding.group, ScanFinding.fingerprint, ScanFinding.check_id, ScanFinding.title, ScanFinding.you_have)
                       .where(ScanFinding.scan_id == scan.id)).all()
     result = scan.result or {}
     # Fixed and accepted findings stay listed but are not counted - only on the website's latest scan (older scans stay as they were).
@@ -50,8 +53,10 @@ def scan_summary(db: Session, scan: Scan | None) -> dict | None:
     def set_aside(item):
         state = states.get(item["fingerprint"])
         return bool(state and (state.status in finding_states.SET_ASIDE or finding_states.accepted_active(state, now)))
-    summary = scoring.summarize([{"severity": r[0], "confidence": r[1], "group": r[2], "fingerprint": r[3]} for r in rows],
+    summary = scoring.summarize([{"severity": r[0], "confidence": r[1], "group": r[2], "fingerprint": r[3], "check_id": r[4], "title": r[5], "you_have": r[6]} for r in rows],
                                 incomplete=scan.status == "incomplete", excluded=set_aside)
+    if result.get("score_model") != scoring.MODEL:
+        summary["model_note"] = scoring.MODEL_NOTE
     unseen = scoring.not_scored(result)
     if unseen:      # we did not see the website: counts are shown, a score and grade are not
         summary.update(score=None, grade=None, not_scored=unseen)
@@ -104,7 +109,7 @@ def read_website(db: Session, website: Website, *, with_instructions=False, acco
         db.commit()
     latest = scans.latest_scan(db, website.id)
     data = {
-        "id": website.id, "domain": website.domain, "name": website.name, "url": website.url,
+        "id": website.id, "domain": website.domain, "display_domain": readable(website.domain), "name": website.name, "url": website.url,
         "owner_id": website.owner_id, "legacy": website.owner_id is None or website.domain is None,
         "verification_status": website.verification_status, "verification_method": website.verification_method,
         "verified_at": _iso(website.verified_at), "verification_checked_at": _iso(website.verification_checked_at),
@@ -118,7 +123,7 @@ def read_website(db: Session, website: Website, *, with_instructions=False, acco
                                  "granted_at": (website.verification_result or {}).get("granted_at"),
                                  "expires_at": (website.verification_result or {}).get("expires_at")}
                                 if website.verification_method == "manual" and website.verification_status == "verified" else None),
-        "can_verify_manually": bool(account is not None and account.role == "admin" and website.owner_id is not None
+        "can_verify_manually": bool(not environment.is_production() and account is not None and account.role == "admin" and website.owner_id is not None
                                     and website.removed_at is None and website.verification_method != "test_target"
                                     and website.verification_status != "verified"),
         "latest_scan": scans.serial(latest) if latest else None,
@@ -156,6 +161,9 @@ def _owned(db: Session, account: Admin, website_id: int) -> Website:
         raise HTTPException(404, "Website not found")
     return website
 
+
+class HostingRequest(BaseModel):
+    override: Literal["auto", "own_server", "shared"]
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_website(payload: WebsiteCreate, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
@@ -266,6 +274,18 @@ def verify_website(website_id: int, payload: VerifyRequest, account: Admin = Dep
             "scan": scans.serial(scan) if scan else None}
 
 
+@router.post("/{website_id}/hosting")
+def set_hosting(website_id: int, payload: HostingRequest, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    """The OWNER says whether this is their own server or shared hosting (or goes back to automatic). Applies from the next scan; audit-logged."""
+    website = db.get(Website, website_id)
+    if website is None or website.removed_at is not None or website.owner_id != account.id:
+        raise HTTPException(404, "Website not found")
+    website.hosting_override = None if payload.override == "auto" else payload.override
+    engine.event(db, "hosting_override", resource_id=website.id, actor_id=account.id, detail={"domain": website.domain, "override": payload.override})
+    db.commit()
+    return {"override": payload.override}
+
+
 @router.post("/{website_id}/verify-manual")
 def verify_manually(website_id: int, payload: ManualVerifyRequest, account: Admin = Depends(get_current_account),
                     db: Session = Depends(get_db)):
@@ -273,6 +293,8 @@ def verify_manually(website_id: int, payload: ManualVerifyRequest, account: Admi
 
     Normal users get 403 whatever they send. A website that is already verified by DNS, file or meta is never downgraded.
     """
+    if environment.is_production():
+        raise HTTPException(403, ownership.PRODUCTION_REFUSAL)
     if account.role != "admin" or not account.is_active:
         raise HTTPException(403, "Only an administrator can verify a website manually.")
     website = db.get(Website, website_id)

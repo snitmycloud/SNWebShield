@@ -51,4 +51,9 @@ def test_the_run_folder_scripts_are_plain_ascii_and_only_the_switch_changes_the_
     assert "Set-ScheduledTask" in texts["switch-to-run-folder.ps1"] and "Set-ScheduledTask" not in texts["setup-run-folder.ps1"] + texts["update-run.ps1"]
     assert "if ($Show)" in texts["switch-to-run-folder.ps1"] and "--detach" in texts["setup-run-folder.ps1"] and "--detach" in texts["update-run.ps1"]
     for text in texts.values():
-        assert "Register-ScheduledTask" not in text and "Get-Content" not in text      # never reads a .env, never prints one
+        assert "Register-ScheduledTask" not in text and ".env" not in "".join(line for line in text.splitlines() if "Get-Content" in line)      # never reads a .env, never prints one
+
+
+def test_the_ownership_error_names_both_the_run_folder_and_gits_record_of_it():
+    text = (SCRIPTS / "update-run.ps1").read_text(encoding="ascii")
+    assert 'icacls `"$RunFolder`"' in text and 'icacls `"$record`"' in text and "BOTH" in text

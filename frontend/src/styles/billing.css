@@ -76,3 +76,5 @@
 .sw-cov-group ul { margin: 0; padding-left: 18px; font-size: var(--fs-small); display: grid; gap: 2px; }
 .sw-cov-group li { overflow-wrap: anywhere; }
 @media print { .sw-coverage { border-color: #000; color: #000; } .sw-cov-group h4 { color: #000; } .sw-cov-group.not_checked { border-left-color: #000; } }
+
+.sw-manual-expiry { color: var(--bad-text); font-size: var(--fs-small); border: 1px solid var(--bad-border); border-radius: var(--radius-sm); padding: 2px 8px; }

@@ -66,7 +66,8 @@ test("the website page has exactly the four tabs in order", () => {
 test("a real reason of at least 20 characters is required; placeholders such as 'admin only' are refused", () => {
   assert.equal(MANUAL_REASON_MIN, 20);
   assert.equal(manualReasonOk("Owner present at demo and gave consent"), true);
-  assert.equal(manualReasonOk("  Owner agreed by mail  "), true);
+  assert.equal(manualReasonOk("  Owner agreed by mail on Monday  "), true);
+  for (const bad of ["Owner agreed by mail", "I am the owner of the company and I allow this scan", "admin only, the owner said yes by phone today", "i am agreed to the scan of our website today"]) assert.equal(manualReasonOk(bad), false, bad);
   for (const bad of ["", "short", "         ", "x".repeat(301), null, undefined, "admin only", "Admin only", "admin only admin only admin only",
     "for testing purposes only", "test test test test test test", "aaaaaaaaaaaaaaaaaaaaaaaa", "Owner agreed by mai"]) assert.equal(manualReasonOk(bad), false, String(bad));
 });
@@ -132,4 +133,34 @@ test("a scan that did not see the website has no score or grade, only the reason
   assert.equal(gradeView({ ...unseen, score: 100, grade: "A" }), null);      // never a number, even if one were sent
   assert.match(notScoredText(unseen), /Not scored: the last scan could not see your website/);
   assert.equal(notScoredText({ score: 90, grade: "A" }), "");
+});
+
+test("a manual verification always shows when it expires", async () => {
+  const { manualExpiryText } = await import("../src/lib/account.js");
+  const now = Date.parse("2026-11-26T10:00:00Z");
+  assert.match(manualExpiryText("2026-11-27T10:00:00Z", now), /^Expires 27 .*2026.*\(24 hours left\)$/);
+  assert.match(manualExpiryText(null, now), /treated as expired/);
+});
+
+test("the score explanation says it covers only what the owner controls, and when old scans were re-scored", async () => {
+  const { scoreExplanation } = await import("../src/lib/report.js");
+  const lines = scoreExplanation({ score: 74, weights: { critical: 30, high: 12, medium: 5, low: 2 }, caps: { critical: 59, high: 74, medium: 89 }, host: { count: 2, worst: "critical" }, cap_step: 5, floors: { critical: 40, high: 60, medium: 75 }, model_note: "Scoring updated 3 Dec 2026: older scans are shown with the new model." }).join(" ");
+  assert.match(lines, /covers only what you control/);
+  assert.match(lines, /2 items managed by your hosting provider are not counted/);
+  assert.match(lines, /updated 3 Dec 2026/);
+  assert.deepEqual(scoreExplanation({ score: null, not_scored: "x" }), []);
+});
+
+test("host-managed findings are their own group and not among the problems", async () => {
+  const { reportGroups } = await import("../src/lib/report.js");
+  const groups = reportGroups([{ fingerprint: "a", group: "host", severity: "critical", title: "a" }, { fingerprint: "b", group: "findings", severity: "low", title: "b" }]);
+  assert.deepEqual([groups.host.length, groups.problems.length], [1, 1]);
+});
+
+test("the hosting risk shows the worst CONFIRMED severity and the may-apply count apart", async () => {
+  const { hostingRisk, SCORE_LABEL } = await import("../src/lib/report.js");
+  assert.equal(SCORE_LABEL, "Your score (what you control)");
+  assert.equal(hostingRisk({ host: { count: 46, confirmed: 4, worst_confirmed: "high", may_apply: 42 } }).text, "Hosting risk: High \u2013 4 confirmed issues your host must fix (42 more may apply)");
+  assert.match(hostingRisk({ host: { count: 2, confirmed: 0, may_apply: 2 } }).text, /nothing confirmed, but 2 issues/);
+  assert.equal(hostingRisk({ host: { count: 0 } }), null);
 });
