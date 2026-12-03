@@ -80,11 +80,12 @@ def test_cvss_v2_only_scores_are_used_when_nothing_newer_exists():
 
 # --- Confirmed vs possible -------------------------------------------------------------------------------------------
 
-def test_vanilla_version_inside_a_verified_range_is_confirmed_with_the_cvss_severity():
+def test_a_version_on_an_unknown_system_is_needs_checking_with_the_cvss_severity_and_the_fix():
     found = finding_for("6.6.1p1", nvd_vuln())
-    assert found.confidence == "confirmed" and found.severity == "critical" and found.scored
+    assert found.confidence == "possible" and found.severity == "critical" and not found.scored and found.group == "needs_checking"
     assert found.cve_id == "CVE-2020-0001" and found.first_fixed == "7.0" and found.affected_range == "< 7.0"
-    assert "Update OpenSSH to version 7.0 or later" in found.how_to_fix and found.caveat is None
+    assert "Update OpenSSH to version 7.0 or later" in found.how_to_fix
+    assert "does not say which operating system build" in found.caveat and found.details["reasons"] == ["distro_unknown"]
 
 
 def test_ubuntu_package_is_only_possible_and_explains_backports():

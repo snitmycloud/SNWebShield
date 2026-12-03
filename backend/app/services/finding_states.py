@@ -102,6 +102,14 @@ def mark_blocked(db, state: FindingState, scan, how: str, now=None) -> None:
                  detail={"fingerprint": state.fingerprint, "check_id": state.check_id, "how": how, "scan_id": scan.id})
 
 
+def merged_away(rows, check_id: str, location: str | None) -> bool:
+    """Is this old per-port finding now part of one finding that covers several ports? Then it is neither fixed nor "could not confirm"."""
+    port = str(location or "").rsplit(":", 1)[-1]
+    if not port.isdigit():
+        return False
+    return any(r.check_id == check_id and int(port) in ((r.details or {}).get("ports") or []) for r in rows)
+
+
 def recheckable(check_id: str, severity: str | None = None) -> bool:
     return step_for(check_id) is not None and not any(check_id.startswith(p) for p in NOT_RECHECKABLE)
 
@@ -175,6 +183,9 @@ def refresh_from_scan(db, scan, now=None) -> dict:
                          detail={"fingerprint": row.fingerprint, "check_id": row.check_id, "scan_id": scan.id})
     for fingerprint, state in states.items():
         if fingerprint in seen or state.status not in ("open", BLOCKED):
+            continue
+        if merged_away(rows, state.check_id, state.location):
+            db.delete(state)      # the same problem on another port, now counted once: the duplicate record goes, nothing is called fixed
             continue
         if step_finished_ok(steps, state.check_id, state.location):
             state.status, state.fixed_at, state.fixed_scan_id, state.fixed_how = "fixed", as_utc(scan.ended_at or now), scan.id, "full_scan"

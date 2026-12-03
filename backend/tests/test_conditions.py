@@ -117,7 +117,8 @@ def test_a_normal_cve_applies_whatever_we_know_about_the_server(facts):
 def test_a_normal_cve_keeps_its_old_behaviour_and_no_setup_label():
     finding, outcome = ev.advisory_outcome(item("2.4.7", key="apache"), advisory(CVE_NORMAL, "apache", "http_server"))
     assert outcome == "applies" and "setup" not in finding.details and "needs_other_component" not in finding.details["reasons"]
-    assert finding.confidence == "confirmed" and finding.cve_id == "CVE-2017-3167"
+    assert finding.cve_id == "CVE-2017-3167"
+    assert finding.confidence == "possible" and finding.details["reasons"] == ["distro_unknown"]      # server software on an unknown system: the version alone confirms nothing
 
 
 # ---- how conditions are evaluated ------------------------------------------------------------------------------------------------------------
