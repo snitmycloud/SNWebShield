@@ -28,6 +28,7 @@ class Website(Base):
     platform: Mapped[str | None] = mapped_column(String(100), nullable=True)
     environment: Mapped[str] = mapped_column(String(30), default="production")
     hosting_provider: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    hosting_override: Mapped[str | None] = mapped_column(String(12), nullable=True)     # the owner's answer: own_server | shared (None: detected)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Retired in Phase 1 (old written-permission system). Kept so existing data is not lost; never read.
     authorisation_status: Mapped[str] = mapped_column(String(30), default="retired")

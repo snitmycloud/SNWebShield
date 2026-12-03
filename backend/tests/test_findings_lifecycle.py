@@ -105,7 +105,7 @@ def test_accepting_a_risk_raises_the_score_and_stopping_brings_it_back(client, m
         response = accept(site, fp)
         assert response.status_code == 200 and response.json()["status"] == "accepted"
         after = site.summary(scan_id)
-        assert after["score"] > before["score"] and after["accepted"] == 1
+        assert after["penalty"] < before["penalty"] and after["score"] >= before["score"] and after["accepted"] == 1      # the score itself stays capped while another High is open
         listed = site.findings(scan_id)[CSP]
         assert listed["state"]["status"] == "accepted" and listed["state"]["accepted"]["days"] == 90 and not listed["scored"]
 

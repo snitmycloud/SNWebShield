@@ -141,3 +141,18 @@ test("a manual verification always shows when it expires", async () => {
   assert.match(manualExpiryText("2026-11-27T10:00:00Z", now), /^Expires 27 .*2026.*\(24 hours left\)$/);
   assert.match(manualExpiryText(null, now), /treated as expired/);
 });
+
+test("the score explanation says it covers only what the owner controls, and when old scans were re-scored", async () => {
+  const { scoreExplanation } = await import("../src/lib/report.js");
+  const lines = scoreExplanation({ score: 74, weights: { critical: 30, high: 12, medium: 5, low: 2 }, caps: { critical: 59, high: 74, medium: 89 }, host: { count: 2, worst: "critical" }, model_note: "Scoring updated 3 Dec 2026: older scans are shown with the new model." }).join(" ");
+  assert.match(lines, /covers only what you control/);
+  assert.match(lines, /2 items managed by your hosting provider \(worst: Critical\) are not counted/);
+  assert.match(lines, /updated 3 Dec 2026/);
+  assert.deepEqual(scoreExplanation({ score: null, not_scored: "x" }), []);
+});
+
+test("host-managed findings are their own group and not among the problems", async () => {
+  const { reportGroups } = await import("../src/lib/report.js");
+  const groups = reportGroups([{ fingerprint: "a", group: "host", severity: "critical", title: "a" }, { fingerprint: "b", group: "findings", severity: "low", title: "b" }]);
+  assert.deepEqual([groups.host.length, groups.problems.length], [1, 1]);
+});

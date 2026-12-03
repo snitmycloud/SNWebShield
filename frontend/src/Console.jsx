@@ -12,6 +12,7 @@ import FindingsPanel from "./FindingsPanel.jsx";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import ReportView from "./ReportView.jsx";
 import ChangesPanel from "./ChangesPanel.jsx";
+import ScoreDetails from "./ScoreDetails.jsx";
 import TrendChart from "./TrendChart.jsx";
 import AuditHistory from "./AuditHistory.jsx";
 import AlertSettings from "./AlertSettings.jsx";
@@ -280,6 +281,7 @@ function MonitorTab({ site, data, refreshKey }) {
       {site.schedule && <div><span className="sw-label">Next automatic scan</span><strong>{site.schedule.next_scan_at ? when(site.schedule.next_scan_at) : "\u2014"}</strong>
         <small data-testid="schedule-text">{scheduleText(site.schedule)}</small></div>}
     </div>
+    <ScoreDetails summary={summary} />
     <TrendChart siteId={site.id} refreshKey={refreshKey} />
   </section>;
 }

@@ -17,6 +17,20 @@ export function gradeView(summary) {
   };
 }
 
+export const hostHeading = count => `Ask your hosting provider (${count})`;
+export const HOST_NOTE = "Your hosting provider runs these parts of the server, so you cannot change them yourself. They keep their severity but are not counted in your score. Send this list to your provider.";
+
+// How the score was worked out, in plain words. `summary` carries the weights and caps the server used.
+export function scoreExplanation(summary) {
+  if (!summary || typeof summary.score !== "number" || summary.not_scored) return [];
+  const w = summary.weights || {}, c = summary.caps || {}, lines = [];
+  lines.push(`Each thing to fix is counted once. The first of a severity takes off ${w.critical} (Critical), ${w.high} (High), ${w.medium} (Medium) or ${w.low} (Low); each further one half as much.`);
+  lines.push(`While a Critical problem is open the score cannot be above ${c.critical}; High ${c.high}; Medium ${c.medium}. Items that need checking are not counted.`);
+  if (summary.host?.count) lines.push(`This score covers only what you control. ${summary.host.count} item${summary.host.count === 1 ? "" : "s"} managed by your hosting provider (worst: ${SEVERITY_LABEL[summary.host.worst] || summary.host.worst}) ${summary.host.count === 1 ? "is" : "are"} not counted.`);
+  if (summary.model_note) lines.push(summary.model_note);
+  return lines;
+}
+
 export function severityRows(summary) {
   const counts = summary?.counts || {};
   return SEVERITY_LEVELS.map(level => ({ level, label: SEVERITY_LABEL[level], count: counts[level] || 0 }));
@@ -47,8 +61,8 @@ export function reportFields(finding) {
 // "Problems to fix" (confirmed, Low and above: these are what the score counts), "Information" (confirmed Info items: not problems, not counted) and the
 // ones that need a human check. Needs-checking items never count in the score.
 export function reportGroups(findings) {
-  const { confirmed, needsChecking, info, accepted, fixed, blocked } = groupFindings(findings);
-  return { problems: confirmed, information: info, confirmed: [...confirmed, ...info], needsChecking, accepted, fixed, blocked };
+  const { confirmed, needsChecking, info, accepted, fixed, blocked, host } = groupFindings(findings);
+  return { host, problems: confirmed, information: info, confirmed: [...confirmed, ...info], needsChecking, accepted, fixed, blocked };
 }
 
 export const problemsHeading = count => `Problems to fix (${count})`;

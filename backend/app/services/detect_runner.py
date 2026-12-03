@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from app.core.config import settings
 from app.data.ports import SERVICE_NAMES, ports_for
 from app.services import (cdn as cdn_module, scan_notes, detect_dns, detect_exposed, detect_ports, detect_subdomains, detect_tech, detect_versions, engines,
-                          netio, pacer as pacing, web_page,
+                          netio, pacer as pacing, shared_hosting, web_page,
                           finding as finding_format, identify)
 from app.services.scan_guard import ScanStopped
 
@@ -64,6 +64,7 @@ class ScanContext:
     progress: callable = None          # progress(step, message)
     sessions: callable = None          # SessionLocal
     ports: tuple | None = None         # tests only: scan these ports instead of the fixed lists
+    hosting_override: str | None = None   # the owner's own answer: own_server | shared (None: detect)
     resolve: callable = None           # resolve a redirect target (default: ip_policy.resolve_public); the main host is already pinned in `ip`
 
 
@@ -84,6 +85,7 @@ class ScanState:
     target: tuple | None = None          # (ip, port, tls, host) of the page visitors see, after safe redirects
     gate: str | None = None              # why we did not see the website's real page (web_page.GATE_WORDS)
     followed: object = None              # web_page.Followed
+    hosting: dict | None = None          # shared_hosting.detect()
 
     def incomplete_steps(self) -> list[str]:
         """CORE steps that did not finish. Optional steps never count here (see `optional_notes`)."""
@@ -313,6 +315,14 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
     else:
         await stage("page", lambda: visit_site(ctx, state, guard))
     state.cdn = state.cdn or cdn_module.detect(state.probes)
+    ptr: list = []
+    name = shared_hosting.reverse_name(ctx.ip)
+    if ports_ok and name:
+        try:
+            ptr = await detect_dns.lookup(name, "PTR")
+        except Exception:
+            ptr = []      # no reverse name: nothing is assumed about the hosting
+    state.hosting = shared_hosting.detect(ptr, state.ports.open, ctx.hosting_override)
 
     # 3. technologies (from the pages already fetched, plus a few known files)
     pages = [p.web for p in state.probes if p.web]
@@ -398,12 +408,12 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
 
     def publish(items):
         """Partial results: shown on the page as soon as an engine has them, before it finishes (a slow database never blocks)."""
-        save_findings(ctx, finding_format.merge(state.findings + list(items)))
+        save_findings(ctx, finding_format.merge(state.findings + shared_hosting.apply(list(items), state.hosting)))
 
     async def run_engine_step(item):
         result = await engines.run_engine(item, ctx, state, guard)
         state.steps[item.name] = {"state": result.state, **result.detail}
-        state.findings = finding_format.merge(state.findings + result.findings)
+        state.findings = finding_format.merge(state.findings + shared_hosting.apply(result.findings, state.hosting))
         save_findings(ctx, state.findings)
 
     state.publish = publish

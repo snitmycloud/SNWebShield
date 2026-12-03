@@ -220,7 +220,7 @@ def test_scanme_style_numbers_for_a_wordpress_site_one_scored_finding_per_plugin
     result, *_ = run_engine(monkeypatch)
     other = [{"severity": "high", "confidence": "confirmed"}, {"severity": "low", "confidence": "confirmed"}]
     summary = scoring.summarize(other + [f.as_dict() for f in result.findings])
-    assert summary["counts"]["high"] == 2 and summary["counts"]["low"] == 1 and summary["score"] == 100 - 20 - 1 and summary["confirmed"] == 3      # the inventory line is Info: not counted
+    assert summary["counts"]["high"] == 2 and summary["counts"]["low"] == 1 and summary["score"] == 74 and summary["confirmed"] == 3      # the inventory line is Info: not counted
 
 
 def test_without_fresh_vulnerability_data_the_engine_says_could_not_check_and_still_lists_what_it_found(monkeypatch):
@@ -295,12 +295,12 @@ def test_the_finding_is_critical_if_any_record_is_on_the_cisa_list_or_has_cvss_9
     assert f.severity == expected
 
 
-def test_the_critical_rule_holds_for_needs_checking_findings_too_and_a_critical_one_is_scored_25_when_confirmed():
+def test_the_critical_rule_holds_for_needs_checking_findings_too_and_a_critical_one_is_capped_at_59_when_confirmed():
     a = wp_match.assess(comp("3.1.0", source="asset_ver"), [rec(1, 9.8, "Critical")])
     f = wp_match.build_finding(a, "example.com", 443, set())
     assert f.severity == "critical" and f.confidence == "possible" and not f.scored          # a number from a file address: shown as Critical, not scored
     g = wp_match.build_finding(wp_match.assess(comp("3.1.0"), [rec(1, 9.8, "Critical")]), "example.com", 443, set())
-    assert g.scored and scoring.summarize([g.as_dict()])["score"] == 75
+    assert g.scored and scoring.summarize([g.as_dict()])["score"] == 59
 
 
 def test_an_unknown_version_stays_medium_even_when_a_record_is_critical_because_we_cannot_say_it_applies():

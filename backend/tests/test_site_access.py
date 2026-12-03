@@ -424,12 +424,12 @@ def test_a_403_after_a_fix_is_access_now_blocked_not_open_not_fixed_then_404_is_
         site = Site(client, monkeypatch, server)
         first = site.scan()
         assert site.state().status == "open"
-        score_open = first["summary"]["score"]
+        score_open, penalty_open = first["summary"]["score"], first["summary"]["penalty"]
         pages["/.git/HEAD"] = (403, {}, b"Forbidden")
         second = site.scan()
         state = site.state()
         assert second["scan"]["status"] == "completed" and (state.status, state.fixed_how) == ("blocked", "full_scan")
-        assert second["summary"]["score"] > score_open                                  # not counted in the score
+        assert second["summary"]["penalty"] < penalty_open and second["summary"]["score"] >= score_open                                  # not counted in the score
         assert not [f for f in second["findings"] if f["check_id"] == "exposed:git-head:/.git/HEAD"]      # not shown as open
         changes = second["summary"]["changes"]
         assert changes["access_blocked"] == 1 and changes["fixed"] == 0 and changes["could_not_confirm"] == 0
