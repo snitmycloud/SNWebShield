@@ -951,3 +951,6 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 
 ## Nuclei groups (3 Dec 2026)
 - https only when http just redirects to https on the same host; three groups with their own share of the unchanged time limit; finished and unfinished groups listed; time per group in Scan health (`test_nuclei_groups.py`). No template removed. Limit: other http paths are not requested when http redirects its home page.
+
+## Audit history order (3 Dec 2026)
+- Events recorded in the same clock tick could be listed out of order. Each event from a process now gets a time later than its previous one (at most a microsecond nudge; a real clock change of a second or more is recorded as read) (`test_audit_event_order.py`). Events already stored with equal times are unchanged.
