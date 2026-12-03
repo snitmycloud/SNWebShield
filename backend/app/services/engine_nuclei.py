@@ -51,15 +51,68 @@ def verify_templates(directory: Path = TEMPLATES_DIR) -> dict:
     return manifest
 
 
+def _only_redirects_to_https(probe, domain: str) -> bool:
+    """Does plain http do nothing but send visitors to https on the SAME host (default port)?"""
+    http = probe.http or {}
+    if http.get("status") not in (301, 302, 303, 307, 308):
+        return False
+    try:
+        target = urlsplit(str((http.get("headers") or {}).get("location", "")))
+        port = target.port
+    except ValueError:
+        return False
+    return target.scheme == "https" and (target.hostname or "").lower() == domain.lower() and port in (None, 443) and not target.username
+
+
 def web_targets(domain: str, probes) -> list[str]:
-    """Only standard web ports, because the egress proxy only allows 80 and 443."""
-    targets = []
+    """Only standard web ports, because the egress proxy only allows 80 and 443. When http only redirects to https on the same host, https alone is scanned."""
+    targets, redirecting = [], False
     for probe in probes:
         if probe.http and probe.port == 443 and probe.http["over_tls"]:
             targets.append(f"https://{domain}")
         elif probe.http and probe.port == 80 and not probe.http["over_tls"]:
             targets.append(f"http://{domain}")
+            redirecting = _only_redirects_to_https(probe, domain)
+    if redirecting and f"https://{domain}" in targets:
+        targets = [t for t in targets if t.startswith("https://")]
     return sorted(set(targets))
+
+
+# The template groups, in the order they run, with their share of the run's time. Time a group does not use passes to the ones after it.
+GROUPS = (("exposed", "exposed files and sensitive panels", ("exposures", "exposed-panels"), 0.35),
+          ("cves", "known vulnerabilities of detected software", ("cves",), 0.20),
+          ("misconfiguration", "misconfigurations", (), 0.45))      # (): everything else
+
+
+def group_templates(chosen: list[str], index: dict) -> list[tuple]:
+    """[(key, label, share, paths)] for the groups that have templates."""
+    named = {category: key for key, _, categories, _ in GROUPS for category in categories}
+    found: dict = {}
+    for path in chosen:
+        found.setdefault(named.get((index.get(path) or {}).get("category"), "misconfiguration"), []).append(path)
+    return [(key, label, share, found[key]) for key, label, _, share in GROUPS if key in found]
+
+
+async def run_groups(binary, groups, targets, proxy_url, guard, total_seconds: float, *, clock=time.monotonic):
+    """Run the groups one after another inside ONE time limit. Returns (results, rows, last outcome). A group that did not finish is said so; the next still runs."""
+    deadline = clock() + total_seconds
+    results, rows, outcomes = [], [], []
+    for position, (key, label, share, paths) in enumerate(groups):
+        left = deadline - clock()
+        budget = left * share / sum(g[2] for g in groups[position:])
+        row = {"key": key, "label": label, "templates": len(paths), "budget_seconds": round(max(0.0, budget), 1), "seconds": 0.0}
+        rows.append(row)
+        if budget < 1:
+            row["state"] = "not_started"
+            continue
+        started = clock()
+        outcome = await nuclei_runner.run(binary, [TEMPLATES_DIR / path for path in paths], targets, proxy_url, guard, timeout_seconds=budget)
+        row["seconds"] = round(clock() - started, 1)
+        outcomes.append(outcome)
+        results += outcome.results
+        row["state"] = ("timed_out" if outcome.timed_out else "output_too_large" if outcome.truncated
+                        else "failed" if outcome.exit_code not in (0, None) and not outcome.results else "finished")
+    return results, rows, outcomes
 
 
 def load_equivalents() -> dict:
@@ -326,13 +379,13 @@ class NucleiEngine(engines.Engine):
         await proxy.start()
         try:
             started = time.monotonic()
-            outcome = await nuclei_runner.run(binary, [TEMPLATES_DIR / path for path in chosen], targets, proxy.url, guard,
-                                              timeout_seconds=settings.nuclei_deep_run_seconds if mode == "deep" else 90 if mode == "recheck" else settings.nuclei_run_seconds)
+            total = settings.nuclei_deep_run_seconds if mode == "deep" else 90 if mode == "recheck" else settings.nuclei_run_seconds
+            results, rows, outcomes = await run_groups(binary, group_templates(chosen, manifest.get("index", {})), targets, proxy.url, guard, total)
             seconds = round(time.monotonic() - started, 1)
         finally:
             await proxy.stop()
         index = {meta["id"]: meta for meta in manifest.get("index", {}).values()}
-        processed = process_results(outcome.results, ctx.domain, index, load_equivalents(), state.technologies)
+        processed = process_results(results, ctx.domain, index, load_equivalents(), state.technologies)
         found, dropped = processed["findings"], processed["dropped"]
         if processed["technologies"]:
             # Technologies found by Nuclei join the built-in list (same name = one row, the best version wins); never findings.
@@ -343,10 +396,13 @@ class NucleiEngine(engines.Engine):
         detail = {"mode": mode, "templates": len(chosen), "templates_available": len(manifest["templates"]), "seconds": seconds,
                   "requests": summary["allowed"], "targets": targets, "findings": len(found), "dropped_results": dropped, "technologies_added": len(processed["technologies"]),
                   "panels": processed["panels"], "sensitive_panels": processed["sensitive_panels"],
-                  "proxy": summary, "proxy_log": str(log_path), "exit_code": outcome.exit_code, "selftest_at": check["at"]}
-        if outcome.timed_out or outcome.truncated or (outcome.exit_code not in (0, None) and not found):
-            detail["reason"] = "timed_out" if outcome.timed_out else "output_too_large" if outcome.truncated else "nuclei_failed"
-            if outcome.stderr_tail:
-                detail["stderr_tail"] = outcome.stderr_tail
+                  "proxy": summary, "proxy_log": str(log_path), "exit_code": outcomes[-1].exit_code if outcomes else None, "groups": rows, "selftest_at": check["at"]}
+        unfinished = [row for row in rows if row["state"] != "finished"]
+        if unfinished:
+            states = {row["state"] for row in unfinished}
+            detail["reason"] = "timed_out" if states & {"timed_out", "not_started"} else "output_too_large" if "output_too_large" in states else "nuclei_failed"
+            tail = next((o.stderr_tail for o in reversed(outcomes) if o.stderr_tail), None)
+            if tail:
+                detail["stderr_tail"] = tail
             return engines.EngineResult("could_not_check", found, detail)
         return engines.EngineResult("ok", found, detail)

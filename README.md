@@ -279,3 +279,6 @@ In `~/SNWebShield-Private/logs`: each role has `<role>.log`, and `failures-<role
 
 ## Subdomain list
 From crt.sh, retried once; if it still fails, the last good answer (up to 7 days old) is shown with its date. Only the domain name is sent.
+
+## Extra template checks
+Run in three groups (exposed files and panels, detected software's vulnerabilities, misconfigurations) inside the time limit; unfinished groups are reported as could not check.

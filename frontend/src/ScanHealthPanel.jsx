@@ -20,6 +20,10 @@ export default function ScanHealthPanel() {
       {data.checks.length === 0 ? <p className="sw-note">None recorded in this period.</p> : <ul>{data.checks.map(c => <li key={c.step}><b>{c.label}</b>: {c.count}
         <small> ({c.reasons.map(r => `${r.text}: ${r.count}`).join("; ")})</small></li>)}</ul>}
 
+      <h4>Extra template checks: time per group</h4>
+      {!data.template_groups?.length ? <p className="sw-note">No grouped run recorded in this period.</p>
+        : <ul>{data.template_groups.map(g => <li key={g.key} data-testid="health-group"><b>{g.label}</b>: finished {g.finished} of {g.runs}; {g.median_seconds} s (median), {g.longest_seconds} s at most</li>)}</ul>}
+
       <h4>Top errors per operation</h4>
       {data.failures.length === 0 ? <p className="sw-note" data-testid="health-no-failures">No failed operations are in the log for this period. The log starts when this version was installed.</p>
         : <div className="table-scroll"><table><thead><tr><th>Operation</th><th>Failures</th><th>Errors</th><th>Last</th></tr></thead>

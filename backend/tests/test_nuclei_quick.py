@@ -123,7 +123,8 @@ def run_engine(monkeypatch, tmp_path, *, scan_type="standard", probes=None, tech
     calls = {}
 
     async def fake_run(binary, templates, targets, proxy_url, guard=None, **kw):
-        calls.update(templates=list(templates), timeout=kw.get("timeout_seconds"), targets=targets)
+        # one call per group: gather the templates; the first group's time plus its share tells the total
+        calls.update(templates=sorted([*calls.get("templates", []), *templates]), timeout=kw.get("timeout_seconds"), targets=targets)
         return nr.RunResult(results=[], exit_code=0)
 
     async def passed(guard=None):
