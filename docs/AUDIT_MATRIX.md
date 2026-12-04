@@ -967,7 +967,7 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 | Memory and CPU caps, kill-on-close (Windows job object) | `zap_runner.JobLimits` | `test_zap_runner_selftest.py` (real process), self-test `limits` |
 | Firewall rule for ZAP's private java.exe only; self-test fails without it | `scripts/zap-firewall-dev*.ps1`, `zap_selftest.py` | self-test `firewall` |
 | Excluded paths never fetched by the spider; no outside callbacks | `zap_selftest.py` | self-test `exclusions`, `callbacks` |
-| ZAP engine off by default (`ZAP_ENABLED=false`); egress-proxy POST rule, Juice Shop and the dev loopback tool come in Z2 | `config.py` | `test_zap_runner_selftest.py` |
+| Z0 shipped with ZAP off; Z1 turned the passive engine on. Egress-proxy POST rule, Juice Shop and the dev loopback tool come in Z2 | `config.py` | `test_zap_runner_selftest.py` |
 
 
 ## ZAP stage Z1: baseline engine (feat/zap-z1, 4 Dec 2026)
@@ -988,3 +988,6 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 - A completed password reset now lifts the account's lockout (email scopes).
 - `python -m app.cli.clear_lockout --email <address>`: one account, development only, refused (and ignored) in production, audit event `login_lockout_cleared`, password untouched, `auth_events` unchanged. No migration.
 - Tests: `backend/tests/test_signin_lockout.py`.
+
+## ZAP baseline on large sites (fix/zap-large-site, 4 Dec 2026)
+- The first live run (large WordPress site) failed with `api_answer_too_large` and lost its findings: the method count read the whole history, pages included, in one answer. Now read in small pieces, after the findings; if it cannot be counted the findings are kept and the step is "could not check". Alerts and methods cover http and https. Tests: `test_zap_baseline.py`; reproduced and fixed with a local site of large pages.

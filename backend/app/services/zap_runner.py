@@ -173,7 +173,8 @@ class ZapApi:
     def __init__(self, port: int, key: str):
         self.port, self._key = port, key
 
-    def call(self, component: str, kind: str, name: str, *, key: bool = True, timeout: float = API_TIMEOUT, **params) -> dict:
+    def call(self, component: str, kind: str, name: str, *, key: bool = True, timeout: float = API_TIMEOUT,
+             max_bytes: int | None = None, **params) -> dict:
         """GET /JSON/<component>/<view|action>/<name>/ on 127.0.0.1. Raises ZapError with a short code; never returns raw text."""
         path = f"/JSON/{component}/{kind}/{name}/"
         if params:
@@ -185,12 +186,13 @@ class ZapApi:
         try:
             connection.request("GET", path, headers=headers)
             response = connection.getresponse()
-            body = response.read(MAX_API_BYTES + 1)
+            limit = max_bytes or MAX_API_BYTES
+            body = response.read(limit + 1)
         except (OSError, http.client.HTTPException):
             raise ZapError("api_unreachable")
         finally:
             connection.close()
-        if len(body) > MAX_API_BYTES:
+        if len(body) > limit:
             raise ZapError("api_answer_too_large")
         try:
             data = json.loads(body.decode("utf-8", "replace"))

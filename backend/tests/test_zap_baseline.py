@@ -283,7 +283,7 @@ class FakeDaemon:
         return False
 
 
-def scan(ready, *, urls=3, cut=(), allowed=3, refused=None, crawl_error=None, methods=None):
+def scan(ready, *, urls=3, cut=(), allowed=3, refused=None, crawl_error=None, methods=None, count_error=None):
     ready.setattr(zap_runner, "ZapDaemon", FakeDaemon)
     ready.setattr(eng.ZapBaselineEngine, "proxy_factory", staticmethod(FakeProxy))
     FakeProxy.summary_value = {"allowed": allowed, "refused": 0, "refused_reasons": refused or {}}
@@ -299,6 +299,8 @@ def scan(ready, *, urls=3, cut=(), allowed=3, refused=None, crawl_error=None, me
     async def collect(*a, **k):
         return {"findings": [one(alert())], "alerts": 1, "dropped": 0, "unmapped_rules": []}
     async def sent(*a, **k):
+        if count_error:
+            raise count_error
         return methods or {"GET": 3}
     ready.setattr(eng, "request_methods", sent)
     ready.setattr(eng, "configure", nothing)
@@ -388,3 +390,37 @@ def test_a_zap_finding_folded_into_another_is_never_called_fixed():
     merged = fmt.merge([one(alert()), engine_config.build("header:csp-missing", "shop.example:80", port=80)])
     assert finding_states.merged_away(merged, "zap:10038", "shop.example:80")
     assert not finding_states.merged_away(merged, "zap:10202", "shop.example:80")
+
+
+class HistoryApi:
+    """core/view/messages over a fixed history; answers with more than `fits` messages are "too large"."""
+
+    def __init__(self, methods, fits=1000):
+        self.methods, self.fits, self.asked = methods, fits, []
+
+    async def acall(self, component, kind, name, *, start, count, max_bytes=None):
+        self.asked.append((start, count))
+        page = self.methods[start:start + count]
+        if len(page) > self.fits:
+            raise zap_runner.ZapError("api_answer_too_large")
+        return {"messages": [{"requestHeader": f"{m} http://shop.example/ HTTP/1.1"} for m in page]}
+
+
+def test_a_large_history_is_counted_completely_in_smaller_pieces():
+    api = HistoryApi(["GET"] * 45 + ["HEAD"] * 3 + ["POST"], fits=5)
+    assert asyncio.run(eng.request_methods(api)) == {"GET": 45, "HEAD": 3, "POST": 1}
+    assert max(count for _, count in api.asked) == eng.HISTORY_PAGE and min(count for _, count in api.asked) <= 5
+
+
+def test_a_history_that_cannot_be_read_is_never_reported_as_counted(monkeypatch):
+    with pytest.raises(zap_runner.ZapError):
+        asyncio.run(eng.request_methods(HistoryApi(["GET"], fits=0)))
+    monkeypatch.setattr(eng, "MAX_HISTORY", 40)
+    with pytest.raises(zap_runner.ZapError) as error:
+        asyncio.run(eng.request_methods(HistoryApi(["GET"] * 100)))
+    assert error.value.code == "history_too_long"
+
+
+def test_findings_survive_when_the_requests_cannot_be_counted(ready):
+    result = scan(ready, count_error=zap_runner.ZapError("api_answer_too_large"))
+    assert (result.state, result.detail["reason"]) == ("could_not_check", "requests_not_counted") and len(result.findings) == 1
