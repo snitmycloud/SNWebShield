@@ -12,19 +12,24 @@ every worker process. Three scopes apply, each over a sliding window:
   one noisy address);
 * the same address against any email: 4x that (blocks credential stuffing).
 
-Failures before the account's last successful login are not counted. While throttled, even a correct
+Failures before the account's last successful login or password reset are not counted in the two email
+scopes. The development-only `clear_lockout` command also removes that one account's earlier failures from the
+address scope; it adds an `execution_events` row and never edits `auth_events`. While throttled, even a correct
 password is refused with 429 and no password hash is computed.
 """
 from datetime import timedelta
 from hashlib import sha256
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
+from app.core import environment
 from app.core.config import settings
 from app.core.time import as_utc, utc_now
+from app.models.jobs import ExecutionEvent
 from app.models.security import AuthEvent
 
 MAX_IP_LENGTH = 64
+LOCKOUT_CLEARED = "login_lockout_cleared"
 
 
 def email_digest(email: str) -> str:
@@ -55,20 +60,34 @@ def recent_count(db, event_types, *, ip=None, email=None, minutes=None) -> int:
     return int(db.scalar(select(func.count()).select_from(AuthEvent).where(*conditions)) or 0)
 
 
+def _cleared_at(db, digest, since):
+    """When the lockout of this email was last cleared by hand within the window, or None. Never honoured in production."""
+    if environment.is_production():
+        return None
+    rows = db.execute(select(ExecutionEvent.occurred_at, ExecutionEvent.detail).where(
+        ExecutionEvent.action == LOCKOUT_CLEARED, ExecutionEvent.occurred_at > since))
+    return max((as_utc(at) for at, detail in rows if (detail or {}).get("email_sha256") == digest), default=None)
+
+
 def retry_after_seconds(db, email, ip) -> int:
     """Seconds until a login attempt would be considered, or 0 when it may proceed."""
     now = utc_now()
     window = timedelta(minutes=settings.login_window_minutes)
     since = now - window
     digest = email_digest(email)
-    last_success = db.scalar(select(func.max(AuthEvent.occurred_at)).where(
-        AuthEvent.event_type == "login_success", AuthEvent.email_sha256 == digest))
-    email_since = max(since, as_utc(last_success)) if last_success else since
+    last_reset = db.scalar(select(func.max(AuthEvent.occurred_at)).where(
+        AuthEvent.event_type.in_(("login_success", "password_reset")), AuthEvent.email_sha256 == digest))
+    email_since = max(since, as_utc(last_reset)) if last_reset else since
+    address = [AuthEvent.client_ip == ip]
+    cleared = _cleared_at(db, digest, since)
+    if cleared:
+        email_since = max(email_since, cleared)
+        address.append(or_(AuthEvent.email_sha256 != digest, AuthEvent.occurred_at > cleared))
     base = settings.login_max_failures
     scopes = (
         ((AuthEvent.email_sha256 == digest, AuthEvent.client_ip == ip), email_since, base),
         ((AuthEvent.email_sha256 == digest,), email_since, base * 4),
-        ((AuthEvent.client_ip == ip,), since, base * 4),
+        (tuple(address), since, base * 4),
     )
     wait = 0
     for conditions, start, limit in scopes:

@@ -982,3 +982,9 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 | One-ZAP lock is a file lock, not a database table (the approved plan said database; the only table for it is retired) | `zap_slot.py` | `test_zap_baseline.py` |
 | ZAP version alerts never shown next to our own result for the same software; merged-away findings never called fixed | `data/zap/equivalents.json`, `zap_findings.reconcile`, `finding.merge`, `finding_states.merged_away` | `test_zap_baseline.py` |
 | No form submitted: requests counted by method from ZAP's own history; anything but GET/HEAD = could not check | `engine_zap_baseline.request_methods` | `test_zap_baseline.py`; real HTTPS run on a local site: GET only |
+
+## Sign-in lockout (3 Dec 2026)
+- Message says how many minutes remain and suggests a password reset; identical for unknown emails.
+- A completed password reset now lifts the account's lockout (email scopes).
+- `python -m app.cli.clear_lockout --email <address>`: one account, development only, refused (and ignored) in production, audit event `login_lockout_cleared`, password untouched, `auth_events` unchanged. No migration.
+- Tests: `backend/tests/test_signin_lockout.py`.

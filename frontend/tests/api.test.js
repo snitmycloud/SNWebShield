@@ -113,8 +113,8 @@ test("signOut still signs the person out when the server cannot be reached", asy
 
 test("throttled logins show the server message and when to retry, without saving anything", async () => {
   globalThis.fetch = async () => ({ ok: false, status: 429, headers: { get: name => (name === "Retry-After" ? "600" : null) },
-    text: async () => JSON.stringify({ detail: "Too many failed sign-in attempts; try again later" }) });
-  await assert.rejects(api.login({ email: "a@example.com", password: "x" }), /Too many failed sign-in attempts.*retry in about 10 min/);
+    text: async () => JSON.stringify({ detail: "Too many failed attempts. Try again in 10 minutes, or reset your password." }) });
+  await assert.rejects(api.login({ email: "a@example.com", password: "x" }), error => error.message === "Too many failed attempts. Try again in 10 minutes, or reset your password.");
   assert.equal(storage.size, 0);
   assert.equal(events.length, 0);
 });

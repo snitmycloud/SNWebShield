@@ -35,6 +35,12 @@ def _bad_credentials() -> HTTPException:
     )
 
 
+def _locked_message(wait: int) -> str:
+    """The same words whether or not the email has an account."""
+    minutes = -(-wait // 60)
+    return f"Too many failed attempts. Try again in {minutes} minute{'' if minutes == 1 else 's'}, or reset your password."
+
+
 def _token_response(admin: Admin) -> TokenRead:
     try:
         access_token, expires_in = create_access_token(admin)
@@ -53,7 +59,7 @@ def admin_login(payload: AdminLogin, request: Request, db: Session = Depends(get
         auth_audit.record(db, "login_throttled", email, ip, reason="too_many_failures", detail={"retry_after": wait})
         db.commit()
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                            detail="Too many failed sign-in attempts; try again later",
+                            detail=_locked_message(wait),
                             headers={"Retry-After": str(wait)})
 
     admin = db.scalar(select(Admin).where(Admin.email == email))
