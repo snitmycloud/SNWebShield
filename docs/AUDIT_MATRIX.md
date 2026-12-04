@@ -1047,3 +1047,9 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Migration 0033: `alerts` gets `message`, `link`, `read_at`; existing alerts are marked read.
 - Not in the bell: the test alert and account emails (confirmation, password, two-factor reset).
 - Tests: `test_notifications.py`, `test_migrations.py` (0033), `test_monitor.py`, `notifications.test.js`.
+
+## First-time guide (feat/first-time-wizard, application track step 6, 5 Dec 2026)
+- On the dashboard of an account with no websites: add website, prove ownership (the same screen with copy buttons), first scan, open the report. "Do this later" closes it; "Guide me through it" reopens it.
+- Frontend only: no API, database or security-rule change. The guide never starts a scan: the server still starts the first one only when verification succeeds. An incomplete first scan is called incomplete.
+- This browser remembers per account the website being set up, or that the guide was closed (no tokens or personal data).
+- Tests: `wizard.test.js`. Screens not yet checked in the running app.
