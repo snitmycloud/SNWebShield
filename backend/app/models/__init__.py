@@ -25,3 +25,4 @@ from app.models.remediation import (AssessmentClosure, FixVerificationSignoff, R
                                     VulnerabilityRemediation)
 from app.models.port_watch import PortWatch, PortWatchChange
 from app.models.security import AuthEvent, ClosureReopening, RevokedToken
+from app.models.session import AccountSession

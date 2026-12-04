@@ -139,12 +139,12 @@ def test_disabled_account_gets_no_reset_link(client):
 def test_change_password_returns_a_new_session_and_ends_old_ones(client):
     import time
     _, email, old = account_headers(client)
-    time.sleep(1.1)  # token issue times have one-second precision
     wrong = client.post(f"{A}/change-password", headers=old, json={"current_password": "nope", "new_password": NEW_PASSWORD})
     assert wrong.status_code == 400
     changed = client.post(f"{A}/change-password", headers=old, json={"current_password": PASSWORD, "new_password": NEW_PASSWORD})
     assert changed.status_code == 200, changed.text
-    fresh = {"Authorization": "Bearer " + changed.json()["access_token"]}
+    from account_helpers import session_headers
+    fresh = session_headers(changed)
     assert client.get(f"{A}/me", headers=old).status_code == 401
     assert client.get(f"{A}/me", headers=fresh).status_code == 200
     login(client, email, NEW_PASSWORD)

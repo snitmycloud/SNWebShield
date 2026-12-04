@@ -64,8 +64,9 @@ class AdminRead(BaseModel):
     last_login_at: datetime | None
 
 
-class TokenRead(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    expires_in: int
+class SessionRead(BaseModel):
+    """After sign-in: the CSRF value for this session and its limits. The session itself is only in the HttpOnly cookie."""
+    csrf_token: str
+    expires_at: str
+    idle_minutes: int
     admin: AdminRead

@@ -24,10 +24,18 @@ def make_account(role="user", *, verified=True, active=True, plan="free", passwo
         return account.id, email
 
 
+def session_headers(response):
+    """The headers a browser would send after this sign-in answer: the session cookie it set, and the CSRF value from the answer."""
+    from app.services import sessions
+    token = response.cookies.get(sessions.cookie_name())
+    assert token, "the answer did not set the session cookie"
+    return {"Cookie": f"{sessions.cookie_name()}={token}", "X-CSRF-Token": response.json()["csrf_token"]}
+
+
 def login(client, email, password=PASSWORD):
     response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
-    return {"Authorization": "Bearer " + response.json()["access_token"]}
+    return session_headers(response)
 
 
 def account_headers(client, role="user", **kwargs):

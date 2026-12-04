@@ -5,7 +5,6 @@ import json
 from datetime import timedelta
 from uuid import uuid4
 
-import jwt
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -19,7 +18,9 @@ from app.db.session import SessionLocal
 from app.main import app
 from app.models.admin import Admin
 from app.models.scan import Scan
-from app.models.security import AuthEvent, RevokedToken
+from app.models.security import AuthEvent
+from app.models.session import AccountSession
+from app.services import sessions
 from app.models.website import Website
 from app.services import auth_audit
 from account_helpers import PASSWORD, account_headers, login, make_account
@@ -57,7 +58,7 @@ def test_login_outcomes_are_audited_without_passwords_tokens_or_raw_emails(clien
         assert rows[0].admin_id == admin_id and rows[1].admin_id is None and rows[2].admin_id == inactive_id
         assert all(r.occurred_at and r.client_ip for r in rows)
         dump = json.dumps([[r.email_sha256, r.client_ip, r.reason, r.detail] for r in rows])
-        for secret in (PASSWORD, "wrong-password-value", ok.json()["access_token"], email, "nobody@example.com"):
+        for secret in (PASSWORD, "wrong-password-value", ok.cookies.get(sessions.cookie_name()), ok.json()["csrf_token"], email, "nobody@example.com"):
             assert secret not in dump
         assert rows[3].email_sha256 == auth_audit.email_digest(email)
 
@@ -136,12 +137,12 @@ def test_logout_revokes_only_the_presented_token_and_is_audited(client):
     assert client.post(LOGOUT, headers=first).status_code == 401   # a revoked token cannot do anything
     assert client.get("/api/v1/auth/me", headers=second).status_code == 200
     with SessionLocal() as db:
-        assert db.query(RevokedToken).count() == 1
+        assert [s.end_reason for s in db.query(AccountSession).filter(AccountSession.account_id == admin_id)].count("logout") == 1
         assert db.scalar(select(AuthEvent).where(AuthEvent.event_type == "logout")).admin_id == admin_id
     assert client.post(LOGOUT).status_code == 401
 
 
-def test_a_token_with_a_stale_role_is_rejected_and_old_revocation_entries_are_cleaned(client):
+def test_a_session_with_a_stale_role_is_rejected_and_old_sessions_are_cleaned(client):
     account_id, email = make_account("user")
     headers = login(client, email)
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
@@ -150,27 +151,24 @@ def test_a_token_with_a_stale_role_is_rejected_and_old_revocation_entries_are_cl
         db.commit()
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
     assert client.get("/api/v1/admin/users", headers=headers).status_code == 401
+    old = utc_now() - timedelta(days=9)
     with SessionLocal() as db:
-        db.add(RevokedToken(jti="old", admin_id=account_id, revoked_at=utc_now() - timedelta(hours=3), expires_at=utc_now() - timedelta(hours=2)))
+        db.add(AccountSession(id="old", account_id=account_id, token_sha256="0" * 64, role="user", created_at=old, last_seen_at=old,
+                              expires_at=old + timedelta(hours=12), client_ip="x", user_agent=""))
         db.commit()
-    assert client.post(LOGOUT, headers=login(client, email)).status_code == 204
+    login(client, email)
     with SessionLocal() as db:
-        assert db.get(RevokedToken, "old") is None
+        assert db.get(AccountSession, "old") is None
 
 
-def test_forged_unknown_role_and_wrong_signature_tokens_are_rejected(client):
+def test_forged_tampered_and_old_style_credentials_are_rejected(client):
     _, email = make_account("user")
-    original = login(client, email)["Authorization"].split()[1]
-    key = settings.jwt_secret_key.get_secret_value()
-    claims = jwt.decode(original, key, algorithms=["HS256"], audience=settings.jwt_audience)
-    for forged in (jwt.encode({**claims, "role": "root"}, key, algorithm="HS256"),
-                   jwt.encode({**claims, "role": "admin"}, key, algorithm="HS256"),   # claims more than the account has
-                   jwt.encode(claims, "x" * 40, algorithm="HS256"),
-                   jwt.encode({**claims, "aud": "someone-else"}, key, algorithm="HS256"),
-                   jwt.encode({k: v for k, v in claims.items() if k != "exp"}, key, algorithm="HS256"),
-                   jwt.encode({**claims, "exp": 1}, key, algorithm="HS256"),
-                   original + "tamper", "not.a.token", ""):
-        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {forged}"}).status_code == 401
+    good = login(client, email)
+    name, value = good["Cookie"].split("=", 1)
+    for forged in (value + "x", value[:-1], "a" * 43, "", "x" * 300, "not a session"):
+        assert client.get("/api/v1/auth/me", headers={"Cookie": f"{name}={forged}"}).status_code == 401
+    assert client.get("/api/v1/auth/me", headers={"Cookie": f"other_cookie={value}"}).status_code == 401
+    assert client.get("/api/v1/auth/me", headers={"Authorization": "Bearer " + value}).status_code == 401   # bearer tokens are gone
 
 
 # --- passwords -----------------------------------------------------------------------------------------------------------------------------------

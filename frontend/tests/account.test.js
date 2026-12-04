@@ -1,15 +1,14 @@
-﻿import { afterEach, beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { api, apiError } from "../src/lib/api.js";
+import { CSRF, signIn } from "./session-helper.js";
 import { authRoute, checkView, isStaff, passwordHint, planLimit, removalConfirmed, scanView, verificationView } from "../src/lib/account.js";
 
-let calls, storage;
-beforeEach(() => {
+let calls;
+beforeEach(async () => {
   calls = [];
-  storage = new Map([["snwebshield_access_token", "synthetic-unit-test-token"],
-    ["snwebshield_access_token_expiry", String(Date.now() + 60000)]]);
-  globalThis.sessionStorage = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) };
   globalThis.window = { dispatchEvent: () => {} };
+  await signIn();
   globalThis.fetch = async (url, options) => { calls.push([url, options]); return { ok: true, status: 200, text: async () => "{}" }; };
 });
 afterEach(() => api.logout());
@@ -94,17 +93,20 @@ test("only staff roles see the read-only legacy pages", () => {
   for (const role of ["admin", "lead_analyst", "analyst"]) assert.equal(isStaff({ role }), true);
 });
 
-test("account endpoints: public ones send no token, private ones do", async () => {
+test("account endpoints: public ones work signed out, changes carry the CSRF value, every request sends the cookie", async () => {
+  api.logout();
   await api.signUp({ email: "a@example.com", password: "x", full_name: "" });
   await api.verifyEmail("tok");
   await api.forgotPassword("a@example.com");
   await api.resetPassword("tok", "New-password-123!");
-  for (const [, options] of calls) assert.equal(options.headers.Authorization, undefined);
+  for (const [, options] of calls) assert.equal(options.headers["X-CSRF-Token"], undefined);
   assert.deepEqual(calls.map(([url]) => new URL(url).pathname),
     ["/api/v1/auth/signup", "/api/v1/auth/verify-email", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password"]);
   assert.deepEqual(JSON.parse(calls[3][1].body), { token: "tok", new_password: "New-password-123!" });
 
   calls.length = 0;
+  await signIn();
+  globalThis.fetch = async (url, options) => { calls.push([url, options]); return { ok: true, status: 200, text: async () => "{}" }; };
   await api.addWebsite("www.example.com");
   await api.verifyWebsite(7, "dns");
   await api.websiteScans(7);
@@ -112,15 +114,18 @@ test("account endpoints: public ones send no token, private ones do", async () =
   await api.setUserActive(3, false);
   assert.deepEqual(calls.map(([url]) => new URL(url).pathname), ["/api/v1/websites", "/api/v1/websites/7/verify",
     "/api/v1/websites/7/scans", "/api/v1/admin/users/3/plan", "/api/v1/admin/users/3/disable"]);
-  assert.ok(calls.every(([, options]) => options.headers.Authorization === "Bearer synthetic-unit-test-token"));
+  assert.ok(calls.every(([, options]) => options.credentials === "include" && options.headers.Authorization === undefined));
+  assert.deepEqual(calls.map(([, options]) => options.headers["X-CSRF-Token"]), [CSRF, CSRF, undefined, CSRF, CSRF]);
   assert.deepEqual(JSON.parse(calls[0][1].body), { domain: "www.example.com" });
   assert.deepEqual(JSON.parse(calls[1][1].body), { method: "dns" });
 });
 
-test("changing the password keeps this session by saving the new token", async () => {
-  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ access_token: "fresh-token", expires_in: 600 }) });
+test("changing the password keeps this browser signed in with the new session's CSRF value", async () => {
+  globalThis.fetch = async (url, options) => { calls.push([url, options]); return { ok: true, status: 200,
+    text: async () => JSON.stringify({ csrf_token: "fresh-csrf", idle_minutes: 30, expires_at: new Date(Date.now() + 60000).toISOString() }) }; };
   await api.changePassword("old", "New-password-123!");
-  assert.equal(storage.get("snwebshield_access_token"), "fresh-token");
+  await api.addWebsite("www.example.com");
+  assert.equal(calls[1][1].headers["X-CSRF-Token"], "fresh-csrf");
 });
 
 
@@ -139,6 +144,6 @@ test("removing a website posts the typed domain to the authenticated remove endp
   await api.removeWebsite(7, "example.com");
   assert.equal(new URL(calls[0][0]).pathname, "/api/v1/websites/7/remove");
   assert.equal(calls[0][1].method, "POST");
-  assert.equal(calls[0][1].headers.Authorization, "Bearer synthetic-unit-test-token");
+  assert.equal(calls[0][1].headers["X-CSRF-Token"], CSRF);
   assert.deepEqual(JSON.parse(calls[0][1].body), { confirm_domain: "example.com" });
 });

@@ -1,25 +1,22 @@
-from datetime import UTC, datetime, timedelta
 import secrets
 
-import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.session import get_db
 from app.core.time import as_utc
 from app.models.admin import ACCOUNT_ROLES, ADMIN_ROLES, Admin
-from app.models.security import RevokedToken
+from app.models.session import AccountSession
+from app.services import sessions
 
 
-JWT_ALGORITHM = "HS256"
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 password_hasher = PasswordHasher()
 # A dummy Argon2 hash helps make unknown-email and wrong-password failures less distinguishable.
 _DUMMY_PASSWORD_HASH = password_hasher.hash("SNWebShield-dummy-login-check-" + secrets.token_urlsafe(24))
-bearer_scheme = HTTPBearer(auto_error=False, scheme_name="AdminBearerToken")
 
 
 def hash_password(password: str) -> str:
@@ -69,6 +66,7 @@ def verify_unknown_user_password(plain_password: str) -> None:
 
 
 def get_jwt_signing_key() -> str:
+    """The server secret (JWT_SECRET_KEY, kept under its old name so existing .env files work): it now signs the CSRF values."""
     key = settings.jwt_secret_key.get_secret_value()
     if len(key.encode("utf-8")) < 32:
         raise RuntimeError(
@@ -77,94 +75,44 @@ def get_jwt_signing_key() -> str:
     return key
 
 
-def create_access_token(admin: Admin) -> tuple[str, int]:
-    expires_in = settings.jwt_access_token_minutes * 60
-    now = datetime.now(UTC)
-    expires_at = now + timedelta(seconds=expires_in)
-    claims = {
-        "sub": str(admin.id),
-        "role": admin.role,
-        "token_type": "access",
-        "iss": settings.jwt_issuer,
-        "aud": settings.jwt_audience,
-        "iat": int(now.timestamp()),
-        "nbf": int(now.timestamp()),
-        "exp": int(expires_at.timestamp()),
-        "jti": secrets.token_urlsafe(24),
-    }
-    token = jwt.encode(claims, get_jwt_signing_key(), algorithm=JWT_ALGORITHM)
-    return token, expires_in
-
-
 def _unauthorized() -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid or expired administrator credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="You are not signed in, or your session has ended. Please sign in again.")
 
 
-def authenticate(credentials: HTTPAuthorizationCredentials | None, db: Session) -> tuple[Admin, dict]:
-    """Validate the bearer token and return the active account with the verified claims."""
-    if credentials is None or credentials.scheme.lower() != "bearer":
+def authenticate(request: Request, db: Session) -> tuple[Admin, AccountSession]:
+    """The signed-in account and its session, from the HttpOnly session cookie. Anything that changes data also needs the CSRF token."""
+    token = request.cookies.get(sessions.cookie_name())
+    row = sessions.find(db, token)
+    if row is None:
         raise _unauthorized()
-
-    try:
-        key = get_jwt_signing_key()
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-    try:
-        claims = jwt.decode(
-            credentials.credentials,
-            key,
-            algorithms=[JWT_ALGORITHM],
-            issuer=settings.jwt_issuer,
-            audience=settings.jwt_audience,
-            options={
-                "require": ["sub", "role", "token_type", "iss", "aud", "iat", "nbf", "exp", "jti"]
-            },
-            leeway=15,
-        )
-    except jwt.InvalidTokenError as exc:
-        raise _unauthorized() from exc
-
-    if claims.get("token_type") != "access" or claims.get("role") not in ACCOUNT_ROLES:
+    admin = db.get(Admin, row.account_id)
+    if admin is None or not admin.is_active or admin.role not in ACCOUNT_ROLES:
         raise _unauthorized()
-    if db.get(RevokedToken, claims["jti"]) is not None:
+    # A session started before a role change must not keep the old privileges.
+    if admin.role != row.role:
         raise _unauthorized()
-
-    try:
-        admin_id = int(claims["sub"])
-    except (TypeError, ValueError) as exc:
-        raise _unauthorized() from exc
-
-    admin = db.get(Admin, admin_id)
-    if admin is None or not admin.is_active:
+    # A session started before a password change or reset is no longer valid (they also end it explicitly).
+    if admin.password_changed_at is not None and as_utc(row.created_at) < as_utc(admin.password_changed_at):
         raise _unauthorized()
-    # A token minted before a role change must not keep the old privileges.
-    if admin.role not in ACCOUNT_ROLES or admin.role != claims["role"]:
-        raise _unauthorized()
-    # A token minted before a password change or reset is no longer valid.
-    if admin.password_changed_at is not None and int(claims["iat"]) < int(as_utc(admin.password_changed_at).timestamp()):
-        raise _unauthorized()
-    return admin, claims
+    if request.method not in SAFE_METHODS:
+        try:
+            ok = sessions.csrf_ok(token, request.headers.get(sessions.CSRF_HEADER))
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if not ok:
+            raise HTTPException(status_code=403, detail={"code": "csrf", "message": "This request could not be confirmed as yours. Reload the page and try again."})
+    sessions.touch(db, row, background=request.headers.get(sessions.BACKGROUND_HEADER) == "1")
+    return admin, row
 
 
-def get_current_account(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
-) -> Admin:
+def get_current_account(request: Request, db: Session = Depends(get_db)) -> Admin:
     """Any signed-in, active account: a customer or staff."""
-    return authenticate(credentials, db)[0]
+    return authenticate(request, db)[0]
 
 
-def get_current_admin(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
-) -> Admin:
+def get_current_admin(request: Request, db: Session = Depends(get_db)) -> Admin:
     """Staff only. Customer (`user`) accounts are refused, so internal routes stay closed to them."""
-    account = authenticate(credentials, db)[0]
+    account = authenticate(request, db)[0]
     if account.role not in ADMIN_ROLES:
         raise HTTPException(status_code=403, detail="This page is for SNWebShield staff only")
     return account
@@ -177,8 +125,5 @@ def require_platform_admin(account: Admin = Depends(get_current_account)) -> Adm
     return account
 
 
-def get_current_session(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
-) -> tuple[Admin, dict]:
-    return authenticate(credentials, db)
+def get_current_session(request: Request, db: Session = Depends(get_db)) -> tuple[Admin, AccountSession]:
+    return authenticate(request, db)

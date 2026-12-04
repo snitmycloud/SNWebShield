@@ -443,13 +443,15 @@ def test_production_refuses_manual_verification_hides_the_button_and_ends_earlie
     from app.models.website import Website
     from app.services import ownership
     from account_helpers import account_headers
-    _, _, admin = account_headers(client, role="admin")
+    _, admin_email, admin = account_headers(client, role="admin")
     site = client.post("/api/v1/websites", headers=admin, json={"domain": "prod.example.org"}).json()
     body = {"owner_name": "Asha Rao", "consent_method": "email", "reason": "Asha Rao emailed on Monday to allow a scan"}
     assert client.post(f"/api/v1/websites/{site['id']}/verify-manual", headers=admin, json=body).status_code == 200
     with SessionLocal() as db:
         assert ownership.has_valid_verification(db, db.get(Website, site["id"]))
     monkeypatch.setattr(environment, "is_production", lambda: True)
+    from account_helpers import login
+    admin = login(client, admin_email)      # production uses another (Secure, __Host-) cookie: the development session does not carry over
     listed = client.get(f"/api/v1/websites/{site['id']}", headers=admin).json()
     assert listed["can_verify_manually"] is False
     refused = client.post(f"/api/v1/websites/{site['id']}/verify-manual", headers=admin, json=body)

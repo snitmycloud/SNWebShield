@@ -20,20 +20,18 @@ function App() {
     }
   };
 
-  // Restore and verify an existing session when the application opens.
+  // Restore an existing session when the application opens: the browser sends its sign-in cookie by itself.
   useEffect(() => {
     let active = true;
     async function restoreSession() {
-      if (link.mode || !api.hasSession()) { setCheckingSession(false); return; }
+      if (link.mode) { setCheckingSession(false); return; }
       try {
-        const profile = await api.getCurrentAdmin();
-        if (active) { api.startSessionTimer(); setAccount(profile); }
+        const profile = await api.restoreSession();
+        if (active) setAccount(profile);
       } catch {
         if (active) {
           setAccount(null);
-          setAuthNotice(api.hasSession()
-            ? "We could not check your session. Make sure the server is running, then sign in again."
-            : "Your session has expired. Please sign in again.");
+          setAuthNotice("We could not check your session. Make sure the server is running, then sign in again.");
         }
       } finally {
         if (active) setCheckingSession(false);

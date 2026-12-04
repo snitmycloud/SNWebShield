@@ -1008,3 +1008,10 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 
 ## Fresh installs broken by opentelemetry-api 1.46.0 (4 Dec 2026)
 `opentelemetry-api` (a dependency of FastAPI) 1.46.0 made every request fail with a TypeError on a fresh install. Capped below 1.46 in `requirements.txt`. No new package; existing installs already had 1.45.x.
+
+## Cookie sessions and CSRF (feat/cookie-sessions, application track step 1, 4 Dec 2026)
+- Replaces the JWT kept in browser sessionStorage. Server-side sessions (`account_sessions`, migration 0030, additive): HttpOnly, SameSite=Lax, Secure + `__Host-` in production; only the SHA-256 of the cookie value is stored. 30 min idle (real use only: requests marked `X-SNWS-Background` do not extend it), 12 h maximum.
+- CSRF: `X-CSRF-Token` = HMAC(server secret, session) on every non-GET request; Origin check middleware (`core/origin.py`) on every non-GET `/api/` request, Razorpay webhook exempt.
+- Ended by: sign-out, password change (all sessions, a new one starts here), password reset, account disabled, role change, idle, maximum age. Bearer tokens are no longer accepted. `revoked_tokens` is no longer written (kept, not emptied).
+- CORS now allows PUT (the alert switches in Settings used PUT, which the browser's preflight refused) and the `X-CSRF-Token` / `X-SNWS-Background` headers.
+- Tests: `test_sessions.py` (new), `test_auth_claims.py` (rewritten for sessions), `test_security_hardening.py`, `test_accounts.py`, `api.test.js`, `account.test.js`, `detect.test.js`.
