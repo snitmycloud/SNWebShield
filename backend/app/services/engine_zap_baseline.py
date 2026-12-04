@@ -1,0 +1,212 @@
+"""The ZAP baseline engine: spider plus PASSIVE rules only. No attack requests, no form submission.
+
+It refuses to run unless the pinned ZAP and Java verify and the self-test passed (zap_selftest.py), runs one ZAP at a time,
+reaches only the scan's verified host at its pinned IP through a per-scan egress proxy (GET/HEAD for plain HTTP), and is
+killed with its process tree when the scan guard stops the scan. Not running, or not finishing, is never "safe": the step is
+`skipped` or `could_not_check`, and its findings are only ever called fixed after a step that finished `ok`.
+"""
+import asyncio
+import json
+import re
+import time
+from pathlib import Path
+
+from app.core.config import settings
+from app.services import egress_proxy, engine_nuclei, engines, zap_findings, zap_lock, zap_runner, zap_selftest
+from app.services.zap_slot import ZapSlot
+
+NEVER_SCAN = ("scanme.nmap.org",)          # its owners permit port scanning only
+# Addresses the spider never requests: following such a link can sign someone out, delete, pay or change something.
+DEFAULT_EXCLUDED = ("logout", "log-out", "logoff", "signout", "sign-out", "delete", "remove", "destroy", "unsubscribe",
+                    "checkout", "payment", "reset-password", "password-reset")
+SAFETY_MARGIN_SECONDS = 60                  # ZAP must be finished well before the scan's own time limit
+MIN_BUDGET_SECONDS = 90
+MAX_ALERTS = 2000
+MAX_STATUS_LOOKUPS = 150
+
+
+def host_regex(domain: str) -> str:
+    return rf"^https?://{re.escape(domain)}(:\d+)?(/.*)?$"
+
+
+def excluded_regex(domain: str, words=DEFAULT_EXCLUDED) -> str:
+    return rf"(?i)^https?://{re.escape(domain)}(:\d+)?/.*({'|'.join(re.escape(w) for w in words)}).*$"
+
+
+def budget_seconds(guard, wanted: float) -> float:
+    """The time ZAP may use: its own limit, or less when the scan's time limit is closer."""
+    deadline, clock = getattr(guard, "deadline", None), getattr(guard, "_clock", None)
+    if deadline is None or clock is None:
+        return wanted
+    return min(wanted, deadline - clock() - SAFETY_MARGIN_SECONDS)
+
+
+async def configure(api: zap_runner.ZapApi, domain: str, spider_minutes: int) -> None:
+    """Scope, exclusions, passive-only spider settings and the request rate. Form settings are read back before crawling."""
+    await api.acall("context", "action", "newContext", contextName="scan")
+    await api.acall("context", "action", "includeInContext", contextName="scan", regex=host_regex(domain))
+    await api.acall("context", "action", "excludeFromContext", contextName="scan", regex=excluded_regex(domain))
+    await api.acall("spider", "action", "excludeFromScan", regex=excluded_regex(domain))
+    await api.acall("pscan", "action", "setScanOnlyInScope", onlyInScope="true")
+    await api.acall("pscan", "action", "setMaxAlertsPerRule", maxAlerts=settings.zap_max_alerts_per_rule)
+    for name, value in (("setOptionPostForm", ("Boolean", "false")), ("setOptionProcessForm", ("Boolean", "false")),
+                        ("setOptionThreadCount", ("Integer", 2)), ("setOptionMaxDepth", ("Integer", 5)),
+                        ("setOptionMaxChildren", ("Integer", settings.zap_spider_max_children)),
+                        ("setOptionMaxDuration", ("Integer", spider_minutes))):
+        await api.acall("spider", "action", name, **{value[0]: value[1]})
+    await api.acall("network", "action", "addRateLimitRule", description="snwebshield", enabled="true", matchRegex="true",
+                    matchString=".*", requestsPerSecond=settings.zap_requests_per_second, groupBy="rule")
+    for view in ("optionPostForm", "optionProcessForm"):
+        answer = await api.acall("spider", "view", view)
+        if [str(v).lower() for v in answer.values()] != ["false"]:
+            raise zap_runner.ZapError("form_submission_not_off")
+
+
+async def crawl(api: zap_runner.ZapApi, targets: list[str], guard, deadline: float, spider_seconds: float) -> dict:
+    """Spider each target, then let the passive rules finish. Says whether anything was cut short."""
+    urls, cut = set(), []
+    for target in targets:
+        started = time.monotonic()
+        limit = min(deadline, started + spider_seconds)
+        scan_id = (await api.acall("spider", "action", "scan", url=target + "/", contextName="scan", recurse="true",
+                                   maxChildren=settings.zap_spider_max_children)).get("scan")
+        while str((await api.acall("spider", "view", "status", scanId=scan_id)).get("status")) != "100":
+            if guard is not None:
+                guard.check()
+            if time.monotonic() >= limit:
+                await api.acall("spider", "action", "stop", scanId=scan_id)
+                cut.append("crawl_time_limit")
+                break
+            await asyncio.sleep(1)
+        if time.monotonic() - started >= spider_seconds - 3:      # ZAP's own maxDuration also reports 100 when it cuts off
+            cut.append("crawl_time_limit")
+        found = (await api.acall("spider", "view", "results", scanId=scan_id)).get("results")
+        urls.update(str(u) for u in (found if isinstance(found, list) else []))
+    while int((await api.acall("pscan", "view", "recordsToScan")).get("recordsToScan", 0)) > 0:
+        if guard is not None:
+            guard.check()
+        if time.monotonic() >= deadline:
+            cut.append("passive_rules_time_limit")
+            break
+        await asyncio.sleep(1)
+    return {"urls": len(urls), "cut": sorted(set(cut))}
+
+
+async def collect(api: zap_runner.ZapApi, targets: list[str], domain: str, rules: dict) -> dict:
+    """Alerts for our targets, turned into findings. The status of the representative response is looked up per finding."""
+    alerts = []
+    for target in targets:
+        page = (await api.acall("alert", "view", "alerts", baseurl=target, start=0, count=MAX_ALERTS)).get("alerts")
+        alerts += [a for a in (page if isinstance(page, list) else [])]
+    groups, dropped = zap_findings.group_alerts(alerts, domain, rules)
+    findings, lookups = [], 0
+    for key, instances in groups.items():
+        status = None
+        if not (rules.get(key[0]) or {}).get("ignore"):
+            for index, alert in enumerate(instances[:3]):       # prefer an instance seen on a page that answered normally
+                if lookups >= MAX_STATUS_LOOKUPS:
+                    break
+                lookups += 1
+                found = await response_status(api, alert.get("messageId"))
+                if index == 0:
+                    status = found
+                if str(found).startswith("2"):
+                    status = found
+                    instances = [alert] + [a for a in instances if a is not alert]
+                    break
+        finding = zap_findings.to_finding(key, instances, domain, rules, status)
+        if finding is not None:
+            findings.append(finding)
+    unmapped = sorted({f.details["zap_rule"] for f in findings if f.details.get("unmapped")})
+    return {"findings": findings, "alerts": len(alerts), "dropped": dropped, "unmapped_rules": unmapped}
+
+
+async def response_status(api: zap_runner.ZapApi, message_id) -> int | None:
+    if not str(message_id or "").isdigit():
+        return None
+    try:
+        message = (await api.acall("core", "view", "message", id=message_id)).get("message") or {}
+    except zap_runner.ZapError:
+        return None
+    match = re.match(r"HTTP/[\d.]+ (\d{3})", str(message.get("responseHeader") or ""))
+    return int(match.group(1)) if match else None
+
+
+class ZapBaselineEngine(engines.Engine):
+    name = "zap"
+    parallel = True
+    label = "Checking your pages one by one"
+    title = "Page-by-page web checks (ZAP)"
+    proxy_factory = staticmethod(egress_proxy.EgressProxy)      # tests replace this to reach a loopback fixture
+
+    async def run(self, ctx, state, guard) -> engines.EngineResult:
+        if not settings.zap_enabled:
+            return engines.EngineResult("skipped", [], {"reason": "disabled"})
+        domain = ctx.domain
+        if domain in NEVER_SCAN or domain in settings.approved_test_targets or settings.test_target_disabled(domain):
+            return engines.EngineResult("skipped", [], {"reason": "test_target"})
+        targets = engine_nuclei.web_targets(domain, state.probes)
+        if not targets:
+            return engines.EngineResult("not_applicable", [], {"reason": "no_web_server_on_80_or_443"})
+        try:
+            await asyncio.to_thread(zap_lock.verified_install)
+        except zap_lock.LockError as error:
+            if error.code in ("java_not_installed", "zap_not_installed"):
+                return engines.EngineResult("skipped", [], {"reason": "not_installed"})
+            return engines.EngineResult("could_not_check", [], {"reason": error.code})
+        slot = ZapSlot()
+        wait = min(settings.zap_slot_wait_seconds, max(0, budget_seconds(guard, 10_000) - MIN_BUDGET_SECONDS))
+        if not await slot.acquire(wait, guard):
+            return engines.EngineResult("could_not_check", [], {"reason": "zap_busy"})
+        try:
+            check = await engine_nuclei.wait_for_selftest(guard, ensure=zap_selftest.ensure)
+            if check["failed"] == ["selftest_running"]:
+                return engines.EngineResult("skipped", [], {"reason": "selftest_starting"})
+            if not check["ok"]:
+                return engines.EngineResult("could_not_check", [], {"reason": "selftest_failed", "selftest": check["failed"]})
+            return await self._scan(ctx, targets, guard, check)
+        finally:
+            slot.release()
+
+    async def _scan(self, ctx, targets: list[str], guard, check: dict) -> engines.EngineResult:
+        budget = budget_seconds(guard, settings.zap_spider_minutes * 60 + settings.zap_passive_seconds + settings.zap_start_seconds)
+        if budget < MIN_BUDGET_SECONDS:
+            return engines.EngineResult("could_not_check", [], {"reason": "budget"})
+        started = time.monotonic()
+        deadline = started + budget
+        log_path = Path(settings.zap_log_dir) / f"{ctx.scan_id}.jsonl"
+        proxy = self.proxy_factory(host=ctx.domain, ip=ctx.ip, scan_id=ctx.scan_id, log_path=log_path)
+        await proxy.start()
+        detail: dict = {"mode": "baseline", "targets": targets, "proxy_log": str(log_path), "selftest_at": check.get("at")}
+        try:
+            try:
+                async with zap_runner.ZapDaemon(proxy.url, guard) as zap:
+                    detail["zap_version"] = zap.version
+                    spider_seconds = min(settings.zap_spider_minutes * 60,
+                                         max(30, deadline - time.monotonic() - settings.zap_passive_seconds)) / len(targets)
+                    await configure(zap.api, ctx.domain, max(1, int(spider_seconds // 60)))
+                    crawled = await crawl(zap.api, targets, guard, deadline, spider_seconds)
+                    found = await collect(zap.api, targets, ctx.domain, zap_findings.load_rules())
+            except zap_runner.ZapError as error:
+                detail.update(reason=error.code, proxy=proxy.summary())
+                return engines.EngineResult("could_not_check", [], detail)
+        finally:
+            await proxy.stop()
+        summary = proxy.summary()
+        detail.update(urls=crawled["urls"], alerts=found["alerts"], findings=len(found["findings"]), dropped_results=found["dropped"],
+                      unmapped_rules=found["unmapped_rules"], requests=summary["allowed"], proxy=summary,
+                      seconds=round(time.monotonic() - started, 1))
+        refused = summary["refused_reasons"]
+        reason = None
+        if not summary["allowed"] or not crawled["urls"]:
+            reason = "no_answer"
+        elif crawled["cut"]:
+            reason = crawled["cut"][0]
+        elif refused.get("too_many_connections"):
+            reason = "crawl_connection_limit"
+        elif refused.get("upstream_unreachable"):
+            reason = "site_stopped_answering"
+        if reason:
+            detail["reason"] = reason
+            return engines.EngineResult("could_not_check", found["findings"], detail)
+        return engines.EngineResult("ok", found["findings"], detail)

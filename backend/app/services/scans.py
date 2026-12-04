@@ -697,7 +697,28 @@ class Worker:
         if settings.nuclei_enabled:   # run the Nuclei self-test once at start-up, so the first scan does not pay for it
             import threading
             threading.Thread(target=self._warm_nuclei, daemon=True, name="nuclei-selftest").start()
+        if settings.zap_enabled:
+            import threading
+            threading.Thread(target=self._warm_zap, daemon=True, name="zap-selftest").start()
         self.running = set()
+
+    @staticmethod
+    def _warm_zap():
+        try:
+            from app.services import zap_lock, zap_selftest
+            from app.services.zap_slot import ZapSlot
+            try:
+                zap_lock.verified_install()
+            except zap_lock.LockError:
+                return                      # not installed or not trusted: scans say so themselves
+            slot = ZapSlot()
+            if slot.try_acquire():
+                try:
+                    asyncio.run(zap_selftest.ensure())
+                finally:
+                    slot.release()
+        except Exception as error:
+            failure_log.record("scan-worker", "zap_selftest", error)   # a failed or crashed self-test simply leaves the engine off
 
     @staticmethod
     def _warm_nuclei():

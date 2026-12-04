@@ -29,13 +29,18 @@ REASONS = {
     "selftest_starting": "this extra check was still testing itself when the scan ran",
     "selftest_failed": "this extra check failed its self-test, so it was not used",
     "no_web_server_on_80_or_443": "no web server was found on port 80 or 443",
+    "zap_busy": "another page-by-page check was running, so this one did not get a turn",
+    "crawl_time_limit": "your site has more pages than we could visit in the time allowed",
+    "passive_rules_time_limit": "not every page was examined in the time allowed",
+    "crawl_connection_limit": "your site needed more connections than we allow in one scan",
+    "site_stopped_answering": "your site stopped answering while its pages were being read",
     "bad_engine_result": "the check failed unexpectedly",
 }
 # step -> what the owner reads
 LABELS = {"ports": "Open ports", "versions": "Software and versions", "page": "Your website's page", "technologies": "Technologies the site uses",
           "exposed": "Exposed files and admin pages", "configuration": "HTTPS, certificates, security headers and cookies", "dns": "Email and DNS records",
           "subdomains": "Subdomain list", "vulnerabilities": "Known vulnerabilities", "lifecycle": "End-of-life software", "wordpress": "WordPress, plugins and themes",
-          "nuclei": "Extra template checks"}
+          "nuclei": "Extra template checks", "zap": "Page-by-page web checks"}
 ORDER = tuple(LABELS)
 NEEDS_PAGE = ("exposed", "configuration", "technologies", "wordpress")
 NEVER = "We never log in, send forms or try passwords, so anything behind a login is not checked."
@@ -80,7 +85,7 @@ def build(result: dict | None, *, status: str = "completed", scan_type: str = "s
         step = steps.get(key)
         if step is None:
             # a completed scan without this step is older than the check; a scan that ended early never got to it
-            if status != "completed" and key not in ("subdomains", "nuclei", "wordpress"):
+            if status != "completed" and key not in ("subdomains", "nuclei", "zap", "wordpress"):
                 add(NOT_CHECKED, key, "the scan ended before this check")
             continue
         state, reason = step.get("state"), step.get("reason")

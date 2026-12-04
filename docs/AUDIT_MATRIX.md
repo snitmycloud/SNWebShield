@@ -969,3 +969,14 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 | Excluded paths never fetched by the spider; no outside callbacks | `zap_selftest.py` | self-test `exclusions`, `callbacks` |
 | ZAP engine off by default (`ZAP_ENABLED=false`); egress-proxy POST rule, Juice Shop and the dev loopback tool come in Z2 | `config.py` | `test_zap_runner_selftest.py` |
 
+
+## ZAP stage Z1: baseline engine (feat/zap-z1, 4 Dec 2026)
+| Requirement | Where | Proof |
+|---|---|---|
+| Passive only: no attack API call, form submission off and read back before crawling, dangerous links excluded | `engine_zap_baseline.py` | `test_zap_baseline.py`; real run on a local site: no POST, no form sent, /logout and /delete never requested |
+| Only the verified host at the pinned IP, through the egress proxy (GET/HEAD for plain HTTP, unchanged cap) | `engine_zap_baseline.py` | real run: proxy log shows one host and one IP |
+| Killed by the scan guard; nothing left behind | `ZapDaemon`, `ZapSlot` | `test_zap_baseline.py`; real stop mid-crawl: 0.2 s, 0 processes, 0 later requests, folder deleted |
+| Off unless pinned install verifies and self-test passes; one at a time; never scanme or test targets | `engine_zap_baseline.py`, `zap_slot.py` | `test_zap_baseline.py` |
+| Never "safe" or "fixed" when unfinished | `engine_zap_baseline.py`, `finding_states.py` | `test_zap_baseline.py`, `test_parallel_engines.py` |
+| Plain wording, dedupe with built-in findings, Needs checking vs confirmed, safe evidence | `zap_findings.py`, `data/zap/rules.json` | `test_zap_baseline.py` |
+| One-ZAP lock is a file lock, not a database table (the approved plan said database; the only table for it is retired) | `zap_slot.py` | `test_zap_baseline.py` |

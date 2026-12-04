@@ -229,5 +229,5 @@ def test_a_failure_is_never_reused_as_a_pass(counting, monkeypatch):
     assert asyncio.run(st.ensure())["ok"] is False and len(runs) == 2
 
 
-def test_the_zap_engine_is_off_by_default():
-    assert type(settings).model_fields["zap_enabled"].default is False
+def test_the_test_run_never_starts_a_real_zap_by_accident():
+    assert settings.zap_enabled is False      # conftest sets ZAP_ENABLED=false

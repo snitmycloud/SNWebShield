@@ -42,6 +42,7 @@ STEP_NAMES = {
 OPTIONAL_STEPS = {
     "subdomains": "Subdomain list unavailable right now (outside service didn't answer). This does not affect your security results.",
     "nuclei": "The extra template checks (Nuclei) did not finish this time. Your built-in security results are not affected.",
+    "zap": "The page-by-page web checks (ZAP) did not finish this time. Your built-in security results are not affected.",
 }
 identify.register_builtin()
 

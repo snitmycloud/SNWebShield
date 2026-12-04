@@ -73,7 +73,7 @@ class Finding:
         return data
 
 
-SOURCE_PRIORITY = {"snwebshield": 0, "nvd": 1, "osv": 1, "endoflife.date": 1, "nuclei": 2}
+SOURCE_PRIORITY = {"snwebshield": 0, "nvd": 1, "osv": 1, "endoflife.date": 1, "nuclei": 2, "zap": 3}
 
 
 def sort_key(finding: Finding):
