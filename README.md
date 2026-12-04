@@ -298,6 +298,8 @@ Step `zap` ("Page-by-page web checks"), an optional engine for every plan that r
 
 - **Runs only if** `ZAP_ENABLED` (on), the pinned install verifies and the self-test passes. Not installed = skipped without a note. Never on test targets or scanme.nmap.org.
 - **One at a time** on the computer (an operating-system file lock); a scan waits up to `ZAP_SLOT_WAIT_SECONDS` (120), then reports "could not check".
+- **Slow sites:** if the exposed-files step's answers have a median above 0.8 s (a request without an answer counts as slow), there are fewer than 10 of them, or the site rate-limited us, ZAP starts only after Nuclei has ended and gets the remaining scan time (under 90 s: "could not check"). Otherwise they run together.
+- **Step times:** every scan records when each step started, how long it ran and how it ended (technical details of the scan, and Admin > Scan health for the newest 5).
 - **Limits:** crawl `ZAP_SPIDER_MINUTES` (5), passive rules `ZAP_PASSIVE_SECONDS` (60), `ZAP_REQUESTS_PER_SECOND` (10), 2 threads, depth 5, `ZAP_SPIDER_MAX_CHILDREN` (100), `ZAP_MAX_ALERTS_PER_RULE` (10), and never past the scan's own time limit.
 - **Partial crawl:** if only the crawl time limit is reached, the step is finished but marked partial: findings are kept, "What we checked" says "Checked N pages (partial – crawl time limit reached)", and no ZAP finding is called fixed. N is the HTML pages really read; Scan health lists it per scan.
 - **Unfinished is not clean:** passive rules cut off, no answer, or a refused connection makes the step "could not check". The scan still completes with a note, and no ZAP finding is called fixed.

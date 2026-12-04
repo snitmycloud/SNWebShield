@@ -20,6 +20,7 @@ from app.core import failure_log
 from app.core.config import settings
 from app.data.ports import SERVICE_NAMES, ports_for
 from app.services import zap_findings
+from app.services import scan_pace
 from app.services import (cdn as cdn_module, scan_notes, detect_dns, detect_exposed, detect_ports, detect_subdomains, detect_tech, detect_versions, engines,
                           netio, pacer as pacing, shared_hosting, web_page,
                           finding as finding_format, identify)
@@ -74,6 +75,10 @@ class ScanContext:
 @dataclass
 class ScanState:
     steps: dict = field(default_factory=dict)
+    began: float = field(default_factory=time.monotonic)     # when the scan started: step start times count from here
+    timings: dict = field(default_factory=dict)              # step -> {"start", "seconds"} (scan_pace.py)
+    answer_times: list = field(default_factory=list)         # how long the exposed-file requests took (slow-site rule)
+    pace: dict | None = None
     ports: detect_ports.PortResults = field(default_factory=detect_ports.PortResults)
     probes: list = field(default_factory=list)
     technologies: list = field(default_factory=list)
@@ -259,7 +264,8 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
         guard.check()
         ctx.progress(name, f"{STEP_LABELS[name]}…")
         try:
-            return await work()
+            with scan_pace.timed(state.timings, name, state.began):
+                return await work()
         except (ScanStopped, asyncio.CancelledError):
             state.steps[name] = {"state": "stopped"}
             raise
@@ -368,7 +374,7 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
         if state.gate in NO_FURTHER_REQUESTS or state.pacer.tripped:
             state.steps["exposed"] = {"state": "could_not_check", "reason": pacing.BLOCKED_REASON if state.pacer.tripped else state.gate, "checked": 0}
             return
-        fetch = state.pacer.wrap(detect_exposed.make_fetcher(*endpoint, timeout=settings.scan_http_request_timeout_seconds))
+        fetch = state.pacer.wrap(scan_pace.sampled(detect_exposed.make_fetcher(*endpoint, timeout=settings.scan_http_request_timeout_seconds), state.answer_times))
         result = await detect_exposed.check_exposed(fetch, guard=guard)
         save_observations(ctx, "exposed_file", result.observations)
         state.exposed_rows = list(result.observations)
@@ -425,14 +431,23 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
         state.findings = zap_findings.reconcile(finding_format.merge(state.findings + shared_hosting.apply(result.findings, state.hosting)), state.steps)
         save_findings(ctx, state.findings)
 
+    async def run_beside(item, wait_for):
+        """A parallel engine; on a slow site it first waits for `wait_for` to end (however that ends)."""
+        if wait_for is not None:
+            await asyncio.wait([wait_for])
+        with scan_pace.timed(state.timings, item.name, state.began):
+            await run_engine_step(item)
+
     state.publish = publish
+    state.pace = scan_pace.judge(state.answer_times, state.pacer.pushbacks)
     background: dict[str, asyncio.Task] = {}
     try:
-        for item in engines.registered():
+        for item in sorted(engines.registered(), key=lambda e: e.waits_when_slow is not None):      # the waited-for ones start first
             if not ports_ok:
                 state.steps[item.name] = {"state": "skipped", "reason": "ports_not_checked"}
             elif getattr(item, "parallel", False):
-                background[item.name] = asyncio.create_task(run_engine_step(item))
+                wait_for = background.get(item.waits_when_slow) if state.pace["slow"] else None
+                background[item.name] = asyncio.create_task(run_beside(item, wait_for))
         for item in engines.registered():
             if ports_ok and not getattr(item, "parallel", False):
                 await stage(item.name, lambda item=item: run_engine_step(item))

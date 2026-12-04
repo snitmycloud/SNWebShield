@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from app.models.watch import ScoreHistory
 from app.core import failure_log
 from app.services import scoring
+from app.services import scan_pace
 from app.core.config import settings
 from app.core.time import as_utc, utc_now
 from app.models.admin import Admin
@@ -428,9 +429,13 @@ async def _drive(ctx, state, guard, detect) -> None:
         await asyncio.gather(watcher, return_exceptions=True)
 
 
+def _timing(state) -> dict:
+    return {"timings": scan_pace.report(state.timings, state.steps), **({"pace": state.pace} if state.pace else {})}
+
+
 def _conclude(db, scan_id, token, website_id, state, guard, meta) -> str:
     from app.services.detect_runner import OPTIONAL_STEPS, STEP_NAMES
-    extra = {"steps": state.steps, "ports": state.ports.summary(), "counts": state.counts(), "cdn": state.cdn, "hosting": state.hosting, "score_model": scoring.MODEL, "notes": state.notes, **meta}
+    extra = {"steps": state.steps, "ports": state.ports.summary(), "counts": state.counts(), "cdn": state.cdn, "hosting": state.hosting, "score_model": scoring.MODEL, "notes": state.notes, **_timing(state), **meta}
     stop = guard.stop
     if stop is not None:
         engine.event(db, "scan_worker_stopped", resource_id=website_id, detail={
@@ -667,7 +672,8 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
             detect = recheck.run
         else:
             detect = detect_runner.run
-    state = detect_runner.ScanState()
+    state = detect_runner.ScanState(began=began)
+    state.timings["prepare"] = {"start": 0.0, "seconds": round(time.monotonic() - began, 1)}      # ownership check and address look-up
     ctx = detect_runner.ScanContext(scan_id=scan_id, domain=domain, ip=ip, scan_type=scan_type, hosting_override=override,
                                     progress=lambda step, message: _write_progress(scan_id, token, step, message), resolve=resolve)
     guard = ScanGuard(scan_id, token, deadline)
@@ -683,7 +689,7 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
         failure_log.record("scan-worker", "run_scan", error, website_id=website_id, scan_id=scan_id)
         try:
             with SessionLocal() as db:
-                _finish(db, scan_id, token, "incomplete", "internal_error", steps=state.steps)
+                _finish(db, scan_id, token, "incomplete", "internal_error", steps=state.steps, **_timing(state))
         except Exception as second:
             failure_log.record("scan-worker", "finish_scan", second, website_id=website_id, scan_id=scan_id)
         return "incomplete"

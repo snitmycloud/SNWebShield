@@ -177,6 +177,7 @@ async def response_status(api: zap_runner.ZapApi, message_id) -> int | None:
 class ZapBaselineEngine(engines.Engine):
     name = "zap"
     parallel = True
+    waits_when_slow = "nuclei"
     label = "Checking your pages one by one"
     title = "Page-by-page web checks (ZAP)"
     proxy_factory = staticmethod(egress_proxy.EgressProxy)      # tests replace this to reach a loopback fixture

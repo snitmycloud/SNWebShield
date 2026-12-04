@@ -29,6 +29,7 @@ REASONS = {
     "selftest_starting": "this extra check was still testing itself when the scan ran",
     "selftest_failed": "this extra check failed its self-test, so it was not used",
     "no_web_server_on_80_or_443": "no web server was found on port 80 or 443",
+    "budget": "not enough of the scan's time was left for it",
     "zap_busy": "another page-by-page check was running, so this one did not get a turn",
     "requests_not_counted": "we could not confirm which requests it sent",
     "unexpected_request_method": "it sent a kind of request this passive check must never send, so its result is not trusted",
