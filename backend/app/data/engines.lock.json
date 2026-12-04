@@ -1,5 +1,5 @@
 {
-  "_help": "Pins the ONE external scanner binary (Nuclei). The installer refuses any download whose SHA-256 differs, and the engine re-hashes the installed binary before every run and refuses on a mismatch. Change a pin only by editing this file in a reviewed commit.",
+  "_help": "Pins the TWO external engines (Nuclei, and ZAP with its own Java). The installers refuse any download whose SHA-256 differs; the engines re-hash what is installed before every run and refuse on a mismatch. ZAP and its Java are pinned file by file in app/data/zap/MANIFEST.json, whose SHA-256 is pinned here. Change a pin only by editing this file in a reviewed commit.",
   "nuclei": {
     "version": "3.11.1",
     "release": "https://github.com/projectdiscovery/nuclei/releases/tag/v3.11.1",
@@ -16,6 +16,43 @@
         "zip_sha256": "ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6",
         "binary": "nuclei",
         "binary_sha256": "c49588140f357cbdddd5436dec11201953a4c5390faeec90777f9ee2cfd70251"
+      }
+    }
+  },
+  "zap": {
+    "version": "2.17.1",
+    "release": "https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1",
+    "licence": "Apache-2.0 (Copyright the ZAP Dev Team)",
+    "url": "https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Crossplatform.zip",
+    "zip_sha256": "128968bed4afebc7bc4d6170d34d31927f69e2b52913b164450c8567eef7100e",
+    "zip_sha256_source": "GitHub release asset digest (api.github.com, 2026-12-04); ZapVersions.xml does not list the cross-platform zip",
+    "zip_root": "ZAP_2.17.1/",
+    "jar": "zap-2.17.1.jar",
+    "addons": [
+      "commonlib",
+      "network",
+      "spider",
+      "pscan",
+      "pscanrules",
+      "alertFilters",
+      "formhandler",
+      "callhome",
+      "database"
+    ],
+    "manifest_sha256": "c09df4a8c9201016a7207dad851413228014f79315ecbd5a391c266245fa0b81",
+    "addons_note": "callhome is NOT wanted but ZAP 2.17.1 refuses to start without it (mandatory add-ons callhome and network are hard-coded in org.zaproxy.zap.control.ControlOverrides); it is neutralised: -silent, callhome.tel.enabled=false, OS firewall, egress proxy, and the self-test 'callbacks' check. database (local storage, no network) is required by spider. ascanrules is left out until Z2 because it requires the oast (out-of-band callback) add-on: owner decision pending."
+  },
+  "java_for_zap": {
+    "vendor": "Eclipse Temurin (Adoptium)",
+    "version": "21.0.13.1+2",
+    "licence": "GPL-2.0 with Classpath Exception",
+    "platforms": {
+      "windows_amd64": {
+        "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip",
+        "zip_sha256": "e15ee1e54a5a3b38027a09cedfa87bc3348d7dd3ce50866dd3d9671d7fffc6c1",
+        "zip_sha256_source": "api.adoptium.net and the release's .sha256.txt (identical, 2026-12-04)",
+        "zip_root": "jdk-21.0.13.1+2-jre/",
+        "java": "bin/java.exe"
       }
     }
   }

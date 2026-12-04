@@ -954,3 +954,18 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 
 ## Audit history order (3 Dec 2026)
 - Events recorded in the same clock tick could be listed out of order. Each event from a process now gets a time later than its previous one (at most a microsecond nudge; a real clock change of a second or more is recorded as read) (`test_audit_event_order.py`). Events already stored with equal times are unchanged.
+
+## ZAP stage Z0: pinned install and self-test (feat/zap-z0, 4 Dec 2026)
+| Requirement | Where | Proof |
+|---|---|---|
+| Only two external engines (Nuclei, ZAP); CLAUDE.md and spec 1.1, 1.3, 5.5 amended (owner-approved wording) | `CLAUDE.md`, `docs/SNWEBSHIELD_SPEC.md` | review |
+| ZAP 2.17.1 zip and Temurin 21.0.13.1+2 JRE zip pinned by SHA-256; every installed file pinned in `MANIFEST.json`, whose hash is pinned in the lock; re-hashed before every run | `engines.lock.json`, `zap_lock.py`, `tools/install_zap.py` | `test_zap_lock_install.py` |
+| Add-on allow-list (incl. database for spider and the mandatory callhome, telemetry off; ascanrules held back until Z2 as it needs oast): anything else is never installed, and a dropped-in or manifest-listed extra add-on is refused | `zap_lock.addon_problems`, installer | `test_zap_lock_install.py` |
+| Installer: only the two pinned URLs, unsafe archive paths and links refused, nothing installed on any mismatch | `tools/install_zap.py` | `test_zap_lock_install.py` |
+| Daemon: no shell, loopback only, random port, per-run API key never on the command line, key required, update checks off, minimal environment, private folder deleted | `zap_runner.py` | `test_zap_runner_selftest.py`, self-test `start`/`settings`/`kill` |
+| Upstream proxy must read back as exactly the egress proxy with no exclusions, or nothing is scanned | `ZapDaemon._check_upstream` | `test_zap_runner_selftest.py`, self-test `proxy` |
+| Memory and CPU caps, kill-on-close (Windows job object) | `zap_runner.JobLimits` | `test_zap_runner_selftest.py` (real process), self-test `limits` |
+| Firewall rule for ZAP's private java.exe only; self-test fails without it | `scripts/zap-firewall-dev*.ps1`, `zap_selftest.py` | self-test `firewall` |
+| Excluded paths never fetched by the spider; no outside callbacks | `zap_selftest.py` | self-test `exclusions`, `callbacks` |
+| ZAP engine off by default (`ZAP_ENABLED=false`); egress-proxy POST rule, Juice Shop and the dev loopback tool come in Z2 | `config.py` | `test_zap_runner_selftest.py` |
+

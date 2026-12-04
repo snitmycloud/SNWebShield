@@ -21,9 +21,9 @@ A user signs up, adds their websites, proves they own them, and SNwebshield auto
 
 ## 1. Rules for every task (always follow)
 
-1. **Domain ownership verification is the ONLY approval step.** Remove and do not add: permission letters, attestations, evidence uploads, analyst approval, dual sign-off, profile pickers, extra checkboxes or confirmation dialogs.
+1. **Domain ownership verification is the ONLY approval step.** Remove and do not add: permission letters, attestations, evidence uploads, analyst approval, dual sign-off, profile pickers, extra checkboxes or confirmation dialogs. **Single exception:** the opt-in "Deep web app scan" (Pro and Business, see 5.5) has one consent dialog with one tick box; it is the only confirmation step allowed and it never replaces ownership verification.
 2. **Every feature must solve a real problem for a website owner.** If you think something extra is needed, ask me first. Do not build it.
-3. **Nothing to install on the server:** no Nmap, no Docker, no VM. Use Python's standard library (`asyncio`, `socket`, `ssl`, `http.client`, `dns` lookups via `socket`) and packages already in the project. If a new package is truly needed, ask me first.
+3. **Nothing to install on the server:** no Nmap, no Docker, no VM. The only exceptions are the two pinned external engines allowed by `CLAUDE.md`: Nuclei, and ZAP with its own pinned Java. Use Python's standard library (`asyncio`, `socket`, `ssl`, `http.client`, `dns` lookups via `socket`) and packages already in the project. If a new package is truly needed, ask me first.
 4. **Plain language on every page.** Write "Your database port is open to the internet", not "TCP/3306 open".
 5. **Fail safe:** if a check fails or times out, show "could not check" or "incomplete", never "safe" or "clean".
 6. **Change only what the current phase needs.** Reuse existing working code where it fits.
@@ -121,7 +121,8 @@ A user signs up, adds their websites, proves they own them, and SNwebshield auto
   - CORS that allows any origin with credentials
   - Version shown in banners ("information disclosure")
 - **Risky exposed services:** Telnet, FTP, database ports (3306, 5432, 1433, 27017, 6379, 9200), RDP, SMB, admin panels.
-- **Only safe, read-only checks.** No SQL injection, XSS or other attack testing in this version.
+- **Only safe, read-only checks in every normal scan.** No SQL injection, XSS or other attack testing, and the ZAP baseline stays passive (spider and passive rules only, no attack payloads, no form submission).
+- **Single exception: the opt-in "Deep web app scan"** (ZAP active scan; Pro and Business only; quotas in `plans.json`). It runs only after the one consent dialog ("This sends attack requests and may create or change data on your site; test on a staging copy if possible") is ticked for that scan, with a slow rate, the website's excluded pages (logout, delete, payment, admin actions by default) and a time limit. Every active scan is audit-logged with the consent text version.
 
 **Severity:** Critical, High, Medium, Low, Info. Use the CVSS score where there is one, otherwise a rule table in code.
 

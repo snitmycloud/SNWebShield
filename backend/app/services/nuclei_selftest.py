@@ -117,15 +117,15 @@ def pid_alive(pid: int) -> bool:
         return False
 
 
-def firewall_rule_state(binary: Path) -> tuple[bool, str]:
-    """(active, detail). Reads the OS rule; it never changes anything."""
+def firewall_rule_state(binary: Path, rule_name: str = RULE_NAME, linux_marker: str = LINUX_MARKER) -> tuple[bool, str]:
+    """(active, detail). Reads the OS rule; it never changes anything. ZAP's self-test passes its own rule name."""
     if sys.platform == "win32":
         try:
-            out = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={RULE_NAME}", "verbose"],
+            out = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={rule_name}", "verbose"],
                                  capture_output=True, text=True, timeout=20, check=False).stdout
         except (OSError, subprocess.SubprocessError):
             return False, "firewall_unreadable"
-        if RULE_NAME not in out:
+        if rule_name not in out:
             return False, "rule_missing"
 
         def field(name):
@@ -138,7 +138,7 @@ def firewall_rule_state(binary: Path) -> tuple[bool, str]:
         for command in (["nft", "list", "ruleset"], ["iptables", "-S", "OUTPUT"]):
             if shutil.which(command[0]):
                 out = subprocess.run(command, capture_output=True, text=True, timeout=20, check=False).stdout
-                if LINUX_MARKER in out:
+                if linux_marker in out:
                     return True, "active"
         return False, "rule_missing"
     except (OSError, subprocess.SubprocessError):

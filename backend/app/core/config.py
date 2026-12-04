@@ -180,6 +180,17 @@ class Settings(BaseSettings):
     nuclei_max_output_bytes: int = Field(default=1024 * 1024, ge=65536, le=8 * 1024 * 1024)
     nuclei_selftest_valid_minutes: int = Field(default=240, ge=1, le=1440)   # the cheap parts (binary hash, templates, firewall rule) are re-checked on EVERY scan
 
+    # --- ZAP engine (pinned ZAP 2.17.1 + its own pinned Java). Stays off unless its self-test passes. ---
+    zap_enabled: bool = False        # Z0 installs and self-tests only; the baseline engine (Z1) turns this on
+    zap_dir: Path = Path.home() / "SNWebShield-Private" / "engines"             # where the pinned ZAP and Java are installed (outside the repo)
+    zap_work_dir: Path = Path.home() / "SNWebShield-Private" / "zap-runs"       # one private, throw-away ZAP home folder per run
+    zap_log_dir: Path = Path.home() / "SNWebShield-Private" / "zap-logs"        # one egress-proxy log per run
+    zap_heap_mb: int = Field(default=1024, ge=512, le=4096)                     # Java heap (-Xmx) for a baseline run
+    zap_memory_limit_mb: int = Field(default=1536, ge=768, le=6144)             # hard cap for the whole ZAP process (Windows job object)
+    zap_cpu_count: int = Field(default=2, ge=1, le=8)                           # cores ZAP may use (-XX:ActiveProcessorCount and the job CPU cap)
+    zap_start_seconds: int = Field(default=90, ge=20, le=300)                   # time for the daemon to answer its API after start
+    zap_selftest_valid_minutes: int = Field(default=240, ge=1, le=1440)
+
     # Sent only when the API itself is served over HTTPS.
     hsts_max_age_seconds: int = Field(default=31536000, ge=0, le=63072000)
 
