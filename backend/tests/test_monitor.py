@@ -711,9 +711,8 @@ def test_roles_die_with_the_supervisor_so_no_orphans_are_left(tmp_path):
     parent = subprocess.Popen([sys.executable, "-c", runner])
     try:
         deadline = time.monotonic() + 20
-        while time.monotonic() < deadline and not marker.exists():
+        while time.monotonic() < deadline and not (marker.exists() and marker.read_text().strip()):   # the file appears a moment before its content
             time.sleep(0.2)
-        assert marker.exists()
         child_pid = int(marker.read_text())
         subprocess.run(["taskkill", "/PID", str(parent.pid), "/F"], capture_output=True)   # no /T: only the supervisor is killed
         gone = False
