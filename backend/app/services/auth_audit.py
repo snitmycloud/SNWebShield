@@ -4,7 +4,7 @@ Events never contain a password, token or raw email address. Attempts are keyed 
 normalised email and by the TCP peer address (a forwarded-for header is never trusted, because a
 client could forge it to dodge the limit).
 
-Throttling counts recent `login_failure` events, so the limit is durable across restarts and shared by
+Throttling counts recent `login_failure` and `mfa_failure` events, so the limit is durable across restarts and shared by
 every worker process. Three scopes apply, each over a sliding window:
 
 * the same email from the same address: `login_max_failures`;
@@ -30,6 +30,7 @@ from app.models.security import AuthEvent
 
 MAX_IP_LENGTH = 64
 LOCKOUT_CLEARED = "login_lockout_cleared"
+FAILURES = ("login_failure", "mfa_failure")      # a wrong two-factor code counts like a wrong password
 
 
 def email_digest(email: str) -> str:
@@ -92,7 +93,7 @@ def retry_after_seconds(db, email, ip) -> int:
     wait = 0
     for conditions, start, limit in scopes:
         times = list(db.scalars(select(AuthEvent.occurred_at).where(
-            AuthEvent.event_type == "login_failure", AuthEvent.occurred_at > start, *conditions)
+            AuthEvent.event_type.in_(FAILURES), AuthEvent.occurred_at > start, *conditions)
             .order_by(AuthEvent.occurred_at)))
         if len(times) >= limit:
             # The lock lifts when enough old failures age out of the window to drop below the limit.

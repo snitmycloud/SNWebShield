@@ -572,3 +572,9 @@ tbody tr:last-child td{border-bottom:0}
 .sw-sessions li div{display:flex;flex-direction:column;gap:2px}
 .sw-sessions small{color:var(--text-2)}
 .sw-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+.sw-mfa{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.sw-mfa .form-field{width:100%;max-width:320px}
+.sw-qr{width:220px;height:220px;background:#fff;border-radius:8px}
+.sw-codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;list-style:none;margin:8px 0;padding:0}
+.sw-required{min-height:100vh;display:flex;justify-content:center;align-items:flex-start;padding:40px 16px}
+.sw-required .sw-box{width:100%;max-width:480px}

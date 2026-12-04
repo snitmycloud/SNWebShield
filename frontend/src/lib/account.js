@@ -154,3 +154,20 @@ export function sessionLine(session, now = Date.now()) {
     detail: `Signed in ${sessionAgo(session.started_at, now)} from ${session.ip}; last used ${sessionAgo(session.last_used_at, now)}`,
   };
 }
+
+// Two-factor sign-in: what the code box accepts (6 digits from the app, or a 16-character backup code in any writing).
+export function codeLooksRight(code = "") {
+  const compact = String(code).replace(/[\s-]/g, "");
+  return /^\d{6}$/.test(compact) || /^[A-Za-z2-7]{16}$/.test(compact);
+}
+
+export function mfaSummary(status) {
+  if (!status) return "";
+  if (!status.enabled) return status.required ? "Your role requires two-factor sign-in." : "Protect your account: add a code from your phone to your password.";
+  const left = status.backup_codes_left;
+  return `Two-factor sign-in is on. ${left} backup code${left === 1 ? "" : "s"} left.${left <= 3 ? " Make new ones soon." : ""}`;
+}
+
+export function qrDataUrl(svg) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg || "")}`;
+}

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { api, apiError } from "../src/lib/api.js";
 import { CSRF, signIn } from "./session-helper.js";
-import { authRoute, sessionAgo, sessionLine, checkView, isStaff, passwordHint, planLimit, removalConfirmed, scanView, verificationView } from "../src/lib/account.js";
+import { authRoute, codeLooksRight, mfaSummary, qrDataUrl, sessionAgo, sessionLine, checkView, isStaff, passwordHint, planLimit, removalConfirmed, scanView, verificationView } from "../src/lib/account.js";
 
 let calls;
 beforeEach(async () => {
@@ -166,4 +166,30 @@ test("ending sessions posts with the CSRF value to the right addresses", async (
   await api.mySessions();
   assert.deepEqual(calls.map(([url]) => new URL(url).pathname), ["/api/v1/auth/sessions/abc%2F1/end", "/api/v1/auth/sessions/end-all", "/api/v1/auth/sessions"]);
   assert.deepEqual(calls.map(([, o]) => o.headers["X-CSRF-Token"]), [CSRF, CSRF, undefined]);
+});
+
+test("the code box accepts app codes and backup codes in any writing, nothing else", () => {
+  for (const good of ["123456", "123 456", "ABCD-EFGH-IJKL-MNOP", "abcd efgh ijkl mnop"]) assert.equal(codeLooksRight(good), true, good);
+  for (const bad of ["", "12345", "1234567", "hello", "ABCD-EFGH-IJKL-MN01"]) assert.equal(codeLooksRight(bad), false, bad);
+});
+
+test("two-factor wording: prompt for customers, requirement for staff, warning when codes run low", () => {
+  assert.match(mfaSummary({ enabled: false, required: false }), /^Protect your account/);
+  assert.match(mfaSummary({ enabled: false, required: true }), /requires/);
+  assert.equal(mfaSummary({ enabled: true, backup_codes_left: 10 }), "Two-factor sign-in is on. 10 backup codes left.");
+  assert.match(mfaSummary({ enabled: true, backup_codes_left: 1 }), /1 backup code left\. Make new ones soon\./);
+  assert.ok(qrDataUrl("<svg></svg>").startsWith("data:image/svg+xml;charset=utf-8,%3Csvg"));
+});
+
+test("with two-factor sign-in the password alone starts no session; the code does", async () => {
+  api.logout();
+  globalThis.fetch = async (url, options) => { calls.push([url, options]); return { ok: true, status: 200, text: async () => JSON.stringify(
+    url.endsWith("/auth/login") ? { mfa_required: true, challenge: "step-token", expires_in: 300 }
+      : { csrf_token: CSRF, idle_minutes: 30, expires_at: new Date(Date.now() + 60000).toISOString(), admin: { id: 1 } }) }; };
+  const first = await api.login({ email: "a@example.com", password: "x" });
+  assert.equal(first.mfa_required, true);
+  assert.equal(api.hasSession(), false);
+  await api.loginCode(first.challenge, "123456");
+  assert.equal(api.hasSession(), true);
+  assert.deepEqual(JSON.parse(calls[1][1].body), { challenge: "step-token", code: "123456" });
 });

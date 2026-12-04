@@ -164,16 +164,26 @@ export const api = {
       auth: false,
     });
 
+    if (!result?.mfa_required) remember(result);      // with two-factor sign-in the password alone gives no session
+    return result;
+  },
+  loginCode: async (challenge, code) => {
+    const result = await request("/auth/login/mfa", { method: "POST", body: JSON.stringify({ challenge, code }), auth: false });
     remember(result);
     return result;
   },
+  mfaStatus: () => request("/auth/mfa"),
+  mfaSetup: (password, code = "") => jsonPost("/auth/mfa/setup", { password, code }),
+  mfaEnable: (code) => jsonPost("/auth/mfa/enable", { code }),
+  mfaDisable: (password, code) => jsonPost("/auth/mfa/disable", { password, code }),
+  mfaNewCodes: (password, code) => jsonPost("/auth/mfa/backup-codes", { password, code }),
 
   // When the app opens: is this browser still signed in (the cookie is sent automatically)? Returns the account, or null if not.
   restoreSession: async () => {
     try {
       const result = await request("/auth/session", { auth: false });
       remember(result);
-      return result.admin;
+      return result.mfa_setup_required ? { ...result.admin, mfa_setup_required: true } : result.admin;
     } catch (error) {
       if (error.status === 401) return null;
       throw error;

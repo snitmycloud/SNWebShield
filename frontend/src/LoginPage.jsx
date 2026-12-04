@@ -48,12 +48,13 @@ function Submit({ busy, label, busyLabel }) {
   </button>;
 }
 
-// mode: login | signup | check-email | forgot | reset-password | verify-email
-export default function LoginPage({ onLogin, notice = "", initialMode = "login", token = "", onLeaveLink }) {
+// mode: login | code | signup | check-email | forgot | reset-password | verify-email
+export default function LoginPage({ onLogin, onCode, notice = "", initialMode = "login", token = "", onLeaveLink }) {
   const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [name, setName] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [info, setInfo] = useState(notice);
   const [unverified, setUnverified] = useState(false);
+  const [challenge, setChallenge] = useState(""), [code, setCode] = useState("");
   const verifying = useRef(false);
 
   const go = next => { setMode(next); setError(""); setInfo(""); setUnverified(false); setPassword(""); if (onLeaveLink) onLeaveLink(); };
@@ -78,8 +79,16 @@ export default function LoginPage({ onLogin, notice = "", initialMode = "login",
 
   const submitLogin = async e => {
     e.preventDefault();
-    const failed = await attempt(() => onLogin({ email: email.trim(), password }));
+    const failed = await attempt(async () => {
+      const next = await onLogin({ email: email.trim(), password });
+      if (next?.mfa_required) { setChallenge(next.challenge); setPassword(""); setCode(""); setMode("code"); }
+    });
     if (failed?.code === "email_not_verified") setUnverified(true);
+  };
+  const submitCode = async e => {
+    e.preventDefault();
+    const failed = await attempt(() => onCode(challenge, code.trim()));
+    if (failed?.code === "mfa_challenge_expired") { setChallenge(""); setMode("login"); }
   };
   const submitSignup = async e => {
     e.preventDefault();
@@ -107,6 +116,7 @@ export default function LoginPage({ onLogin, notice = "", initialMode = "login",
 
   const heading = {
     login: ["Welcome back", "Sign in to see your websites and scans."],
+    code: ["Enter your code", "Open your authenticator app, or use one of your backup codes."],
     signup: ["Create your account", "Free plan: up to 5 websites. No card needed."],
     "check-email": ["Check your email", `We sent a confirmation link to ${email || "your address"}. Click it to finish signing up.`],
     forgot: ["Forgot your password?", "Enter your email and we will send you a reset link."],
@@ -151,6 +161,13 @@ export default function LoginPage({ onLogin, notice = "", initialMode = "login",
               <button type="button" className="auth-link" onClick={() => go("forgot")}>Forgot password?</button>
               <span>New here? <button type="button" className="auth-link" onClick={() => go("signup")}>Create an account</button></span>
             </div>
+          </form>}
+
+          {mode === "code" && <form className="auth-form" onSubmit={submitCode} data-testid="code-step">
+            <label className="auth-field"><span>Code</span><div className="auth-input-wrap"><ShieldCheck size={17} />
+              <input value={code} onChange={e => setCode(e.target.value)} autoComplete="one-time-code" maxLength={40} required autoFocus placeholder="6-digit code or backup code" /></div></label>
+            <Submit busy={busy} label="Continue" busyLabel="Checking…" />
+            <div className="auth-switch"><button type="button" className="auth-link" onClick={() => { setChallenge(""); go("login"); }}>Back to sign in</button></div>
           </form>}
 
           {mode === "signup" && <form className="auth-form" onSubmit={submitSignup}>

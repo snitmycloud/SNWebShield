@@ -38,7 +38,7 @@ def test_sign_in_sets_an_httponly_lax_cookie_and_gives_the_page_no_credential(cl
     token = response.cookies.get("snws_session")
     assert line.startswith("snws_session=") and "httponly" in line and "samesite=lax" in line and "path=/" in line
     assert "secure" not in line                                   # development over http://127.0.0.1
-    assert set(response.json()) == {"csrf_token", "expires_at", "idle_minutes", "admin"} and response.json()["idle_minutes"] == 30
+    assert set(response.json()) == {"csrf_token", "expires_at", "idle_minutes", "admin", "mfa_setup_required"} and response.json()["idle_minutes"] == 30
     assert token not in response.text and response.json()["csrf_token"] != token
 
 
