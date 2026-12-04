@@ -276,6 +276,7 @@ def test_recheck_allowance_is_separate_and_checked(client, monkeypatch):
         assert site.recheck(fp)[0].status_code == 200
         second = client.post(f"{W}/{site.id}/findings/{fp}/recheck", headers=site.headers)
         assert second.status_code == 429 and second.json()["detail"]["code"] == "recheck_limit"
+        assert second.json()["detail"]["next"] == "Next re-check" and second.json()["detail"]["available_at"]
         with SessionLocal() as db:   # manual scans are unaffected by rechecks
             assert scans.rechecks_used_today(db, account_id=site.owner_id) == 1
 

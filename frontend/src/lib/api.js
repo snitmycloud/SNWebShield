@@ -1,3 +1,4 @@
+import { limitText } from "./limits.js";
 // The API normally runs on port 8000 of the same computer. If the page was opened as "localhost" but the API is configured as
 // "127.0.0.1" (or the other way round), use the page's name: the browser keeps the sign-in cookie per name, so they must match.
 function apiBase() {
@@ -79,8 +80,9 @@ export function apiError(status, detail, retryAfter) {
       : detail && typeof detail.message === "string"
         ? detail.message
         : `Request failed with HTTP ${status}`;
+  if (detail?.used) message = limitText(detail);      // a limit: the same sentence everywhere, in local time
   const wait = Number(retryAfter);
-  if (status === 429 && Number.isFinite(wait) && wait > 0 && !/try again in \d+ minute/i.test(message)) {
+  if (status === 429 && !detail?.used && Number.isFinite(wait) && wait > 0 && !/try again in \d+ minute/i.test(message)) {
     message += ` (retry in about ${Math.ceil(wait / 60)} min)`;
   }
   const error = new Error(message);

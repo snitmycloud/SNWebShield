@@ -48,12 +48,8 @@ def get(name: str) -> dict:
 
 
 def limit_reached(plan: dict, what: str, limit: int) -> HTTPException:
-    """The friendly 'upgrade' response the frontend turns into a message with an Upgrade button."""
-    return HTTPException(402, {
-        "code": "plan_limit",
-        "limit": what,
-        "max": limit,
-        "plan": plan["name"],
-        "plan_label": plan["label"],
-        "message": f"Your {plan['label']} plan includes up to {limit} {what}. Upgrade to add more.",
-    })
+    """A number-of-things limit of the plan (waiting does not help; a bigger plan or removing one does)."""
+    from app.services import limits
+    details = limits.info(what, f"Your {plan['label']} plan includes up to {limit} {what}.",
+                          upgrade=limits.upgrade_helps(plan, f"max_{what}"))
+    return limits.refused(402, "plan_limit", details, max=limit, plan=plan["name"], plan_label=plan["label"])

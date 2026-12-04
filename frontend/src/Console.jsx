@@ -14,6 +14,7 @@ import ReportView from "./ReportView.jsx";
 import ChangesPanel from "./ChangesPanel.jsx";
 import ActiveSessions from "./ActiveSessions.jsx";
 import TwoFactorSettings from "./TwoFactor.jsx";
+import { limitText } from "./lib/limits.js";
 import ScoreDetails from "./ScoreDetails.jsx";
 import HostingRisk from "./HostingRisk.jsx";
 import { SCORE_LABEL } from "./lib/report.js";
@@ -59,8 +60,8 @@ function UpgradeNotice({ detail, onUpgrade, onClose }) {
   if (!detail) return null;
   return <div className="sw-upgrade" role="status" data-testid="upgrade-message">
     <ArrowUpRight size={18} />
-    <div><strong>You have reached your plan limit</strong><span>{detail.message}</span></div>
-    <button className="primary-button" onClick={onUpgrade}>Upgrade</button>
+    <div><strong>You have reached your plan limit</strong><span>{limitText(detail)}</span></div>
+    {detail.upgrade !== false && <button className="primary-button" onClick={onUpgrade}>Upgrade</button>}
     <button className="icon-button" aria-label="Dismiss" onClick={onClose}><X size={15} /></button>
   </div>;
 }
@@ -326,7 +327,7 @@ function ScanPanel({ site, scans, onScanNow, busy, limitNote, onUpgrade, plan, i
   const view = scanView(latest);
   const scanNow = site.scan_now;
   const showButton = site.verification_status === "verified" && scanNow;
-  const limitReached = scanNow?.reason === "limit_reached";
+  const limit = limitNote || (scanNow?.reason === "limit_reached" ? { text: limitText(scanNow.limit_info) || scanNow.message, upgrade: Boolean(scanNow.limit_info?.upgrade) } : null);
   const readOnly = site.read_only || scanNow?.reason === "read_only";
   return <section className="panel sw-scan" aria-label="Scans">
     <div className="sw-scan-head"><h2>Scans</h2>
@@ -337,9 +338,9 @@ function ScanPanel({ site, scans, onScanNow, busy, limitNote, onUpgrade, plan, i
     </div>
     {readOnly && <div className="sw-limit" role="status" data-testid="read-only-message"><ArrowUpRight size={16} /><span>{scanNow?.message || "This website is read-only: it is above the limit of your plan. Its history is kept, but no new scans run."}</span>
       <button className="secondary-button" onClick={onUpgrade}>See plans</button></div>}
-    {!readOnly && (limitNote || (limitReached && scanNow.message)) && <div className="sw-limit" role="status" data-testid="scan-limit-message">
-      <ArrowUpRight size={16} /><span>{limitNote || scanNow.message}</span>
-      {!site.test_target && <button className="secondary-button" onClick={onUpgrade}>Upgrade</button>}</div>}
+    {!readOnly && limit && <div className="sw-limit" role="status" data-testid="scan-limit-message">
+      <ArrowUpRight size={16} /><span>{limit.text}</span>
+      {limit.upgrade && <button className="secondary-button" onClick={onUpgrade}>Upgrade</button>}</div>}
     <div className="sw-scan-now"><Badge tone={view.tone}>{view.label}</Badge>
       {view.active && <LoaderCircle className="spin" size={15} />}
       <span data-testid="scan-status">{view.active || !["completed", "incomplete", "refused"].includes(latest?.status) ? view.text : ""}</span></div>
@@ -353,7 +354,7 @@ function ScanPanel({ site, scans, onScanNow, busy, limitNote, onUpgrade, plan, i
 
 function WebsiteDetail({ id, onBack, onChanged, onRemoved, onUpgrade, plan, initialTab, autoPrint }) {
   const [site, setSite] = useState(null), [scans, setScans] = useState([]), [error, setError] = useState("");
-  const [removing, setRemoving] = useState(false), [scanBusy, setScanBusy] = useState(false), [limitNote, setLimitNote] = useState("");
+  const [removing, setRemoving] = useState(false), [scanBusy, setScanBusy] = useState(false), [limitNote, setLimitNote] = useState(null);
   const alive = useRef(true);
   const load = useCallback(async () => {
     const [detail, history] = await Promise.all([api.website(id), api.websiteScans(id)]);
@@ -373,10 +374,10 @@ function WebsiteDetail({ id, onBack, onChanged, onRemoved, onUpgrade, plan, init
     return () => clearInterval(timer);
   }, [active, load]);
   const scanNow = async () => {
-    setScanBusy(true); setLimitNote(""); setError("");
+    setScanBusy(true); setLimitNote(null); setError("");
     try { await api.scanNow(id); await load(); }
     catch (err) {
-      if (isFriendlyLimit(err)) { setLimitNote(err.message); await load().catch(() => {}); }  // a limit is a normal answer, not a failure
+      if (isFriendlyLimit(err)) { setLimitNote({ text: err.message, upgrade: Boolean(err.detail?.upgrade) }); await load().catch(() => {}); }  // a limit is a normal answer, not a failure
       else setError(err.message);
     } finally { setScanBusy(false); }
   };

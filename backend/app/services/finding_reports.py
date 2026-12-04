@@ -14,6 +14,7 @@ from datetime import datetime
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
+from app.services import limits
 from app.core.time import as_utc, utc_now
 from app.models.admin import Admin
 from app.models.intel import REPORT_REASONS, REPORT_STATUSES, FindingReport
@@ -53,7 +54,8 @@ def submit(db, account: Admin, website: Website, fingerprint: str, reason: str, 
     finding, scan_id = row
     used = db.scalar(select(func.count(FindingReport.id)).where(FindingReport.account_id == account.id, FindingReport.created_at >= _day_start(now))) or 0
     if used >= DAILY_CAP:
-        raise HTTPException(429, {"code": "report_limit", "message": f"You can send {DAILY_CAP} reports a day. Please try again tomorrow."})
+        raise limits.refused(429, "report_limit", limits.info(
+            "finding_reports", f"You've sent today's {DAILY_CAP} reports.", next="Next report", available_at=limits.next_utc_day(now)))
     if db.scalar(select(FindingReport.id).where(FindingReport.account_id == account.id, FindingReport.website_id == website.id,
                                                 FindingReport.fingerprint == fingerprint, FindingReport.status == "open")):
         raise HTTPException(409, {"code": "already_reported", "message": "You have already reported this. We will look at it."})

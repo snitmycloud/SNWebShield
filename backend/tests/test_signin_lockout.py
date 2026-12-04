@@ -1,5 +1,5 @@
 """Sign-in lockout: the message, what lifts it, and the development-only command that clears it for one account."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -41,8 +41,10 @@ def test_the_message_says_how_long_and_is_the_same_for_an_unknown_email(client):
     lock(client, "nobody@example.com")
     known, unknown = attempt(client, email), attempt(client, "nobody@example.com")
     assert known.status_code == unknown.status_code == 429
-    assert known.json()["detail"] == "Too many failed attempts. Try again in 15 minutes, or reset your password."
-    assert unknown.json() == known.json()
+    assert known.json()["detail"]["code"] == "sign_in_locked" and known.json()["detail"]["used"] == "Too many failed attempts."
+    words = ("code", "limit", "used", "next", "upgrade", "hint")
+    assert [unknown.json()["detail"][k] for k in words] == [known.json()["detail"][k] for k in words]
+    assert set(unknown.json()["detail"]) == set(known.json()["detail"])
 
 
 def test_trying_again_while_locked_does_not_extend_the_lock(client, monkeypatch):
@@ -51,7 +53,9 @@ def test_trying_again_while_locked_does_not_extend_the_lock(client, monkeypatch)
     start = utc_now()
     monkeypatch.setattr(auth_audit, "utc_now", lambda: start + timedelta(minutes=14, seconds=30))
     last = attempt(client, email)
-    assert last.status_code == 429 and "in 1 minute, or" in last.json()["detail"]
+    assert last.status_code == 429 and 0 < int(last.headers["Retry-After"]) <= 60
+    until = datetime.fromisoformat(last.json()["detail"]["available_at"])
+    assert until.second == 0 and 0 < (until - utc_now()).total_seconds() <= 120
     monkeypatch.setattr(auth_audit, "utc_now", lambda: start + timedelta(minutes=15, seconds=5))
     assert attempt(client, email).status_code == 200
 

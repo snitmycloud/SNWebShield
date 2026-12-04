@@ -10,6 +10,7 @@ from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.jobs import ExecutionEvent
 from app.services import alerts, plans, scan_health, worker_health
+from app.services import limits
 from app.services.scans import _day_start
 
 router = APIRouter(tags=["Alerts"])
@@ -44,7 +45,8 @@ def send_test_alert(account: Admin = Depends(get_current_account), db: Session =
     used = db.scalar(select(func.count()).select_from(ExecutionEvent).where(
         ExecutionEvent.action == "alert_test_sent", ExecutionEvent.actor_id == account.id, ExecutionEvent.occurred_at >= _day_start(utc_now()))) or 0
     if used >= TEST_ALERTS_PER_DAY:
-        raise HTTPException(429, {"code": "test_alert_limit", "message": f"You can send {TEST_ALERTS_PER_DAY} test alerts a day. Try again tomorrow."})
+        raise limits.refused(429, "test_alert_limit", limits.info(
+            "test_alerts", f"You've sent today's {TEST_ALERTS_PER_DAY} test alerts.", next="Next test alert", available_at=limits.next_utc_day()))
     channel = alerts.send_test(db, account)
     db.commit()
     return {"sent": True, "channel": channel}

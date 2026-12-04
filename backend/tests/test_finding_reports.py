@@ -90,7 +90,8 @@ def test_twenty_reports_a_day_per_account(client):
     h = login_as(client, owner)
     codes = [report(client, h, site, f"{n:064d}").status_code for n in range(1000, 1025)]
     assert codes[:20] == [201] * 20 and codes[20:] == [429] * 5
-    assert report(client, h, site, f"{1020:064d}").json()["detail"]["code"] == "report_limit"
+    detail = report(client, h, site, f"{1020:064d}").json()["detail"]
+    assert detail["code"] == "report_limit" and detail["next"] == "Next report" and detail["available_at"] and detail["upgrade"] is False
 
 
 @pytest.mark.parametrize("payload,code", [({"reason": "nonsense"}, "bad_reason"), ({"reason": ""}, "bad_reason"), ({"reason": "something_else"}, "comment_needed"),

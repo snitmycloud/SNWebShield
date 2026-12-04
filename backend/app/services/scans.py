@@ -24,6 +24,7 @@ from sqlalchemy.exc import IntegrityError
 from app.models.watch import ScoreHistory
 from app.core import failure_log
 from app.services import scoring
+from app.services import limits
 from app.services import scan_pace
 from app.core.config import settings
 from app.core.time import as_utc, utc_now
@@ -128,8 +129,13 @@ def _test_target_used(db, website: Website, now) -> int:
     return _count_events(db, "scan_requested", since=_day_start(now), resource_ids=same_domain)
 
 
-def _scan_limit_error(message: str, **extra) -> HTTPException:
-    return HTTPException(429, {"code": "scan_limit", "message": message, **extra})
+def _scan_limit_error(details: dict, **extra) -> HTTPException:
+    return limits.refused(429, "scan_limit", details, remaining=0, **extra)
+
+
+def _test_target_limit_info(domain: str, now) -> dict:
+    return limits.info("test_target_scans", f"Test target limit reached: {domain} can be scanned at most "
+                       f"{settings.test_target_limit(domain)} times per day.", next="Next scan", available_at=limits.next_utc_day(now))
 
 
 def _enforce_test_target_quota(db, website: Website, now) -> None:
@@ -141,10 +147,7 @@ def _enforce_test_target_quota(db, website: Website, now) -> None:
     if website.domain not in settings.approved_test_targets:
         return
     if _test_target_used(db, website, now) >= settings.test_target_limit(website.domain):
-        raise _scan_limit_error(
-            f"Test target limit reached: {website.domain} can be scanned at most "
-            f"{settings.test_target_limit(website.domain)} times per day (UTC). Try again tomorrow.",
-            scope="test_target", remaining=0, resets_at=_next_reset(now))
+        raise _scan_limit_error(_test_target_limit_info(website.domain, now), scope="test_target", resets_at=_next_reset(now))
 
 
 def request_scan(db, website: Website, trigger: str, scan_type: str = "standard") -> Scan:
@@ -200,7 +203,7 @@ def scan_now_status(db, website: Website, account: Admin) -> dict:
         remaining = min(remaining, test_remaining)
     status = {"limit": limit, "scope": scope, "remaining": remaining, "plan_label": plan["label"],
               "resets_at": _next_reset(now), "test_target_remaining": test_remaining,
-              "allowed": True, "reason": None, "message": None}
+              "allowed": True, "reason": None, "message": None, "limit_info": None}
     if website.read_only:
         status.update(allowed=False, reason="read_only", message=MESSAGES["read_only"])
     elif website.verification_status != "verified":
@@ -208,16 +211,17 @@ def scan_now_status(db, website: Website, account: Admin) -> dict:
     elif active_scan(db, website.id) is not None:
         status.update(allowed=False, reason="scan_running", message="A scan is already running for this website.")
     elif remaining <= 0:
-        status.update(allowed=False, reason="limit_reached", message=limit_message(plan, scope, test_remaining == 0))
+        details = _test_target_limit_info(website.domain, now) if test_remaining == 0 else manual_limit_info(plan, scope, now)
+        status.update(allowed=False, reason="limit_reached", message=details["message"], limit_info=details)
     return status
 
 
-def limit_message(plan: dict, scope: str, test_target: bool = False) -> str:
-    if test_target:
-        return "This test target has a low daily scan limit (UTC). Try again tomorrow."
+def manual_limit_info(plan: dict, scope: str, now) -> dict:
+    count = int(plan.get("manual_scans_per_day", 0))
     where = "for this website" if scope == "website" else "on your account"
-    return (f"You have used all {plan.get('manual_scans_per_day')} manual scans {where} today on the {plan['label']} plan. "
-            "They reset at 00:00 UTC. Upgrade for more scans.")
+    used = f"You've used today's scan {where}." if count == 1 else f"You've used today's {count} scans {where}."
+    return limits.info("manual_scans", used, next="Next scan", available_at=limits.next_utc_day(now),
+                       upgrade=limits.upgrade_helps(plan, "manual_scans_per_day"))
 
 
 def request_manual_scan(db, website: Website, account: Admin, scan_type: str = "standard") -> tuple[Scan, dict, bool]:
@@ -227,16 +231,16 @@ def request_manual_scan(db, website: Website, account: Admin, scan_type: str = "
         if is_test_target(website):
             raise HTTPException(422, "Test targets only allow standard scans.")
         if not plan.get("full_port_scan"):
-            raise HTTPException(402, {"code": "plan_feature", "plan": plan["name"], "plan_label": plan["label"],
-                                      "message": "Full port scans (all 65,535 ports) are available on the Pro and "
-                                                 "Business plans. Upgrade to use them."})
+            details = limits.info("full_scan", f"Full port scans (all 65,535 ports) are not part of the {plan['label']} plan.",
+                                  upgrade=limits.upgrade_helps(plan, "full_port_scan"))
+            raise limits.refused(402, "plan_feature", details, plan=plan["name"], plan_label=plan["label"])
     status = scan_now_status(db, website, account)
     if status["reason"] == "not_verified":
         raise HTTPException(409, status["message"])
     if status["reason"] == "scan_running":
         return active_scan(db, website.id), status, True
     if status["reason"] == "limit_reached":
-        raise _scan_limit_error(status["message"], scope=status["scope"], remaining=0, limit=status["limit"],
+        raise _scan_limit_error(status["limit_info"], scope=status["scope"], max=status["limit"],
                                 plan_label=status["plan_label"], resets_at=status["resets_at"])
     scan = request_scan(db, website, "manual", scan_type)
     engine.event(db, "manual_scan_requested", resource_id=website.id, actor_id=account.id,
@@ -335,9 +339,13 @@ def request_recheck(db, website: Website, account: Admin, fingerprint: str):
     plan = plans.get(account.plan)
     allowance = int(plan.get("rechecks_per_day", 0))
     if rechecks_used_today(db, account_id=account.id, now=now) >= allowance:
-        raise HTTPException(429, {"code": "recheck_limit", "message": f"Your {plan['label']} plan includes {allowance} re-checks a day. Try again after 00:00 UTC."})
+        raise limits.refused(429, "recheck_limit", limits.info(
+            "rechecks", f"You've used today's {allowance} re-checks on the {plan['label']} plan.", next="Next re-check",
+            available_at=limits.next_utc_day(now), upgrade=limits.upgrade_helps(plan, "rechecks_per_day")))
     if is_test_target(website) and rechecks_used_today(db, website_id=website.id, now=now) >= settings.test_target_rechecks_per_day:
-        raise HTTPException(429, {"code": "recheck_limit", "message": f"This test target can be re-checked at most {settings.test_target_rechecks_per_day} times a day (UTC). Try again tomorrow."})
+        raise limits.refused(429, "recheck_limit", limits.info(
+            "test_target_rechecks", f"This test target can be re-checked at most {settings.test_target_rechecks_per_day} times a day.",
+            next="Next re-check", available_at=limits.next_utc_day(now)))
     scan = Scan(id=str(uuid4()), website_id=website.id, owner_id=website.owner_id, scan_type="recheck", trigger="manual", status="queued",
                 requested_at=now, progress={"step": "queued", "message": "Waiting to start\u2026"})
     try:
