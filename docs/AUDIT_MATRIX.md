@@ -1053,3 +1053,8 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Frontend only: no API, database or security-rule change. The guide never starts a scan: the server still starts the first one only when verification succeeds. An incomplete first scan is called incomplete.
 - This browser remembers per account the website being set up, or that the guide was closed (no tokens or personal data).
 - Tests: `wizard.test.js`. Screens not yet checked in the running app.
+
+## Billing test and renewal approval (feat/billing-test, application track batch 2 step 1, 5 Dec 2026; awaiting owner's OK)
+- Renewals above Rs 15,000: "Approve your renewal" in the app and by email, treated like the grace period until the payment arrives (audit `renewal_approval_needed`). Detected from Razorpay's answers; not testable in Razorpay test mode. No migration.
+- Checkout results in plain words: confirmed, failed, window closed, still waiting. Offers above the limit say so before checkout.
+- Billing stays OFF by default. Tests: `test_billing_approval.py`, `billing.test.js`. Real test-card run: not yet done.

@@ -30,7 +30,7 @@ export function offerView(offer, interval, state) {
   const price = interval === "yearly" ? offer.yearly : offer.monthly;
   return { plan: offer.plan, title: offer.label, price: rupees(price), per: interval === "yearly" ? "/ year" : "/ month",
     saving: interval === "yearly" && offer.months_free ? `${offer.months_free} months free` : "", gst: gstNote(state), action, label,
-    websites: offer.max_websites, disabled: action === "current" || action === "off" };
+    websites: offer.max_websites, approval: price * (state?.gst_mode === "exclusive" ? 1 + state.gst_percent / 100 : 1) > 15000, disabled: action === "current" || action === "off" };
 }
 
 // The status line at the top of the Billing panel.
@@ -40,6 +40,7 @@ export function statusView(state) {
   if (!sub || !["active", "pending", "halted"].includes(sub.status)) {
     return { tone: "muted", title: `You are on the ${state.plan_label} plan`, text: sub && ["created", "authenticated"].includes(sub.status) ? "A payment is being confirmed. If you just paid, press Check payment." : "" };
   }
+  if (sub.approval_needed) return { tone: "bad", title: "Approve your renewal", text: `Payments above ₹15,000 are not taken automatically. Your bank sends you a link to approve this one. Your ${sub.plan_label} plan stays active until ${day(sub.grace_until)}; after that your account goes back to Free. Nothing is deleted.` };
   if (sub.grace_until) return { tone: "bad", title: "Your last payment failed", text: `Your ${sub.plan_label} plan stays active until ${day(sub.grace_until)}. After that your account goes back to Free. Nothing is deleted. Pay again to keep it.` };
   if (sub.cancel_at_period_end) return { tone: "warn", title: `${sub.plan_label} plan ends on ${day(sub.current_period_end)}`, text: "You cancelled. You keep everything you paid for until then. After that your account goes back to Free; nothing is deleted." };
   if (sub.pending_plan) return { tone: "info", title: `${sub.plan_label} plan, ${sub.interval}`, text: `On ${day(sub.current_period_end)} it changes to ${sub.pending_plan} (${sub.pending_interval}).` };
@@ -62,6 +63,7 @@ export function choiceView(choice, selected = []) {
 export function bannerView(state) {
   if (!state) return null;
   const sub = state.subscription;
+  if (sub && sub.approval_needed) return { tone: "bad", text: `Approve your renewal with the link from your bank. Your plan stays active until ${day(sub.grace_until)}.`, cta: "Approve your renewal" };
   if (sub && sub.grace_until && ["pending", "halted", "active"].includes(sub.status)) return { tone: "bad", text: `Your last payment failed. Your plan stays active until ${day(sub.grace_until)}.`, cta: "Fix payment" };
   if (state.choice?.needed) return { tone: "warn", text: `Choose which ${state.choice.keep} websites stay active${state.choice.deadline ? ` by ${day(state.choice.deadline)}` : ""}.`, cta: "Choose websites" };
   if (state.read_only_count > 0) return { tone: "info", text: `${state.read_only_count} website${state.read_only_count === 1 ? " is" : "s are"} read-only (above your plan limit). Your history is kept.`, cta: "See plans" };
@@ -108,3 +110,13 @@ export function paymentFailureText(response) {
   const reason = [e.description, e.reason, e.code].find(v => typeof v === "string" && v.trim());
   return reason ? `The payment did not go through: ${reason.trim().slice(0, 200)}. Nothing was charged. You can try again or use another card.` : "The payment did not go through. Nothing was charged. You can try again.";
 }
+
+// What the person is told after the payment window. `checked` is what the SERVER found at Razorpay; nothing else makes a plan active.
+export function checkoutNote(offerPlan, checked, window_) {
+  if (checked?.plan === offerPlan) return { tone: "good", text: `Payment confirmed. You are on the ${checked.plan_label} plan now.` };
+  if (window_?.failure) return { tone: "bad", text: window_.failure };
+  if (window_?.closed) return { tone: "warn", text: "You closed the payment window before the payment finished. Your plan has not changed. If your bank shows a charge, press Check payment." };
+  return { tone: "info", text: "The payment is still being confirmed. Your plan changes as soon as it is. Press Check payment in a minute." };
+}
+
+export const RENEWAL_APPROVAL_NOTE = "Above ₹15,000: your bank asks you to approve every renewal (RuPay cards cannot be used for this).";
