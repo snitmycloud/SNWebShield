@@ -475,3 +475,8 @@ def test_zaps_own_crawl_limit_is_never_shorter_than_ours(ready):
     ready.setattr(eng, "crawl", crawl)
     assert run().state == "ok"
     assert given["seconds"] % 60 and given["minutes"] * 60 >= given["seconds"]
+
+
+def test_zap_is_off_unless_it_is_switched_on():
+    """Paused until the live HTTPS proof is done."""
+    assert type(settings).model_fields["zap_enabled"].default is False
