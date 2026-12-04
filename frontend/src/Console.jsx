@@ -15,6 +15,8 @@ import ChangesPanel from "./ChangesPanel.jsx";
 import ActiveSessions from "./ActiveSessions.jsx";
 import TwoFactorSettings from "./TwoFactor.jsx";
 import NotificationBell from "./NotificationBell.jsx";
+import Wizard from "./Wizard.jsx";
+import { readWizard, saveWizard, startWizard } from "./lib/wizard.js";
 import { limitText } from "./lib/limits.js";
 import ScoreDetails from "./ScoreDetails.jsx";
 import HostingRisk from "./HostingRisk.jsx";
@@ -116,7 +118,7 @@ function CopyValue({ value, label }) {
 
 // ---- Dashboard -----------------------------------------------------------------------------------
 
-function DashboardView({ account, websites, plan, loading, onOpen, onAdd }) {
+function DashboardView({ account, websites, plan, loading, onOpen, onAdd, onGuide }) {
   const verified = websites.filter(w => w.verification_status === "verified").length;
   const waiting = websites.filter(w => w.verification_status !== "verified").length;
   return <>
@@ -136,7 +138,8 @@ function DashboardView({ account, websites, plan, loading, onOpen, onAdd }) {
     {loading ? <div className="sw-cards">{[0, 1, 2].map(i => <div key={i} className="panel sw-card sw-skeleton" />)}</div>
       : websites.length === 0 ? <div className="panel"><EmptyState icon={Globe2} title="Add your first website"
         text="Enter your domain, prove you own it in about a minute, and the first scan starts automatically."
-        action={<button className="primary-button" onClick={onAdd}><Plus size={15} /> Add website</button>} /></div>
+        action={<div className="sw-confirm"><button className="primary-button" onClick={onAdd}><Plus size={15} /> Add website</button>
+          <button type="button" className="secondary-button" onClick={onGuide}>Guide me through it</button></div>} /></div>
       : <div className="sw-cards">{websites.map(site => {
         const v = verificationView(site), s = scanView(site.latest_scan);
         return <button key={site.id} className="panel sw-card" onClick={() => onOpen(site.id)}>
@@ -511,15 +514,19 @@ export default function Console({ account, onLogout }) {
   const [websites, setWebsites] = useState([]), [plan, setPlan] = useState(null), [loading, setLoading] = useState(true), [billing, setBilling] = useState(null);
   const [bell, setBell] = useState(null);
   const [error, setError] = useState(""), [limit, setLimit] = useState(null), [notice, setNotice] = useState("");
+  const [wizard, setWizard] = useState(null);       // the first-time guide: null, or { siteId }
+  const wizardDecided = useRef(false);
   const load = useCallback(async () => {
     setError("");
     try {
       const [rows, myPlan] = await Promise.all([api.myWebsites(), api.myPlan()]);
       setWebsites(rows); setPlan(myPlan);
+      if (!wizardDecided.current) { wizardDecided.current = true; setWizard(startWizard(readWizard(window.localStorage, account.id), rows)); }
       api.billing().then(setBilling).catch(() => {});   // the banner is a convenience; a failure here is not an error page
       api.notifications().then(setBell).catch(() => setBell(previous => ({ ...previous, failed: true })));
     } catch (e) { setError(e.message); } finally { setLoading(false); }
-  }, []);
+  }, [account.id]);
+  const closeWizard = () => { saveWizard(window.localStorage, account.id, "done"); setWizard(null); };
   useEffect(() => { load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, [load]);
 
   const go = id => { setPage(id); setOpenId(null); setOpenTab(null); setOpenPrint(false); setMenuOpen(false); setError(""); setNotice(""); };
@@ -562,8 +569,13 @@ export default function Console({ account, onLogout }) {
           <button className="icon-button" aria-label="Dismiss" onClick={() => setNotice("")}><X size={14} /></button></div>}
         <BillingBanner billing={billing} onOpen={() => { go("settings"); setTimeout(() => document.getElementById("billing")?.scrollIntoView(), 50); }} />
         <UpgradeNotice detail={limit} onClose={() => setLimit(null)} onUpgrade={() => { setLimit(null); go("settings"); }} />
-        {page === "dashboard" && <DashboardView account={account} websites={websites} plan={plan} loading={loading}
-          onOpen={openSite} onAdd={() => go("websites")} />}
+        {page === "dashboard" && wizard && <Wizard siteId={wizard.siteId} onClose={closeWizard} onChanged={load}
+          onSite={site => { saveWizard(window.localStorage, account.id, site.id); setWizard({ siteId: site.id }); setWebsites(rows => [site, ...rows]); load(); }}
+          onOpen={(id, tab) => { closeWizard(); openSite(id, tab); }}
+          renderAdd={onAdded => <AddWebsite plan={plan} count={websites.length} onAdded={onAdded} onLimit={setLimit} />}
+          renderVerify={(site, onVerified) => <VerifyPanel site={site} onVerified={onVerified} />} />}
+        {page === "dashboard" && !wizard && <DashboardView account={account} websites={websites} plan={plan} loading={loading}
+          onOpen={openSite} onAdd={() => go("websites")} onGuide={() => setWizard({ siteId: null })} />}
         {page === "reports" && <ReportsOverview websites={websites} plan={plan} loading={loading} onOpen={openSite} onAdd={() => go("websites")} />}
         {page === "websites" && <WebsitesView websites={websites} plan={plan} loading={loading} openId={openId} openTab={openTab} openPrint={openPrint} onOpen={id => { setOpenId(id); setOpenTab(null); setOpenPrint(false); }}
           onAdded={site => { setWebsites(rows => [site, ...rows]); load(); }} onLimit={setLimit} onChanged={load} onRemoved={removed} onUpgrade={() => go("settings")} />}

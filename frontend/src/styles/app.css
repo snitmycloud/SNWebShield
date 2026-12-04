@@ -587,3 +587,8 @@ tbody tr:last-child td{border-bottom:0}
 .sw-bell-panel li.unread{border-left:3px solid #2563eb}
 .sw-bell-panel li button{display:flex;flex-direction:column;gap:3px;width:100%;padding:8px;background:none;border:0;color:inherit;text-align:left;cursor:pointer;white-space:pre-line}
 .sw-bell-panel li span{font-size:13px;opacity:.85}
+.sw-wizard-steps{display:flex;flex-wrap:wrap;gap:16px;list-style:none;margin:0 0 16px;padding:0}
+.sw-wizard-steps li{display:flex;align-items:center;gap:8px;opacity:.6}
+.sw-wizard-steps li.active,.sw-wizard-steps li.done{opacity:1}
+.sw-wizard-steps li.active{font-weight:700}
+.sw-wizard-steps li span{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:1px solid currentColor;font-size:13px}
