@@ -3,7 +3,8 @@
 It refuses to run unless the pinned ZAP and Java verify and the self-test passed (zap_selftest.py), runs one ZAP at a time,
 reaches only the scan's verified host at its pinned IP through a per-scan egress proxy (GET/HEAD for plain HTTP), and is
 killed with its process tree when the scan guard stops the scan. Not running, or not finishing, is never "safe": the step is
-`skipped` or `could_not_check`, and its findings are only ever called fixed after a step that finished `ok`.
+`skipped` or `could_not_check`, and its findings are only ever called fixed after a step that finished `ok`. A crawl that only
+ran out of time is `ok` but marked `partial`: its findings count, and nothing is called fixed because of it.
 """
 import asyncio
 import json
@@ -95,7 +96,18 @@ async def crawl(api: zap_runner.ZapApi, targets: list[str], guard, deadline: flo
     return {"urls": len(urls), "cut": sorted(set(cut))}
 
 
-async def request_methods(api: zap_runner.ZapApi, guard=None) -> dict:
+def page_address(message: dict) -> str | None:
+    """The address, when this message is a page that was really read: a GET answered 2xx with HTML."""
+    request = str(message.get("requestHeader") or "").split("\r\n", 1)[0].split(" ")
+    response = str(message.get("responseHeader") or "")
+    if len(request) < 2 or request[0] != "GET" or not re.match(r"HTTP/[\d.]+ 2\d\d", response):
+        return None
+    if not re.search(r"(?im)^content-type:\s*(text/html|application/xhtml\+xml)", response):
+        return None
+    return request[1].split("#", 1)[0]
+
+
+async def request_methods(api: zap_runner.ZapApi, guard=None, pages: set | None = None) -> dict:
     """{"GET": n, ...} for every request in ZAP's own history (this run's private session: http and https alike).
 
     Read a few messages at a time because each one includes its page; a still-too-large answer halves the page size."""
@@ -116,6 +128,9 @@ async def request_methods(api: zap_runner.ZapApi, guard=None) -> dict:
         for message in messages:
             method = netio.clean_text(str(message.get("requestHeader") or "").split(" ", 1)[0], 12) or "?"
             counts[method] = counts.get(method, 0) + 1
+            address = page_address(message)
+            if pages is not None and address:
+                pages.add(address)
         start += len(messages)
     raise zap_runner.ZapError("history_too_long")          # not all of it was read: never claim "GET only"
 
@@ -205,7 +220,7 @@ class ZapBaselineEngine(engines.Engine):
         await proxy.start()
         detail: dict = {"mode": "baseline", "targets": targets, "proxy_log": str(log_path), "selftest_at": check.get("at")}
         try:
-            uncounted = None
+            uncounted, pages = None, set()
             try:
                 async with zap_runner.ZapDaemon(proxy.url, guard) as zap:
                     detail["zap_version"] = zap.version
@@ -215,7 +230,7 @@ class ZapBaselineEngine(engines.Engine):
                     crawled = await crawl(zap.api, targets, guard, deadline, spider_seconds)
                     found = await collect(zap.api, ctx.domain, zap_findings.load_rules())
                     try:
-                        methods = await request_methods(zap.api, guard)
+                        methods = await request_methods(zap.api, guard, pages)
                     except zap_runner.ZapError as error:      # the findings are kept; the run is just not trusted as complete
                         methods, uncounted = {}, error.code
             except zap_runner.ZapError as error:
@@ -227,6 +242,8 @@ class ZapBaselineEngine(engines.Engine):
         detail.update(requests_by_method=methods, urls=crawled["urls"], alerts=found["alerts"], findings=len(found["findings"]), dropped_results=found["dropped"],
                       unmapped_rules=found["unmapped_rules"], requests=summary["allowed"], proxy=summary,
                       seconds=round(time.monotonic() - started, 1))
+        if not uncounted:
+            detail["pages"] = len(pages)
         refused = summary["refused_reasons"]
         reason = None
         if uncounted:
@@ -236,12 +253,14 @@ class ZapBaselineEngine(engines.Engine):
             reason = "unexpected_request_method"          # the passive baseline must never send anything else
         elif not summary["allowed"] or not crawled["urls"]:
             reason = "no_answer"
-        elif crawled["cut"]:
-            reason = crawled["cut"][0]
         elif refused.get("too_many_connections"):
             reason = "crawl_connection_limit"
         elif refused.get("upstream_unreachable"):
             reason = "site_stopped_answering"
+        elif crawled["cut"] == ["crawl_time_limit"] and pages:
+            detail["partial"] = "crawl_time_limit"        # what was read was fully examined; the rest was never visited
+        elif crawled["cut"]:
+            reason = crawled["cut"][0]
         if reason:
             detail["reason"] = reason
             return engines.EngineResult("could_not_check", found["findings"], detail)

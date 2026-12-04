@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { HeartPulse, ShieldAlert } from "lucide-react";
 import { api } from "./lib/api.js";
-import { healthLines } from "./lib/health.js";
+import { crawlLine, healthLines } from "./lib/health.js";
 
 // Admin > Scan health: how scans have been going, which checks did not finish, and which background operations failed.
 export default function ScanHealthPanel() {
@@ -23,6 +23,10 @@ export default function ScanHealthPanel() {
       <h4>Extra template checks: time per group</h4>
       {!data.template_groups?.length ? <p className="sw-note">No grouped run recorded in this period.</p>
         : <ul>{data.template_groups.map(g => <li key={g.key} data-testid="health-group"><b>{g.label}</b>: finished {g.finished} of {g.runs}; {g.median_seconds} s (median), {g.longest_seconds} s at most</li>)}</ul>}
+
+      <h4>Pages crawled per scan (ZAP)</h4>
+      {!data.crawls?.length ? <p className="sw-note">No page count recorded in this period.</p>
+        : <ul>{data.crawls.map(c => <li key={c.scan_id} data-testid="health-crawl"><b>{c.domain}</b> {new Date(c.requested_at).toLocaleString("en-IN")}: {crawlLine(c)}</li>)}</ul>}
 
       <h4>Top errors per operation</h4>
       {data.failures.length === 0 ? <p className="sw-note" data-testid="health-no-failures">No failed operations are in the log for this period. The log starts when this version was installed.</p>

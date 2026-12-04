@@ -8,3 +8,8 @@ export function healthLines(data) {
   if (data.completed_without_score.length) warnings.push(`${data.completed_without_score.length} completed scan(s) have no point on the score trend yet (it is filled in when the trend is opened).`);
   return { summary, warnings };
 }
+
+export function crawlLine(c) {
+  const pages = `${c.pages} page${c.pages === 1 ? "" : "s"}`;
+  return !c.finished ? `${pages} (the check did not finish)` : c.partial ? `${pages} (partial: crawl time limit reached)` : pages;
+}

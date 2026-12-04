@@ -170,6 +170,9 @@ def build(result: dict | None, *, status: str = "completed", scan_type: str = "s
         elif key == "wordpress":
             wp = step.get("wordpress") or {}
             add(CHECKED, key, f"{_plural(wp.get('plugins', 0), 'plugin')} and {_plural(wp.get('themes', 0), 'theme')} seen on the home page; others are not visible from outside")
+        elif key == "zap" and isinstance(step.get("pages"), int):
+            partial = " (partial \u2013 crawl time limit reached)" if step.get("partial") else ""
+            add(CHECKED, key, f"Checked {_plural(step['pages'], 'page')}{partial}")
         else:
             add(CHECKED, key, "ran")
     if older:      # scans from before the "page" step never recorded whether the page was really seen, or which addresses were refused: say so

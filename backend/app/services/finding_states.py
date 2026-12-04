@@ -60,6 +60,8 @@ def step_finished_ok(steps: dict | None, check_id: str, location: str | None = N
     step = step_for(check_id)
     if not step or steps.get(step, {}).get("state") != "ok":
         return False
+    if steps[step].get("partial"):      # only part of the site was visited: not finding it again means nothing
+        return False
     if "ports" in steps and steps["ports"].get("state") != "ok":
         return False
     if not check_id.startswith(CONNECTION_ONLY) and "page" in steps and steps["page"].get("state") != "ok":
