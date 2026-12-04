@@ -455,3 +455,23 @@ def test_only_html_pages_that_answered_count_as_pages_read():
     for other in (message("HEAD https://shop.example/ HTTP/1.1"), message("GET https://shop.example/ HTTP/1.1", "404 Not Found"),
                   message("GET https://shop.example/s.js HTTP/1.1", kind="application/javascript"), {}):
         assert eng.page_address(other) is None
+
+
+def test_zaps_own_crawl_limit_is_never_shorter_than_ours(ready):
+    """ZAP reports 100% when its own limit stops it, so a shorter limit there would pass off a cut crawl as complete."""
+    given = {}
+
+    async def configure(api, domain, minutes):
+        given["minutes"] = minutes
+
+    async def crawl(api, targets, guard, deadline, spider_seconds):
+        given["seconds"] = spider_seconds
+        return {"urls": 1, "cut": []}
+
+    ready.setattr(settings, "zap_spider_minutes", 5)
+    ready.setattr(eng, "budget_seconds", lambda guard, wanted: 280.0)      # the scan's own limit is closer than ZAP's
+    scan(ready)
+    ready.setattr(eng, "configure", configure)
+    ready.setattr(eng, "crawl", crawl)
+    assert run().state == "ok"
+    assert given["seconds"] % 60 and given["minutes"] * 60 >= given["seconds"]
