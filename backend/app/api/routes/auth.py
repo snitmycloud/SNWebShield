@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -19,7 +19,7 @@ from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.session import AccountSession
 from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, CodeLogin, EmailOnly, MfaCode, MfaPassword, ResetPassword, SessionRead, SignUp, TokenOnly
-from app.services import accounts, auth_audit, mfa, plans, sessions
+from app.services import accounts, auth_audit, limits, mfa, plans, sessions
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -34,10 +34,12 @@ def _bad_credentials() -> HTTPException:
     )
 
 
-def _locked_message(wait: int) -> str:
+def _locked(wait: int) -> HTTPException:
     """The same words whether or not the email has an account."""
-    minutes = -(-wait // 60)
-    return f"Too many failed attempts. Try again in {minutes} minute{'' if minutes == 1 else 's'}, or reset your password."
+    until = (utc_now() + timedelta(seconds=wait, microseconds=59_999_999)).replace(second=0, microsecond=0)   # up to the minute shown, never early
+    details = limits.info("sign_in", "Too many failed attempts.", next="Next try", available_at=until,
+                          hint="You can also reset your password.")
+    return limits.refused(status.HTTP_429_TOO_MANY_REQUESTS, "sign_in_locked", details, retry_after=wait)
 
 
 def _signed_in(db, admin: Admin, request: Request, response: Response) -> dict:
@@ -64,7 +66,7 @@ def _throttle(db, email: str, ip: str) -> None:
     if wait:
         auth_audit.record(db, "login_throttled", email, ip, reason="too_many_failures", detail={"retry_after": wait})
         db.commit()
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=_locked_message(wait), headers={"Retry-After": str(wait)})
+        raise _locked(wait)
 
 
 def _key_problem(db, error) -> HTTPException:

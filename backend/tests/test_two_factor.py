@@ -168,7 +168,7 @@ def test_a_sign_in_step_dies_after_five_wrong_codes_and_wrong_codes_lock_the_acc
     assert code_step(client, challenge, totp_now()).json()["detail"]["code"] == "mfa_challenge_expired"
     monkeypatch.setattr(settings, "login_max_failures", 5)
     locked = password_step(client, email)
-    assert locked.status_code == 429 and "Too many failed attempts" in locked.json()["detail"]
+    assert locked.status_code == 429 and "Too many failed attempts" in locked.json()["detail"]["message"]
 
 
 def test_a_sign_in_step_ends_after_five_minutes_or_a_password_change_or_disable(client):

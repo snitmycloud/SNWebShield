@@ -94,9 +94,12 @@ def test_free_one_scan_now_per_website_per_day_with_remaining_shown_and_a_friend
     assert limited.status_code == 429
     detail = limited.json()["detail"]
     assert detail["code"] == "scan_limit" and detail["remaining"] == 0 and detail["resets_at"]
-    assert "Free plan" in detail["message"] and "Upgrade" in detail["message"] and "00:00 UTC" in detail["message"]
+    assert detail["used"] == "You've used today's scan for this website." and detail["next"] == "Next scan" and detail["upgrade"] is True
+    assert detail["available_at"].endswith("T00:00:00+00:00") and int(limited.headers["Retry-After"]) > 0
+    assert detail["message"].startswith(detail["used"]) and "00:00 UTC" in detail["message"] and detail["message"].endswith("Upgrade for more.")
     shown = state(client, headers, site)
     assert shown["allowed"] is False and shown["reason"] == "limit_reached" and shown["remaining"] == 0
+    assert shown["limit_info"]["available_at"] == detail["available_at"]
 
 
 def test_the_limit_is_per_website_on_free(client):
@@ -215,7 +218,8 @@ def test_free_is_refused_a_full_scan_and_nothing_is_used_up(client):
     refused = press(client, headers, site, scan_type="full")
     assert refused.status_code == 402
     detail = refused.json()["detail"]
-    assert detail["code"] == "plan_feature" and "Pro" in detail["message"] and "65,535" in detail["message"]
+    assert detail["code"] == "plan_feature" and "Free plan" in detail["message"] and "65,535" in detail["message"]
+    assert detail["upgrade"] is True and detail["available_at"] is None
     assert state(client, headers, site)["remaining"] == 1  # the refusal did not use up the day's scan
     with SessionLocal() as db:
         assert db.scalars(select(Scan).where(Scan.website_id == site)).all() == []

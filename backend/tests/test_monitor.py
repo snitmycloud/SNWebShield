@@ -369,7 +369,9 @@ def test_a_test_alert_goes_to_the_outbox_and_is_limited(client):
     _, email, headers = account_headers(client)
     for _ in range(5):
         assert client.post("/api/v1/alerts/test", headers=headers).json()["sent"] is True
-    assert client.post("/api/v1/alerts/test", headers=headers).status_code == 429
+    limited = client.post("/api/v1/alerts/test", headers=headers)
+    assert limited.status_code == 429 and limited.json()["detail"]["next"] == "Next test alert"
+    assert limited.json()["detail"]["available_at"] and limited.json()["detail"]["upgrade"] is False
     assert len(inbox(email)) == 5
 
 

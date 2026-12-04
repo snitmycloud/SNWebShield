@@ -1031,3 +1031,10 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Reset: command line only, email typed again, audited, administrators emailed; in production a terminal is required (`docs/RUNBOOK.md`).
 - Audit: `mfa_enabled`, `mfa_disabled`, `mfa_failure`, `mfa_backup_used`, `mfa_codes_renewed`, `mfa_reset`; `login_success` records the second factor used.
 - Tests: `test_two_factor.py` (new), `account.test.js`. Screens not yet checked in the running app (that needs the owner to sign in).
+
+## Limit messages (feat/limit-messages, application track step 4, 5 Dec 2026)
+- Every limit answers in one shape (`services/limits.py`): `code, limit, used, next, available_at, upgrade, hint, message`, with `Retry-After` when waiting helps. Covered: manual scan, re-check, test target, test alert, finding reports, website plan limit, full-scan feature, sign-in lockout.
+- The browser shows the time in the viewer's zone (`lib/limits.js`); "Upgrade for more." only where a bigger plan raises that limit. Limit numbers and reset times are unchanged. No migration.
+- Sign-in lockout: same rule and the same words for unknown emails; the time is rounded up to the minute.
+- Not covered: the per-address throttles on sign-up and on account emails keep their old wording.
+- Tests: `test_limit_messages.py`, `limits.test.js`, and the existing limit tests.
