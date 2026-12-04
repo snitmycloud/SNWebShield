@@ -1,8 +1,8 @@
 """Email alerts (spec section 7), in plain language.
 
 Every alert has the website name in the subject, one clear "What to do" line, a link to the place in the app, and a link to turn
-that alert type off in Settings. The same alert (same website, type and key) is sent at most once per ALERT_REPEAT_HOURS (24 h).
-An account can turn each alert type on or off; an alert that is off is not sent and not recorded. Until SMTP is configured the
+that alert type off in Settings. The same alert (same website, type and key) is raised at most once per ALERT_REPEAT_HOURS (24 h).
+Every alert is recorded for the notification bell in the app. An account can turn the EMAIL of each type on or off. Until SMTP is configured the
 mailer writes each email to the outbox folder (see mailer.py).
 
 Types (the on/off switches in Settings):
@@ -90,33 +90,35 @@ def compose(website: Website, alert_type: str, headline: str, what: str, do: str
 
 def raise_alert(db, website: Website, alert_type: str, key: str, *, headline: str, what: str, do: str, link: str | None = None,
                 extra: list[str] | None = None, window_hours: int | None = None, now=None) -> Alert | None:
-    """Send one alert unless it is switched off or the same alert was already sent inside the window. Returns the record or None."""
+    """Record one alert for the bell, and email it unless email is off for this type or plan. None when the same alert was already
+    raised inside the window (or there is nobody to tell)."""
     if alert_type not in ALERT_TYPES:
         raise ValueError("unknown_alert_type")
     now = now or utc_now()
     owner = db.get(Admin, website.owner_id) if website.owner_id else None
     if owner is None or not owner.is_active or website.removed_at is not None:
         return None
-    if "email" not in plans.get(owner.plan).get("alerts", ["email"]):
-        return None
-    if not enabled(db, owner.id, alert_type):
-        return None
     window = timedelta(hours=window_hours or settings.alert_repeat_hours)
     seen = db.scalar(select(Alert.id).where(Alert.website_id == website.id, Alert.alert_type == alert_type, Alert.alert_key == key,
                                             Alert.created_at >= now - window).limit(1))
     if seen is not None:
         return None
-    subject, body = compose(website, alert_type, headline, what, do, link or website_link(website), extra)
+    target = link or website_link(website)
+    subject, body = compose(website, alert_type, headline, what, do, target, extra)
+    email = "email" in plans.get(owner.plan).get("alerts", ["email"]) and enabled(db, owner.id, alert_type)
     record = Alert(website_id=website.id, owner_id=owner.id, alert_type=alert_type, alert_key=key, created_at=now,
-                   channel=mailer.channel(), subject=subject, delivered=False)
-    try:
-        mailer.send(owner.email, subject, body)
-        record.delivered = True
-    except Exception as error:   # a mail problem must never stop the scan or the monitor; it is recorded and the alert is not retried for 24 h
-        record.error = type(error).__name__[:80]
+                   channel=mailer.channel() if email else "off", subject=subject, delivered=False,
+                   message="\n".join([what, *(extra or []), f"What to do: {do}"]), link=target[target.find("#"):][:300] if "#" in target else None)
+    if email:
+        try:
+            mailer.send(owner.email, subject, body)
+            record.delivered = True
+        except Exception as error:   # a mail problem must never stop the scan or the monitor; it is recorded and the alert is not retried for 24 h
+            record.error = type(error).__name__[:80]
     db.add(record)
-    engine.event(db, "alert_sent" if record.delivered else "alert_failed", resource_id=website.id, actor_id=None,
-                 detail={"alert_type": alert_type, "channel": record.channel, "domain": website.domain})
+    if email:
+        engine.event(db, "alert_sent" if record.delivered else "alert_failed", resource_id=website.id, actor_id=None,
+                     detail={"alert_type": alert_type, "channel": record.channel, "domain": website.domain})
     db.flush()
     return record
 

@@ -414,16 +414,17 @@ def test_fixed_and_accepted_findings_are_not_announced(client):
     assert "1 actively exploited issue may apply" in kev_mails(owner)[0]["Subject"]
 
 
-def test_with_the_alert_switched_off_nothing_is_sent_and_nothing_is_marked_so_it_is_told_when_switched_on(client):
+def test_with_the_email_switched_off_it_goes_to_the_bell_only_and_is_announced_once(client):
     owner, site, scan = site_with_scan([{"cve": "CVE-2019-1000"}])
     seed_intel(kev=["CVE-2019-1000"])
     h = login_as(client, owner)
     assert client.put("/api/v1/alerts/preferences/known_exploited_may_apply", json={"enabled": False}, headers=h).status_code == 200
-    assert run_alert(site, scan) == {"confirmed": 0, "grouped": 0} and kev_mails(owner) == []
+    assert run_alert(site, scan) == {"confirmed": 0, "grouped": 1} and kev_mails(owner) == []
+    assert client.get("/api/v1/notifications", headers=h).json()["unread"] == 1
     with SessionLocal() as db:
-        assert db.scalar(select(func.count(KevAlerted.cve_id))) == 0
+        assert db.scalar(select(func.count(KevAlerted.cve_id))) == 1
     client.put("/api/v1/alerts/preferences/known_exploited_may_apply", json={"enabled": True}, headers=h)
-    assert run_alert(site, scan) == {"confirmed": 0, "grouped": 1}
+    assert run_alert(site, scan) == {"confirmed": 0, "grouped": 0} and kev_mails(owner) == []
 
 
 def test_without_fresh_kev_data_no_kev_alert_is_sent(client):

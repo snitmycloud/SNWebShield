@@ -14,6 +14,7 @@ import ReportView from "./ReportView.jsx";
 import ChangesPanel from "./ChangesPanel.jsx";
 import ActiveSessions from "./ActiveSessions.jsx";
 import TwoFactorSettings from "./TwoFactor.jsx";
+import NotificationBell from "./NotificationBell.jsx";
 import { limitText } from "./lib/limits.js";
 import ScoreDetails from "./ScoreDetails.jsx";
 import HostingRisk from "./HostingRisk.jsx";
@@ -508,6 +509,7 @@ export default function Console({ account, onLogout }) {
   const openSite = (id, tab = null, print = false) => { setPage("websites"); setOpenId(id); setOpenTab(tab); setOpenPrint(print); setMenuOpen(false); };
   const [alertFocus] = useState(linked?.alert || null);
   const [websites, setWebsites] = useState([]), [plan, setPlan] = useState(null), [loading, setLoading] = useState(true), [billing, setBilling] = useState(null);
+  const [bell, setBell] = useState(null);
   const [error, setError] = useState(""), [limit, setLimit] = useState(null), [notice, setNotice] = useState("");
   const load = useCallback(async () => {
     setError("");
@@ -515,6 +517,7 @@ export default function Console({ account, onLogout }) {
       const [rows, myPlan] = await Promise.all([api.myWebsites(), api.myPlan()]);
       setWebsites(rows); setPlan(myPlan);
       api.billing().then(setBilling).catch(() => {});   // the banner is a convenience; a failure here is not an error page
+      api.notifications().then(setBell).catch(() => setBell(previous => ({ ...previous, failed: true })));
     } catch (e) { setError(e.message); } finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); const timer = setInterval(load, 30000); return () => clearInterval(timer); }, [load]);
@@ -547,7 +550,7 @@ export default function Console({ account, onLogout }) {
       <header className="topbar">
         <button type="button" className="icon-button menu-button" aria-label="Open the menu" aria-expanded={menuOpen} aria-controls="sidebar" onClick={() => setMenuOpen(o => !o)}><Menu size={18} /></button>
         <div className="breadcrumb"><span>SNwebshield</span><ChevronRight size={14} /><strong>{title}</strong></div>
-        <div className="topbar-actions"><ThemeToggle />
+        <div className="topbar-actions"><NotificationBell data={bell} onData={setBell} onOpen={openSite} /><ThemeToggle />
           <button className="icon-button" aria-label="Refresh" onClick={load}><RefreshCw size={17} /></button>
           <button type="button" className="logout-button" onClick={onLogout}><LogOut size={15} /><span>Sign out</span></button>
         </div>

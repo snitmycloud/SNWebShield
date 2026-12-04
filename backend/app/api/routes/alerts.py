@@ -9,7 +9,7 @@ from app.core.time import utc_now
 from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.jobs import ExecutionEvent
-from app.services import alerts, plans, scan_health, worker_health
+from app.services import alerts, notifications, plans, scan_health, worker_health
 from app.services import limits
 from app.services.scans import _day_start
 
@@ -50,6 +50,31 @@ def send_test_alert(account: Admin = Depends(get_current_account), db: Session =
     channel = alerts.send_test(db, account)
     db.commit()
     return {"sent": True, "channel": channel}
+
+
+class ReadUpTo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    up_to: int
+
+
+@router.get("/notifications")
+def my_notifications(account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    return notifications.listing(db, account.id)
+
+
+@router.post("/notifications/read-all")
+def read_all_notifications(payload: ReadUpTo, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    notifications.mark_all_read(db, account.id, payload.up_to)
+    db.commit()
+    return notifications.listing(db, account.id)
+
+
+@router.post("/notifications/{notification_id}/read")
+def read_notification(notification_id: int, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    if not notifications.mark_read(db, account.id, notification_id):
+        raise HTTPException(404, "Notification not found")
+    db.commit()
+    return notifications.listing(db, account.id)
 
 
 @router.get("/admin/workers")

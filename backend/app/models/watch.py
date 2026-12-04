@@ -1,7 +1,7 @@
 """Phase 5 monitoring tables: uptime, score history, alerts and alert preferences."""
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -48,17 +48,21 @@ class ScoreHistory(Base):
 
 class Alert(Base):
     __tablename__ = "alerts"
-    __table_args__ = (Index("ix_alerts_dedup", "website_id", "alert_type", "alert_key", "created_at"),)
+    __table_args__ = (Index("ix_alerts_dedup", "website_id", "alert_type", "alert_key", "created_at"),
+                      Index("ix_alerts_owner_unread", "owner_id", "read_at"))
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     website_id: Mapped[int] = mapped_column(ForeignKey("websites.id", ondelete="CASCADE"))
     owner_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     alert_type: Mapped[str] = mapped_column(String(40))
     alert_key: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    channel: Mapped[str] = mapped_column(String(20))   # outbox | smtp
+    channel: Mapped[str] = mapped_column(String(20))   # outbox | smtp | off (email not wanted: shown in the bell only)
     subject: Mapped[str] = mapped_column(String(200))
     delivered: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)            # what happened and what to do, for the bell
+    link: Mapped[str | None] = mapped_column(String(300), nullable=True)        # the place in the app (#/websites/...)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AlertPreference(Base):

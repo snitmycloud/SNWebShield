@@ -345,8 +345,9 @@ def test_a_user_can_turn_an_alert_type_off_and_on(client):
     assert all(a["enabled"] for a in client.get("/api/v1/alerts/preferences", headers=headers).json()["alerts"])
     assert client.put("/api/v1/alerts/preferences/site_down_up", headers=headers, json={"enabled": False}).status_code == 200
     with SessionLocal() as db:
-        assert alerts.raise_alert(db, db.get(Website, site), "site_down_up", "k", headline="h", what="w", do="d") is None
-        assert alerts.raise_alert(db, db.get(Website, site), "verification_lost", "k", headline="h", what="w", do="d") is not None
+        silent = alerts.raise_alert(db, db.get(Website, site), "site_down_up", "k", headline="h", what="w", do="d")
+        assert silent.channel == "off" and not silent.delivered and not inbox(email)           # recorded for the bell, not emailed
+        assert alerts.raise_alert(db, db.get(Website, site), "verification_lost", "k", headline="h", what="w", do="d").delivered
         db.commit()
     assert client.put("/api/v1/alerts/preferences/site_down_up", headers=headers, json={"enabled": True}).status_code == 200
     assert client.put("/api/v1/alerts/preferences/nonsense", headers=headers, json={"enabled": True}).status_code == 404
@@ -458,7 +459,9 @@ def test_alerts_are_not_sent_on_a_plan_without_email_alerts(client, monkeypatch)
     real = plans.get
     monkeypatch.setattr(plans, "get", lambda name: {**real(name), "alerts": []})
     with SessionLocal() as db:
-        assert alerts.raise_alert(db, db.get(Website, site), "site_down_up", "k", headline="h", what="w", do="d") is None
+        record = alerts.raise_alert(db, db.get(Website, site), "site_down_up", "k", headline="h", what="w", do="d")
+        assert record.channel == "off" and not record.delivered
+    assert not inbox(email)
 
 
 # --- score trend -------------------------------------------------------------------------------------------------------------------------------
