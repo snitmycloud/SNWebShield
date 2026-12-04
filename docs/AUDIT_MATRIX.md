@@ -1005,3 +1005,6 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 
 ## ZAP paused (4 Dec 2026)
 ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by default; all ZAP code and tests stay. Nuclei, ports, CVE, WordPress and the other checks are unchanged.
+
+## Fresh installs broken by opentelemetry-api 1.46.0 (4 Dec 2026)
+`opentelemetry-api` (a dependency of FastAPI) 1.46.0 made every request fail with a TypeError on a fresh install. Capped below 1.46 in `requirements.txt`. No new package; existing installs already had 1.45.x.
