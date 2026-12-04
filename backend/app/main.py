@@ -8,6 +8,7 @@ from app.api.routes import alerts as alert_routes, admin_users, auth, billing as
 from app.core import environment
 from app.core.config import settings
 from app.core.headers import SecurityHeadersMiddleware
+from app.core.origin import OriginCheckMiddleware
 from app.db.session import engine
 from app.models import (  # noqa: F401 - register the model relationships
     Admin,
@@ -79,12 +80,13 @@ def create_app() -> FastAPI:
         debug=False,   # never, in any environment
         docs_url=None if production else "/docs", redoc_url=None if production else "/redoc", openapi_url=None if production else "/openapi.json",
     )
+    app.add_middleware(OriginCheckMiddleware)      # innermost of the three: a refusal still gets the CORS and security headers
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_methods=["GET", "POST", "PUT", "OPTIONS"],     # PUT: the alert switches in Settings
+        allow_headers=["Content-Type", "X-CSRF-Token", "X-SNWS-Background"],
         max_age=600,
     )
     # Added last so it is outermost and also decorates CORS preflight and error responses.

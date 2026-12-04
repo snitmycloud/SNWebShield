@@ -196,7 +196,8 @@ Restart the API and the workers after changing `.env` or upgrading. Keep everyth
 | Name | Purpose |
 |---|---|
 | `DATABASE_URL` | SQLite file by default (`sqlite:///./snwebshield_dev.db`) |
-| `JWT_SECRET_KEY` | Required, random, at least 32 bytes. Also `JWT_ACCESS_TOKEN_MINUTES` (20), `JWT_ISSUER`, `JWT_AUDIENCE` |
+| `JWT_SECRET_KEY` | Required, random, at least 32 bytes: the server secret that signs the CSRF values (old name kept). `JWT_ACCESS_TOKEN_MINUTES`, `JWT_ISSUER`, `JWT_AUDIENCE` are no longer used |
+| `SESSION_IDLE_MINUTES` (30), `SESSION_MAX_HOURS` (12) | Sign-in sessions end after this long without using the app, and after this long in any case |
 | `ENVIRONMENT` (`development` default, or `production`) | In production: development-only tools (accuracy benchmark, CVE audit, ground truth import) refuse to run, lab mode is refused, debug output is off (no `/docs`, `/redoc` or `/openapi.json`, quieter logs) and cookies are secure-only. Any other value stops the start-up |
 | `CORS_ORIGINS` | Comma-separated frontend origins (`http://localhost:5173,...`); `*` is rejected |
 | `LOGIN_MAX_FAILURES` (5), `LOGIN_WINDOW_MINUTES` (15) | Login throttling. A password reset lifts an account's lock; in development `python -m app.cli.clear_lockout --email <address>` clears one account (audited) |
@@ -307,3 +308,9 @@ Step `zap` ("Page-by-page web checks"), an optional engine for every plan that r
 - **Not yet:** the active "Deep web app scan" (Z2), its screens and the ZAP lines in Scan health (Z3).
 - **Version alerts are never listed twice** (`app/data/zap/equivalents.json`, `zap_findings.reconcile`): ZAP's "this version has known vulnerabilities" merges into our vulnerability findings for that product and version as a second source. If we looked the version up and list nothing open, it joins the "server shows its version" finding, which says ZAP flags it. If we did not look it up, ZAP's finding stays under Needs checking. A merged-away finding is never called fixed.
 - **Methods sent:** each run records the requests ZAP made by method (`requests_by_method`); anything but GET and HEAD makes the step "could not check".
+
+## Sign-in sessions (cookies and CSRF)
+- Signing in sets one cookie, `snws_session` (`__Host-snws_session` in production): HttpOnly, SameSite=Lax, Path=/, Secure in production. It holds a random value; the server keeps only its SHA-256 (`account_sessions`). The page never sees a credential and nothing is kept in browser storage.
+- Every change (POST/PUT) needs `X-CSRF-Token`, which the page gets from the sign-in answer or `GET /api/v1/auth/session` and keeps in memory. Changes whose `Origin` is not in `CORS_ORIGINS` (or that the browser marks cross-site) are refused; the Razorpay webhook is exempt (it is signed).
+- A session ends after 30 minutes without using the app (automatic refreshes do not count), after 12 hours, at sign-out, and when the password is changed or reset or the account is disabled.
+- Open the app as `http://127.0.0.1:5173/app/` or `http://localhost:5173/app/`: the app talks to the API under the same name so the cookie is sent.

@@ -1,70 +1,72 @@
+// The API normally runs on port 8000 of the same computer. If the page was opened as "localhost" but the API is configured as
+// "127.0.0.1" (or the other way round), use the page's name: the browser keeps the sign-in cookie per name, so they must match.
+function apiBase() {
+  const configured = (import.meta.env?.VITE_API_BASE_URL || "http://127.0.0.1:8000/api/v1").replace(/\/$/, "");
+  try {
+    const page = typeof window !== "undefined" && window.location ? window.location.hostname : "";
+    const url = new URL(configured);
+    const loopback = ["localhost", "127.0.0.1"];
+    if (loopback.includes(page) && loopback.includes(url.hostname) && page !== url.hostname) {
+      url.hostname = page;
+      return url.toString().replace(/\/$/, "");
+    }
+  } catch {
+    // keep the configured address
+  }
+  return configured;
+}
+const API_BASE_URL = apiBase();
 
-const API_BASE_URL = (
-  import.meta.env?.VITE_API_BASE_URL ||
-  "http://127.0.0.1:8000/api/v1"
-).replace(/\/$/, "");
-
-const TOKEN_KEY = "snwebshield_access_token";
-const EXPIRY_KEY = "snwebshield_access_token_expiry";
-let expiryTimer;
+// Signing in: the session lives ONLY in an HttpOnly cookie that this code cannot read. The page keeps, in memory and nowhere else,
+// the CSRF value the server gave with the sign-in (sent with every change) and the session's limits. Nothing goes to browser storage.
+let csrfToken = null;
+let idleMinutes = 30;
+let expiresAt = 0;
+let lastActivity = Date.now();
+let generation = 0;          // changes at every sign-in and sign-out: a late answer from before is never used
+let idleTimer, maxTimer;
+const ACTIVE_WINDOW_MS = 60000;   // a request within a minute of a click or key press is the person; anything else is a background refresh
 
 function expireSession() {
   clearSession();
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && window.dispatchEvent) {
     window.dispatchEvent(new Event("snwebshield:session-expired"));
   }
 }
 
-function getAccessToken() {
-  try {
-    const token = sessionStorage.getItem(TOKEN_KEY);
-    const expiry = Number(sessionStorage.getItem(EXPIRY_KEY));
-
-    if (!token) return null;
-
-    if (!Number.isFinite(expiry) || expiry <= Date.now()) {
-      expireSession();
-      return null;
-    }
-
-    return token;
-  } catch {
-    return null;
-  }
+function clearSession() {
+  clearTimeout(idleTimer);
+  clearTimeout(maxTimer);
+  csrfToken = null;
+  expiresAt = 0;
+  generation += 1;
 }
 
-function saveSession(data) {
-  if (!data?.access_token) {
-    throw new Error("Login response did not contain an access token.");
-  }
-
-  const expiresIn = Number(data.expires_in) || 1200;
-
-  sessionStorage.setItem(TOKEN_KEY, data.access_token);
-  sessionStorage.setItem(
-    EXPIRY_KEY,
-    String(Date.now() + expiresIn * 1000)
-  );
+function remember(data) {
+  if (!data?.csrf_token) throw new Error("The sign-in answer was not complete. Please try again.");
+  csrfToken = data.csrf_token;
+  idleMinutes = Number(data.idle_minutes) || 30;
+  expiresAt = Date.parse(data.expires_at) || Date.now() + 12 * 3600 * 1000;
+  generation += 1;
+  lastActivity = Date.now();
   startSessionTimer();
 }
 
-function clearSession() {
-  clearTimeout(expiryTimer);
-  try {
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem(EXPIRY_KEY);
-  } catch {
-    // Session storage may be unavailable.
-  }
+function startSessionTimer() {
+  clearTimeout(idleTimer);
+  clearTimeout(maxTimer);
+  if (!csrfToken) return;
+  idleTimer = setTimeout(expireSession, Math.max(0, lastActivity + idleMinutes * 60000 - Date.now()));
+  maxTimer = setTimeout(expireSession, Math.max(0, expiresAt - Date.now()));
 }
 
-function startSessionTimer() {
-  clearTimeout(expiryTimer);
-  if (getAccessToken()) {
-    expiryTimer = setTimeout(expireSession, Math.max(
-      0, Number(sessionStorage.getItem(EXPIRY_KEY)) - Date.now()
-    ));
-  }
+// The person used the page (click, key press, scroll): the 30-minute idle limit starts again.
+function noteActivity() {
+  lastActivity = Date.now();
+  if (csrfToken) startSessionTimer();
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  for (const name of ["click", "keydown", "scroll", "touchstart"]) window.addEventListener(name, noteActivity, { passive: true });
 }
 
 // Turn an API error body into an Error with a plain message. Structured details such as
@@ -92,16 +94,19 @@ export function apiError(status, detail, retryAfter) {
 
 async function request(path, options = {}) {
   const { auth = true, binary = false, ...fetchOptions } = options;
-  const token = auth ? getAccessToken() : null;
-  if (auth && !token) {
+  if (auth && !csrfToken) {
     expireSession();
     throw new Error("Your session has expired. Please sign in again.");
   }
+  const started = generation;
+  const method = (fetchOptions.method || "GET").toUpperCase();
+  const background = Date.now() - lastActivity > ACTIVE_WINDOW_MS;
 
   const headers = {
     Accept: "application/json",
     ...(fetchOptions.body ? { "Content-Type": "application/json" } : {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(csrfToken && method !== "GET" ? { "X-CSRF-Token": csrfToken } : {}),
+    ...(auth && background ? { "X-SNWS-Background": "1" } : {}),
     ...fetchOptions.headers,
   };
 
@@ -111,6 +116,7 @@ async function request(path, options = {}) {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...fetchOptions,
       headers,
+      credentials: "include",
     });
   } catch {
     throw new Error(
@@ -130,14 +136,14 @@ async function request(path, options = {}) {
   }
 
   if (!response.ok) {
-    if (response.status === 401 && auth && token === getAccessToken()) {
+    if (response.status === 401 && auth && started === generation) {
       expireSession();
     }
 
     throw apiError(response.status, payload?.detail, response.headers?.get?.("Retry-After"));
   }
 
-  if (auth && token !== getAccessToken()) {
+  if (auth && started !== generation) {
     throw new Error("Your session has changed. Please sign in again.");
   }
   return binary ? response.blob() : payload;
@@ -158,8 +164,20 @@ export const api = {
       auth: false,
     });
 
-    saveSession(result);
+    remember(result);
     return result;
+  },
+
+  // When the app opens: is this browser still signed in (the cookie is sent automatically)? Returns the account, or null if not.
+  restoreSession: async () => {
+    try {
+      const result = await request("/auth/session", { auth: false });
+      remember(result);
+      return result.admin;
+    } catch (error) {
+      if (error.status === 401) return null;
+      throw error;
+    }
   },
 
   getCurrentAdmin: () => request("/auth/me"),
@@ -171,10 +189,10 @@ export const api = {
   resetPassword: (token, newPassword) => request("/auth/reset-password", {
     method: "POST", body: JSON.stringify({ token, new_password: newPassword }), auth: false,
   }),
-  // A password change ends every other session; keep this one by saving the new token.
+  // A password change ends every session (on every device) and starts a new one here.
   changePassword: async (currentPassword, newPassword) => {
     const result = await jsonPost("/auth/change-password", { current_password: currentPassword, new_password: newPassword });
-    saveSession(result);
+    remember(result);
     return result;
   },
 
@@ -223,21 +241,21 @@ export const api = {
   setUserPlan: (id, plan) => jsonPost(`/admin/users/${encodeURIComponent(id)}/plan`, { plan }),
   setUserActive: (id, active) => jsonPost(`/admin/users/${encodeURIComponent(id)}/${active ? "enable" : "disable"}`, {}),
 
-  hasSession: () => Boolean(getAccessToken()),
+  hasSession: () => Boolean(csrfToken),
   startSessionTimer,
 
   logout: () => clearSession(),
 
-  // Sign out for real: clear the browser session at once, then ask the server to revoke the token
-  // (best effort; a failed request must never keep the person signed in).
+  // Sign out for real: forget the session in the page at once, then ask the server to end it and remove the cookie
+  // (best effort; a failed request must never keep the person signed in here).
   signOut: async () => {
-    const token = getAccessToken();
+    const token = csrfToken;
     clearSession();
     if (!token) return;
     try {
-      await fetch(`${API_BASE_URL}/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      await fetch(`${API_BASE_URL}/auth/logout`, { method: "POST", credentials: "include", headers: { "X-CSRF-Token": token } });
     } catch {
-      // The token still expires on its own.
+      // The session still ends by itself (30 minutes idle, 12 hours at most).
     }
   },
 

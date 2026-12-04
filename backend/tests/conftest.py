@@ -22,6 +22,17 @@ os.environ["MONITOR_DOMAIN_ALLOWLIST"] = ""   # the development .env limits the 
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["JWT_SECRET_KEY"] = "test-only-secret-key-not-for-any-real-environment-123456789"
 
+import httpx  # noqa: E402
+
+
+def _explicit_cookies_only(self, cookies=None):
+    """Tests sign in explicitly, request by request (account_helpers.login returns the Cookie and CSRF headers to send). The test client's
+    own cookie jar is ignored, so a sign-in in one step can never turn a later "not signed in" check into a signed-in request."""
+    return cookies
+
+
+httpx.Client._merge_cookies = _explicit_cookies_only
+
 @pytest.fixture(autouse=True)
 def no_internet(monkeypatch, tmp_path):
     """No test may reach the internet: scan connections are limited to loopback test servers, and real DNS and

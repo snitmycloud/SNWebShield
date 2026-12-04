@@ -33,7 +33,8 @@ def create_admin_and_login(client: TestClient, *, active: bool = True, role: str
         assert login.status_code == 403
         return admin, {}
     assert login.status_code == 200, login.text
-    return admin, {"Authorization": f"Bearer {login.json()['access_token']}"}
+    from account_helpers import session_headers
+    return admin, session_headers(login)
 
 
 def test_login_and_profile(client):

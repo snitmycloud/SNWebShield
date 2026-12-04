@@ -1,16 +1,15 @@
-﻿import { afterEach, beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { api, apiError } from "../src/lib/api.js";
+import { signIn } from "./session-helper.js";
 import { describePort, dnsText, exposedText, isActiveScan, isFriendlyLimit, resultBanner, scanNowText, sectionNote, softwareText,
   stepProblems, stepState } from "../src/lib/detect.js";
 
 let calls;
-beforeEach(() => {
+beforeEach(async () => {
   calls = [];
-  const storage = new Map([["snwebshield_access_token", "synthetic-unit-test-token"],
-    ["snwebshield_access_token_expiry", String(Date.now() + 60000)]]);
-  globalThis.sessionStorage = { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) };
   globalThis.window = { dispatchEvent: () => {} };
+  await signIn();
   globalThis.fetch = async (url, options) => { calls.push([url, options]); return { ok: true, status: 200, text: async () => "{}" }; };
 });
 afterEach(() => api.logout());
@@ -103,7 +102,7 @@ test("scan endpoints are authenticated and send the scan type", async () => {
   assert.deepEqual(calls.map(([url]) => new URL(url).pathname), ["/api/v1/websites/7/scan", "/api/v1/websites/7/scan", "/api/v1/websites/7/scans/abc%2Fdef"]);
   assert.deepEqual(JSON.parse(calls[0][1].body), { scan_type: "standard" });
   assert.deepEqual(JSON.parse(calls[1][1].body), { scan_type: "full" });
-  assert.ok(calls.every(([, o]) => o.headers.Authorization === "Bearer synthetic-unit-test-token"));
+  assert.ok(calls.every(([, o]) => o.credentials === "include"));
 });
 
 

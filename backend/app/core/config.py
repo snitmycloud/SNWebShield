@@ -51,7 +51,9 @@ class Settings(BaseSettings):
 
     # JWT authentication settings
     jwt_secret_key: SecretStr = SecretStr("")
-    jwt_access_token_minutes: int = Field(default=20, ge=1, le=1440)
+    jwt_access_token_minutes: int = Field(default=20, ge=1, le=1440)   # no longer used (cookie sessions); kept so existing .env files still load
+    session_idle_minutes: int = Field(default=30, ge=5, le=240)      # signed out after this long without using the app
+    session_max_hours: int = Field(default=12, ge=1, le=72)          # and after this long in any case
     jwt_issuer: str = "snwebshield-api"
     jwt_audience: str = "snwebshield-admin"
 

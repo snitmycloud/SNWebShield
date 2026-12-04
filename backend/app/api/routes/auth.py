@@ -1,12 +1,10 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import (
-    create_access_token,
     get_current_account,
     get_current_session,
     hash_password,
@@ -17,9 +15,8 @@ from app.core.security import (
 from app.core.time import utc_now
 from app.db.session import get_db
 from app.models.admin import Admin
-from app.models.security import RevokedToken
-from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, EmailOnly, ResetPassword, SignUp, TokenOnly, TokenRead
-from app.services import accounts, auth_audit, plans
+from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, EmailOnly, ResetPassword, SessionRead, SignUp, TokenOnly
+from app.services import accounts, auth_audit, plans, sessions
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -31,7 +28,6 @@ def _bad_credentials() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Incorrect email or password",
-        headers={"WWW-Authenticate": "Bearer"},
     )
 
 
@@ -41,16 +37,21 @@ def _locked_message(wait: int) -> str:
     return f"Too many failed attempts. Try again in {minutes} minute{'' if minutes == 1 else 's'}, or reset your password."
 
 
-def _token_response(admin: Admin) -> TokenRead:
+def _signed_in(db, admin: Admin, request: Request, response: Response) -> dict:
+    """Start a session: the cookie goes on the response; the answer carries only the CSRF value and the limits."""
     try:
-        access_token, expires_in = create_access_token(admin)
+        sessions.csrf_for("check")       # the server secret must be set before anyone is signed in
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return TokenRead(access_token=access_token, expires_in=expires_in, admin=admin)
+    row, token = sessions.start(db, admin, auth_audit.client_ip(request), request.headers.get("user-agent", ""))
+    db.commit()
+    db.refresh(admin)
+    sessions.set_cookie(response, token)
+    return sessions.answer(row, token, admin)
 
 
-@router.post("/login", response_model=TokenRead)
-def admin_login(payload: AdminLogin, request: Request, db: Session = Depends(get_db)) -> TokenRead:
+@router.post("/login", response_model=SessionRead)
+def admin_login(payload: AdminLogin, request: Request, response: Response, db: Session = Depends(get_db)):
     email = str(payload.email).strip().lower()
     ip = auth_audit.client_ip(request)
 
@@ -94,9 +95,7 @@ def admin_login(payload: AdminLogin, request: Request, db: Session = Depends(get
         admin.password_hash = hash_password(payload.password)
     admin.last_login_at = datetime.now(UTC)
     auth_audit.record(db, "login_success", email, ip, admin_id=admin.id, detail={"role": admin.role})
-    db.commit()
-    db.refresh(admin)
-    return _token_response(admin)
+    return _signed_in(db, admin, request, response)
 
 
 @router.post("/signup", status_code=status.HTTP_202_ACCEPTED)
@@ -129,33 +128,32 @@ def reset_password(payload: ResetPassword, request: Request, db: Session = Depen
     return {"status": "password_reset", "message": "Your password has been changed. Sign in with your new password."}
 
 
-@router.post("/change-password", response_model=TokenRead)
-def change_password(payload: ChangePassword, request: Request, account: Admin = Depends(get_current_account),
-                    db: Session = Depends(get_db)) -> TokenRead:
-    """Changes the password and returns a fresh session; every older session token stops working."""
+@router.post("/change-password", response_model=SessionRead)
+def change_password(payload: ChangePassword, request: Request, response: Response, account: Admin = Depends(get_current_account),
+                    db: Session = Depends(get_db)):
+    """Changes the password, ends EVERY session of the account (this one too) and starts a new one here."""
     account = db.merge(account)
     accounts.change_password(db, account, payload.current_password, payload.new_password, auth_audit.client_ip(request))
-    db.refresh(account)
-    return _token_response(account)
+    return _signed_in(db, account, request, response)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-def admin_logout(request: Request, session: tuple[Admin, dict] = Depends(get_current_session),
-                 db: Session = Depends(get_db)) -> Response:
-    """Revoke the presented token server-side (its `jti` is denied until it would have expired anyway)."""
-    admin, claims = session
-    now = utc_now()
-    expires = datetime.fromtimestamp(int(claims["exp"]), UTC)
-    try:
-        db.add(RevokedToken(jti=str(claims["jti"]), admin_id=admin.id, revoked_at=now, expires_at=expires))
-        db.flush()
-    except IntegrityError:
-        db.rollback()  # two logouts raced; the token is revoked either way
-    # Entries past their natural expiry (plus the 15-second validation leeway) can never be replayed.
-    db.execute(delete(RevokedToken).where(RevokedToken.expires_at < now - timedelta(minutes=1)))
+def admin_logout(request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)) -> Response:
+    """End this session on the server and remove the cookie."""
+    admin, row = session
+    sessions.end(db, row, "logout")
     auth_audit.record(db, "logout", admin.email, auth_audit.client_ip(request), admin_id=admin.id, reason="logout")
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    sessions.clear_cookie(response)
+    return response
+
+
+@router.get("/session", response_model=SessionRead)
+def current_session(request: Request, session: tuple = Depends(get_current_session)):
+    """When the app opens: is this browser signed in? Gives the CSRF value again (it is only ever kept in the page's memory)."""
+    admin, row = session
+    return sessions.answer(row, request.cookies.get(sessions.cookie_name()), admin)
 
 
 @router.get("/me", response_model=AdminRead)
