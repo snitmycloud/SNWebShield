@@ -8,6 +8,7 @@ ran out of time is `ok` but marked `partial`: its findings count, and nothing is
 """
 import asyncio
 import json
+import math
 import re
 import time
 from pathlib import Path
@@ -226,7 +227,8 @@ class ZapBaselineEngine(engines.Engine):
                     detail["zap_version"] = zap.version
                     spider_seconds = min(settings.zap_spider_minutes * 60,
                                          max(30, deadline - time.monotonic() - settings.zap_passive_seconds)) / len(targets)
-                    await configure(zap.api, ctx.domain, max(1, int(spider_seconds // 60)))
+                    # ZAP's own limit is in whole minutes: rounded UP, so that our timer is the one that cuts and the cut is never missed
+                    await configure(zap.api, ctx.domain, max(1, math.ceil(spider_seconds / 60)))
                     crawled = await crawl(zap.api, targets, guard, deadline, spider_seconds)
                     found = await collect(zap.api, ctx.domain, zap_findings.load_rules())
                     try:
