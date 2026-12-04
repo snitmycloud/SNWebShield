@@ -2,7 +2,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { api, apiError } from "../src/lib/api.js";
 import { CSRF, signIn } from "./session-helper.js";
-import { authRoute, checkView, isStaff, passwordHint, planLimit, removalConfirmed, scanView, verificationView } from "../src/lib/account.js";
+import { authRoute, sessionAgo, sessionLine, checkView, isStaff, passwordHint, planLimit, removalConfirmed, scanView, verificationView } from "../src/lib/account.js";
 
 let calls;
 beforeEach(async () => {
@@ -146,4 +146,24 @@ test("removing a website posts the typed domain to the authenticated remove endp
   assert.equal(calls[0][1].method, "POST");
   assert.equal(calls[0][1].headers["X-CSRF-Token"], CSRF);
   assert.deepEqual(JSON.parse(calls[0][1].body), { confirm_domain: "example.com" });
+});
+
+test("active sessions: this device is named, times are plain words", () => {
+  const now = Date.parse("2026-12-05T10:00:00Z");
+  assert.equal(sessionAgo("2026-12-05T09:59:40Z", now), "just now");
+  assert.equal(sessionAgo("2026-12-05T09:45:00Z", now), "15 min ago");
+  assert.equal(sessionAgo("2026-12-05T09:00:00Z", now), "1 hour ago");
+  assert.equal(sessionAgo("not a date", now), "unknown");
+  const line = sessionLine({ current: true, device: "Chrome on Windows", ip: "127.0.0.1", started_at: "2026-12-05T08:00:00Z", last_used_at: "2026-12-05T09:58:00Z" }, now);
+  assert.equal(line.title, "Chrome on Windows (this device)");
+  assert.equal(line.detail, "Signed in 2 hours ago from 127.0.0.1; last used 2 min ago");
+  assert.equal(sessionLine({ current: false, device: "Firefox on Android", ip: "x", started_at: "", last_used_at: "" }, now).title, "Firefox on Android");
+});
+
+test("ending sessions posts with the CSRF value to the right addresses", async () => {
+  await api.endSession("abc/1");
+  await api.endAllSessions();
+  await api.mySessions();
+  assert.deepEqual(calls.map(([url]) => new URL(url).pathname), ["/api/v1/auth/sessions/abc%2F1/end", "/api/v1/auth/sessions/end-all", "/api/v1/auth/sessions"]);
+  assert.deepEqual(calls.map(([, o]) => o.headers["X-CSRF-Token"]), [CSRF, CSRF, undefined]);
 });

@@ -137,3 +137,20 @@ export function passwordHint(password = "", email = "") {
 export function isStaff(account) {
   return ["admin", "lead_analyst", "analyst"].includes(account?.role);
 }
+
+// Settings > Active sessions: one line per signed-in device. `now` is passed in so the wording can be tested.
+export function sessionAgo(iso, now = Date.now()) {
+  const minutes = Math.max(0, Math.round((now - Date.parse(iso)) / 60000));
+  if (!Number.isFinite(minutes)) return "unknown";
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+}
+
+export function sessionLine(session, now = Date.now()) {
+  return {
+    title: session.current ? `${session.device} (this device)` : session.device,
+    detail: `Signed in ${sessionAgo(session.started_at, now)} from ${session.ip}; last used ${sessionAgo(session.last_used_at, now)}`,
+  };
+}

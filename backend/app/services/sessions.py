@@ -10,6 +10,7 @@
 """
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import timedelta
 from uuid import uuid4
@@ -115,3 +116,33 @@ def answer(row: AccountSession, token: str, account) -> dict:
     """What the page gets after sign-in: the CSRF value and the limits. Never the session value itself."""
     return {"csrf_token": csrf_for(token), "expires_at": as_utc(row.expires_at).isoformat(), "idle_minutes": settings.session_idle_minutes,
             "admin": account}
+
+
+_BROWSERS = (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+_SYSTEMS = (("Windows", "Windows"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Mac OS X", "Mac"), ("CrOS", "ChromeOS"),
+            ("Linux", "Linux"))
+
+
+def device(user_agent: str) -> str:
+    """'Chrome on Windows', from the browser's own description. Only a fixed set of words is ever shown, never the raw text."""
+    agent = str(user_agent or "")
+    browser = next((name for mark, name in _BROWSERS if mark in agent), None)
+    system = next((name for mark, name in _SYSTEMS if re.search(re.escape(mark), agent)), None)
+    if browser and system:
+        return f"{browser} on {system}"
+    return browser or system or "Unknown browser"
+
+
+def live(db, account_id: int) -> list[AccountSession]:
+    now = utc_now()
+    rows = db.scalars(select(AccountSession).where(AccountSession.account_id == account_id, AccountSession.ended_at.is_(None))
+                      .order_by(AccountSession.last_seen_at.desc()))
+    return [r for r in rows if why_invalid(r, now) is None]
+
+
+def listing(db, account_id: int, current_id: str) -> list[dict]:
+    """The account's live sessions, this one first. No session value or CSRF value is ever listed."""
+    rows = sorted(live(db, account_id), key=lambda r: r.id != current_id)
+    return [{"id": r.id, "current": r.id == current_id, "device": device(r.user_agent), "ip": r.client_ip,
+             "started_at": as_utc(r.created_at).isoformat(), "last_used_at": as_utc(r.last_seen_at).isoformat(),
+             "ends_at": as_utc(r.expires_at).isoformat()} for r in rows]

@@ -20,7 +20,10 @@ AUTH_EVENT_TYPES = ("login_success", "login_failure", "login_inactive", "login_t
                     # Phase 1 self-service accounts
                     "login_unverified", "signup", "signup_throttled", "email_verified", "verification_resent",
                     "password_reset_requested", "password_reset", "password_changed", "account_disabled",
-                    "account_enabled", "plan_changed")
+                    "account_enabled", "plan_changed",
+                    # application track: sessions and two-factor sign-in (0031)
+                    "session_ended", "sessions_ended_all", "mfa_enabled", "mfa_disabled", "mfa_failure", "mfa_backup_used",
+                    "mfa_codes_renewed", "mfa_reset")
 _TYPE_SQL = "('" + "','".join(AUTH_EVENT_TYPES) + "')"
 EVIDENCE_FROZEN = ("id", "authorization_id", "filename", "media_type", "size", "sha256", "uploader_id", "uploaded_at")
 

@@ -31,7 +31,7 @@ def test_new_database_migrates_and_upgrade_is_idempotent(tmp_path):
     migrate(path)
     migrate(path)
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0030_account_sessions"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0031_security_event_types"
         columns = {row[1] for row in db.execute("PRAGMA table_info(website_authorizations)")}
         assert "timestamps_verified" in columns
         assert db.execute("SELECT COUNT(*) FROM admins").fetchone()[0] == 0
@@ -164,7 +164,7 @@ def test_vulnerability_migration_preserves_reports_reviews_and_deadlines(tmp_pat
     migrate(path)
     migrate(path)
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0030_account_sessions"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0031_security_event_types"
         after = {table: db.execute(f'SELECT * FROM {table}').fetchall() for table in tables}
         # 0016 appends account columns to admins; every pre-existing value is unchanged.
         after["admins"] = [row[:len(before["admins"][0])] for row in after["admins"]]
@@ -187,7 +187,7 @@ def test_website_removal_migration_keeps_rows_and_only_limits_the_unique_rule_to
     migrate(path)
     migrate(path)  # idempotent
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0030_account_sessions"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0031_security_event_types"
         assert db.execute("SELECT id,owner_id,domain,verification_status FROM websites").fetchall() == before
         assert db.execute("SELECT removed_at FROM websites WHERE id=1").fetchone() == (None,)
         assert db.execute("SELECT COUNT(*) FROM scans").fetchone() == (1,)
@@ -215,7 +215,7 @@ def test_detect_results_migration_is_additive_and_keeps_scan_history(tmp_path):
     migrate(path)
     migrate(path)  # idempotent
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0030_account_sessions"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0031_security_event_types"
         assert_unchanged_except_retired_register(db, tables, before)  # nothing existing changed
         for table in ("scan_ports", "scan_technologies", "scan_observations"):
             assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
@@ -241,7 +241,7 @@ def test_findings_migration_is_additive_keeps_history_and_enforces_one_finding_p
     migrate(path)
     migrate(path)  # idempotent
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0030_account_sessions"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0031_security_event_types"
         assert_unchanged_except_retired_register(db, tables, before)
         for table in ("scan_findings", "vuln_cache"):
             assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
@@ -261,3 +261,30 @@ def test_findings_migration_is_additive_keeps_history_and_enforces_one_finding_p
         else:
             raise AssertionError("one cache row per source and key")
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_0031_keeps_every_sign_in_event_accepts_the_new_ones_and_stays_append_only(tmp_path):
+    path = tmp_path / "events.db"
+    migrate(path, "0030_account_sessions")
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO admins (id,email,full_name,password_hash,role,is_active) VALUES (7,'a@example.com','A','h','admin',1)")
+        db.execute("INSERT INTO auth_events (occurred_at,event_type,email_sha256,admin_id,client_ip,reason,detail) VALUES ('2026-11-22','login_success','x',7,'127.0.0.1','','{}')")
+        db.execute("INSERT INTO auth_events (occurred_at,event_type,email_sha256,admin_id,client_ip,reason,detail) VALUES ('2026-11-23','password_changed','x',7,'127.0.0.1','','{}')")
+        before = db.execute("SELECT * FROM auth_events ORDER BY id").fetchall()
+        # (0016 builds its list from the current model, so a NEW database accepts the new types already; an existing one does not until 0031)
+    migrate(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT * FROM auth_events ORDER BY id").fetchall() == before
+        for kind in ("session_ended", "sessions_ended_all", "mfa_enabled", "mfa_disabled", "mfa_failure", "mfa_backup_used", "mfa_codes_renewed", "mfa_reset"):
+            db.execute("INSERT INTO auth_events (occurred_at,event_type,email_sha256,client_ip,reason,detail) VALUES ('2026-12-05',?,'y','127.0.0.1','','{}')", (kind,))
+        for statement in ("UPDATE auth_events SET reason='x'", "DELETE FROM auth_events"):
+            try:
+                db.execute(statement)
+                raise AssertionError("auth_events must stay append-only")
+            except sqlite3.IntegrityError:
+                pass
+        try:
+            db.execute("INSERT INTO auth_events (occurred_at,event_type,email_sha256,client_ip,reason,detail) VALUES ('2026-12-05','made_up','y','127.0.0.1','','{}')")
+            raise AssertionError("unknown event types must be refused")
+        except sqlite3.IntegrityError:
+            pass

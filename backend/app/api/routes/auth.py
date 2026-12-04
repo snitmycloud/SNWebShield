@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,9 +13,11 @@ from app.core.security import (
     verify_password,
     verify_unknown_user_password,
 )
+from app.core.config import settings
 from app.core.time import utc_now
 from app.db.session import get_db
 from app.models.admin import Admin
+from app.models.session import AccountSession
 from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, EmailOnly, ResetPassword, SessionRead, SignUp, TokenOnly
 from app.services import accounts, auth_audit, plans, sessions
 
@@ -154,6 +157,43 @@ def current_session(request: Request, session: tuple = Depends(get_current_sessi
     """When the app opens: is this browser signed in? Gives the CSRF value again (it is only ever kept in the page's memory)."""
     admin, row = session
     return sessions.answer(row, request.cookies.get(sessions.cookie_name()), admin)
+
+
+@router.get("/sessions")
+def my_sessions(session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """Settings > Active sessions: where this account is signed in now."""
+    admin, row = session
+    return {"sessions": sessions.listing(db, admin.id, row.id), "idle_minutes": settings.session_idle_minutes, "max_hours": settings.session_max_hours}
+
+
+@router.post("/sessions/end-all")
+def end_all_sessions(request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """Sign out everywhere: every session of this account ends, this one too."""
+    admin, _ = session
+    ended = sessions.end_all(db, admin.id, "signed_out_everywhere")
+    auth_audit.record(db, "sessions_ended_all", admin.email, auth_audit.client_ip(request), admin_id=admin.id, reason="owner",
+                      detail={"sessions_ended": ended})
+    db.commit()
+    response = JSONResponse({"ended": ended, "signed_out": True})
+    sessions.clear_cookie(response)
+    return response
+
+
+@router.post("/sessions/{session_id}/end")
+def end_one_session(session_id: str, request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """End one of this account's own sessions (another device, or this one). Someone else's session is "not found"."""
+    admin, current = session
+    target = db.get(AccountSession, session_id[:36])
+    if target is None or target.account_id != admin.id or sessions.why_invalid(target) is not None:
+        raise HTTPException(status_code=404, detail="This session was not found, or it has already ended.")
+    sessions.end(db, target, "ended_by_owner")
+    auth_audit.record(db, "session_ended", admin.email, auth_audit.client_ip(request), admin_id=admin.id, reason="owner",
+                      detail={"session_id": target.id, "this_device": target.id == current.id, "device": sessions.device(target.user_agent)})
+    db.commit()
+    response = JSONResponse({"ended": 1, "signed_out": target.id == current.id})
+    if target.id == current.id:
+        sessions.clear_cookie(response)
+    return response
 
 
 @router.get("/me", response_model=AdminRead)

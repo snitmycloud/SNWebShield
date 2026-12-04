@@ -169,9 +169,9 @@ def reset_password(db, token: str, new_password: str, ip: str) -> None:
     account.password_changed_at = utc_now()
     # Following the emailed link proves control of the address.
     account.email_verified_at = account.email_verified_at or utc_now()
-    auth_audit.record(db, "password_reset", account.email, ip, admin_id=account.id)
     from app.services import sessions
-    sessions.end_all(db, account.id, "password_reset")
+    ended = sessions.end_all(db, account.id, "password_reset")
+    auth_audit.record(db, "password_reset", account.email, ip, admin_id=account.id, detail={"sessions_ended": ended})
     db.commit()
 
 
@@ -184,7 +184,7 @@ def change_password(db, account: Admin, current: str, new_password: str, ip: str
     check_password(new_password, account.email)
     account.password_hash = hash_password(new_password)
     account.password_changed_at = utc_now()
-    auth_audit.record(db, "password_changed", account.email, ip, admin_id=account.id)
     from app.services import sessions
-    sessions.end_all(db, account.id, "password_changed")
+    ended = sessions.end_all(db, account.id, "password_changed")
+    auth_audit.record(db, "password_changed", account.email, ip, admin_id=account.id, detail={"sessions_ended": ended})
     db.commit()
