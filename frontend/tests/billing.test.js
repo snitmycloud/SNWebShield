@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bannerView, choiceView, gstNote, invoiceHtml, offerView, paiseToText, rupees, statusView, subscriptionRow } from "../src/lib/billing.js";
+import { bannerView, checkoutNote, choiceView, gstNote, invoiceHtml, offerView, paiseToText, rupees, statusView, subscriptionRow } from "../src/lib/billing.js";
 import { parseHash } from "../src/lib/monitor.js";
 
 const offers = [
@@ -122,4 +122,20 @@ test("with billing off on the server every Upgrade button says 'Paid plans comin
   const on = offerView(offers[0], "monthly", { ...free, billing_enabled: true });
   assert.deepEqual([on.action, on.label, on.disabled], ["upgrade", "Upgrade to Pro", false]);
   assert.equal(offerView(offers[0], "monthly", free).action, "upgrade");   // an older server answer without the flag behaves as before
+});
+
+test("the payment window's end is told in plain words, and only the server makes a plan active", () => {
+  assert.match(checkoutNote("pro", { plan: "pro", plan_label: "Pro" }, { closed: true }).text, /Payment confirmed/);
+  assert.equal(checkoutNote("pro", { plan: "free" }, { failure: "The payment did not go through." }).tone, "bad");
+  assert.match(checkoutNote("pro", { plan: "free" }, { closed: true }).text, /closed the payment window/);
+  assert.match(checkoutNote("pro", { plan: "free" }, {}).text, /still being confirmed/);
+});
+
+test("renewals above Rs 15,000 are announced before checkout and asked for when due", () => {
+  assert.equal(offerView(offers[1], "yearly", free).approval, true);
+  assert.equal(offerView(offers[1], "monthly", free).approval, false);
+  assert.equal(offerView(offers[0], "yearly", free).approval, false);
+  const waiting = paid({ approval_needed: true, grace_until: "2026-12-12T00:00:00Z" });
+  assert.equal(statusView(waiting).title, "Approve your renewal");
+  assert.equal(bannerView(waiting).cta, "Approve your renewal");
 });

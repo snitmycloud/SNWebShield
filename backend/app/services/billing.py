@@ -246,6 +246,33 @@ def _plan_of(db, razorpay_plan_id: str | None):
     return (row.plan, row.interval) if row else None
 
 
+# RBI e-mandate rule: a card renewal ABOVE Rs 15,000 is not debited automatically; the customer approves each one, with a link sent by their
+# bank. Razorpay documents no status for that wait, so it is recognised from what Razorpay does report (see _awaiting_approval).
+APPROVAL_LIMIT_PAISE = 15_000 * 100
+APPROVAL_WAIT_HOURS = 6      # a paid period that ended this long ago, with no new charge, is waiting
+
+
+def needs_approval(amount_paise: int | None) -> bool:
+    return (amount_paise or 0) > APPROVAL_LIMIT_PAISE
+
+
+def _approval_plan(db, sub: Subscription) -> bool:
+    amount = _amount_of(db, sub.razorpay_plan_id)
+    return needs_approval(amount if amount is not None else charge_paise(sub.plan, sub.interval))
+
+
+def _awaiting_approval(db, sub: Subscription, invoices: list[dict], now: datetime) -> bool:
+    """A paying customer on a plan above the limit whose renewal is due and not paid: an open invoice for a period that has begun, or a
+    paid period that ended without a new one."""
+    if sub.status != "active" or sub.cancel_at_period_end or not _approval_plan(db, sub):
+        return False
+    if not any(item.get("status") == "paid" for item in invoices):
+        return False   # the first payment is the checkout itself, not a renewal
+    unpaid = any(item.get("status") == "issued" and (start := _when(item.get("billing_start"))) and as_utc(start) <= now for item in invoices)
+    ended = sub.current_period_end is not None and as_utc(sub.current_period_end) <= now - timedelta(hours=APPROVAL_WAIT_HOURS)
+    return unpaid or ended
+
+
 def _start_grace(db, sub: Subscription, account: Admin, now: datetime) -> None:
     if sub.grace_until is not None:
         return
@@ -306,7 +333,9 @@ def apply_subscription(db, rz: dict, client=None, now: datetime | None = None) -
         sub.current_period_end = end
     previous = sub.status
     if status == "active":
-        sub.status, sub.grace_until, sub.grace_reminders = "active", None, None
+        sub.status = "active"
+        if not (sub.grace_until and _approval_plan(db, sub)):   # waiting for an approval ends with the PAYMENT (record_payment), not with this word
+            sub.grace_until, sub.grace_reminders = None, None
         if previous != "active":
             _replace_older(db, sub, client)
             set_plan(db, account, sub.plan, "payment confirmed", now)
@@ -345,6 +374,8 @@ def record_payment(db, sub: Subscription, payment_id: str, amount_paise: int, pa
     db.flush()
     account = db.get(Admin, sub.account_id)
     engine.event(db, "payment_recorded", actor_id=sub.account_id, detail={"payment": payment_id, "status": payment.status, "amount_paise": payment.amount_paise})
+    if paid:
+        sub.grace_until, sub.grace_reminders = None, None
     if paid and account is not None:
         make_invoice(db, account, sub, payment, period, now)
     return payment
@@ -385,6 +416,10 @@ def sync_from_razorpay(db, sub: Subscription, client: razorpay_client.Client, no
                 paid = record_payment(db, applied, str(item["payment_id"]), int(item.get("amount_paid") or item.get("amount") or 0), True,
                                       (_when(item.get("billing_start")), _when(item.get("billing_end"))), now)
                 _ = paid
+        account = db.get(Admin, applied.account_id)
+        if applied.grace_until is None and account is not None and _awaiting_approval(db, applied, invoices, now):
+            _start_grace(db, applied, account, now)
+            engine.event(db, "renewal_approval_needed", actor_id=account.id, detail={"subscription": applied.razorpay_subscription_id})
     return applied
 
 
@@ -518,7 +553,13 @@ def tick(db, now: datetime | None = None, *, client: razorpay_client.Client | No
                 continue
             left = max(0, (until - now).days + (1 if (until - now).seconds else 0))
             last = "Today is the last day." if day == REMINDER_DAYS[-1] else f"You have {left} day{'s' if left != 1 else ''} left."
-            _mail(db, account, f"[SNwebshield] Payment failed: your {_label(sub.plan)} plan needs attention",
+            approval = _approval_plan(db, sub)
+            _mail(db, account, f"[SNwebshield] Approve your renewal: {_label(sub.plan)} plan" if approval else
+                  f"[SNwebshield] Payment failed: your {_label(sub.plan)} plan needs attention",
+                  f"Hello,\n\nYour {_label(sub.plan)} plan renewal is waiting for your approval. Payments above Rs 15,000 are not taken automatically: your bank "
+                  f"sends you a link to approve this one (the link works for a limited time, usually 72 hours). {last} Your plan stays active until then; after that "
+                  f"your account goes back to the Free plan. Nothing is deleted.\n\nWhat to do: open the message from your bank and approve the payment. If you "
+                  f"cannot find it, open Billing.\n\nBilling: {_link()}\n\nSNwebshield" if approval else
                   f"Hello,\n\nWe could not take the payment for your {_label(sub.plan)} plan. {last} Your plan stays active until then; after that your account goes back "
                   f"to the Free plan. Nothing is deleted.\n\nWhat to do: open Billing and update your payment method or pay again.\n\nBilling: {_link()}\n\nSNwebshield",
                   f"payment_failed_day_{day}")
@@ -567,7 +608,10 @@ def state(db, account: Admin) -> dict:
     plan = plans.get(account.plan)
     sites = _sites(db, account)
     over = len([s for s in sites if not s.read_only]) > plan["max_websites"]
-    return {"plan": account.plan, "plan_label": plan["label"], "max_websites": plan["max_websites"], "subscription": sub_view(sub),
+    view = sub_view(sub)
+    if view is not None:
+        view["approval_needed"] = bool(sub.grace_until) and _approval_plan(db, sub)
+    return {"plan": account.plan, "plan_label": plan["label"], "max_websites": plan["max_websites"], "subscription": view,
             "billing_enabled": settings.billing_enabled, "payments_ready": settings.billing_enabled and razorpay_client.configured(), "mode": razorpay_client.mode(), "gst_mode": settings.gst_mode, "gst_percent": settings.gst_percent,
             "offers": offers(),
             "choice": {"needed": over, "deadline": as_utc(account.plan_choice_deadline).isoformat() if account.plan_choice_deadline else None, "keep": plan["max_websites"],

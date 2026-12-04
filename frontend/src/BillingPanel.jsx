@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CreditCard, LoaderCircle, ShieldAlert } from "lucide-react";
 import { api } from "./lib/api.js";
-import { INTERVALS, bannerView, choiceView, invoiceHtml, loadCheckoutScript, offerView, paiseToText, paymentFailureText, statusView, subscriptionRow } from "./lib/billing.js";
+import { INTERVALS, RENEWAL_APPROVAL_NOTE, bannerView, checkoutNote, choiceView, invoiceHtml, loadCheckoutScript, offerView, paiseToText, paymentFailureText, statusView, subscriptionRow } from "./lib/billing.js";
 
 // Settings > Billing. The page never decides that a payment happened: after the payment window closes it only asks the server to check
 // with Razorpay, and shows what the server says.
@@ -32,15 +32,15 @@ export default function BillingPanel({ onChanged }) {
     const made = await api.billingCheckout(offer.plan, interval);
     const Razorpay = await loadCheckoutScript();
     let failure = "";   // Razorpay's own words for why the payment did not complete (shown to the person; never sent to our server)
+    let closed = false;
     await new Promise(resolve => {
       const box = new Razorpay({ key: made.key_id, subscription_id: made.subscription_id, name: made.name, description: made.description, prefill: { email: made.email },
-        theme: { color: "#0f766e" }, handler: () => resolve(), modal: { ondismiss: () => resolve() } });
+        theme: { color: "#0f766e" }, handler: () => resolve(), modal: { ondismiss: () => { closed = true; resolve(); } } });
       box.on?.("payment.failed", response => { failure = paymentFailureText(response); });
       box.open();
     });
     const checked = await api.billingRefresh();   // we only ask the server; it asks Razorpay
-    setNote(checked.plan === offer.plan ? `Payment confirmed. You are on the ${checked.plan_label} plan now.`
-      : failure || "We have not received the payment yet. If you paid, press Check payment in a minute.");
+    setNote(checkoutNote(offer.plan, checked, { failure, closed }).text);
     return checked;
   });
   if (!state) return <section className="panel sw-box" id="billing" data-testid="billing-panel"><h2><CreditCard size={16} /> Billing</h2>{error ? <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div> : <LoaderCircle className="spin" size={18} />}</section>;
@@ -66,6 +66,7 @@ export default function BillingPanel({ onChanged }) {
           <p className="sw-price"><b>{v.price}</b> <small>{v.per}</small></p>
           {v.saving && <p className="sw-saving">{v.saving}</p>}{v.gst && <p className="sw-muted">{v.gst}</p>}
           <p className="sw-muted">{v.websites} websites</p>
+          {v.approval && <p className="sw-muted">{RENEWAL_APPROVAL_NOTE}</p>}
           <button type="button" className={v.action === "upgrade" ? "primary-button" : "secondary-button"} disabled={v.disabled || Boolean(busy)}
             onClick={() => (v.action === "upgrade" ? upgrade(offer) : run("change", () => api.billingChange(offer.plan, interval)))}>{busy === "upgrade" && v.action === "upgrade" ? "Opening…" : v.label}</button></article>;
       })}</div>
