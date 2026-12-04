@@ -153,7 +153,7 @@ def test_a_normal_scan_runs_the_quick_set_with_the_quick_time_limit(monkeypatch,
 
 def test_a_deep_scan_runs_every_template_with_the_deep_time_limit(monkeypatch, tmp_path):
     result, calls = run_engine(monkeypatch, tmp_path, scan_type="deep")
-    assert result.detail["mode"] == "deep" and settings.nuclei_deep_run_seconds - 5 < calls["timeout"] <= settings.nuclei_deep_run_seconds
+    assert result.detail["mode"] == "deep" and settings.nuclei_deep_run_seconds - 5 < calls["timeout"] <= settings.nuclei_deep_run_seconds + 0.001      # floating-point sum of clock readings
     assert sorted(p.name for p in calls["templates"]) == sorted(INDEX)
 
 
