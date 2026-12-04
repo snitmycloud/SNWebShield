@@ -1015,3 +1015,10 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Ended by: sign-out, password change (all sessions, a new one starts here), password reset, account disabled, role change, idle, maximum age. Bearer tokens are no longer accepted. `revoked_tokens` is no longer written (kept, not emptied).
 - CORS now allows PUT (the alert switches in Settings used PUT, which the browser's preflight refused) and the `X-CSRF-Token` / `X-SNWS-Background` headers.
 - Tests: `test_sessions.py` (new), `test_auth_claims.py` (rewritten for sessions), `test_security_hardening.py`, `test_accounts.py`, `api.test.js`, `account.test.js`, `detect.test.js`.
+
+## Active sessions and security audit (feat/active-sessions, application track step 2, 4 Dec 2026)
+- `GET /auth/sessions`, `POST /auth/sessions/{id}/end`, `POST /auth/sessions/end-all`: own sessions only (someone else's id is "not found"), CSRF + Origin checked; no session or CSRF value is ever listed; the device name comes from a fixed list, never the raw browser text.
+- Audit (`auth_events`, append-only): `session_ended`, `sessions_ended_all`; `password_changed`, `password_reset`, `account_disabled` now record how many sessions ended. The 2FA event types for step 3 are added now (`mfa_*`) so the table is rebuilt once.
+- Migration 0031 rebuilds `auth_events` for the new types, keeps every row and re-creates its append-only triggers. Checked on a copy of the run database: 213 events identical (SHA-256), all 63,926 rows kept.
+- Session fixation: a sign-in always creates a new random value and session id and ignores any cookie the browser brings (`test_a_sign_in_always_starts_a_new_session...`).
+- Tests: `test_active_sessions.py` (new), `test_migrations.py` (0031), `account.test.js`.

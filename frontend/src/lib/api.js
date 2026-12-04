@@ -181,6 +181,9 @@ export const api = {
   },
 
   getCurrentAdmin: () => request("/auth/me"),
+  mySessions: () => request("/auth/sessions"),
+  endSession: (id) => jsonPost(`/auth/sessions/${encodeURIComponent(id)}/end`, {}),
+  endAllSessions: () => jsonPost("/auth/sessions/end-all", {}),
   myPlan: () => request("/auth/me/plan"),
   signUp: (data) => request("/auth/signup", { method: "POST", body: JSON.stringify(data), auth: false }),
   verifyEmail: (token) => request("/auth/verify-email", { method: "POST", body: JSON.stringify({ token }), auth: false }),

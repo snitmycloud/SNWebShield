@@ -66,11 +66,12 @@ def set_active(user_id: int, action: str, request: Request, admin: Admin = Depen
     if action == "disable" and account.id == admin.id:
         raise HTTPException(409, "You cannot disable your own account.")
     account.is_active = action == "enable"
+    ended = 0
     if action == "disable":
         from app.services import sessions
-        sessions.end_all(db, account.id, "account_disabled")
+        ended = sessions.end_all(db, account.id, "account_disabled")
     auth_audit.record(db, "account_disabled" if action == "disable" else "account_enabled", account.email,
                       auth_audit.client_ip(request), admin_id=account.id, reason="admin_change",
-                      detail={"by_admin_id": admin.id})
+                      detail={"by_admin_id": admin.id, "sessions_ended": ended})
     db.commit()
     return _read(db, account)

@@ -12,6 +12,7 @@ import FindingsPanel from "./FindingsPanel.jsx";
 import ErrorBoundary from "./ErrorBoundary.jsx";
 import ReportView from "./ReportView.jsx";
 import ChangesPanel from "./ChangesPanel.jsx";
+import ActiveSessions from "./ActiveSessions.jsx";
 import ScoreDetails from "./ScoreDetails.jsx";
 import HostingRisk from "./HostingRisk.jsx";
 import { SCORE_LABEL } from "./lib/report.js";
@@ -425,15 +426,15 @@ function WebsitesView({ websites, plan, loading, openId, openTab, openPrint, onO
 
 // ---- Settings ------------------------------------------------------------------------------------
 
-function SettingsView({ account, plan, alertFocus, onBillingChanged }) {
+function SettingsView({ account, plan, alertFocus, onBillingChanged, onSignedOut }) {
   const [current, setCurrent] = useState(""), [next, setNext] = useState("");
-  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [done, setDone] = useState("");
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [done, setDone] = useState(""), [sessionsKey, setSessionsKey] = useState(0);
   const submit = async e => {
     e.preventDefault(); setError(""); setDone("");
     const problems = passwordHint(next, account.email);
     if (problems.length) { setError("Choose a stronger password: " + problems.join(", ") + "."); return; }
     setBusy(true);
-    try { await api.changePassword(current, next); setCurrent(""); setNext(""); setDone("Password changed. Other signed-in devices have been signed out."); }
+    try { await api.changePassword(current, next); setCurrent(""); setNext(""); setDone("Password changed. Every other signed-in device has been signed out."); setSessionsKey(k => k + 1); }
     catch (err) { setError(err.message); } finally { setBusy(false); }
   };
   return <>
@@ -457,6 +458,7 @@ function SettingsView({ account, plan, alertFocus, onBillingChanged }) {
         {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
         {done && <p className="sw-done" role="status"><CheckCircle2 size={15} />{done}</p>}
       </form>
+      <ActiveSessions key={sessionsKey} onSignedOut={onSignedOut} />
     </div>
   </>;
 }
@@ -559,7 +561,7 @@ export default function Console({ account, onLogout }) {
         {page === "reports" && <ReportsOverview websites={websites} plan={plan} loading={loading} onOpen={openSite} onAdd={() => go("websites")} />}
         {page === "websites" && <WebsitesView websites={websites} plan={plan} loading={loading} openId={openId} openTab={openTab} openPrint={openPrint} onOpen={id => { setOpenId(id); setOpenTab(null); setOpenPrint(false); }}
           onAdded={site => { setWebsites(rows => [site, ...rows]); load(); }} onLimit={setLimit} onChanged={load} onRemoved={removed} onUpgrade={() => go("settings")} />}
-        {page === "settings" && <SettingsView account={account} plan={plan} alertFocus={alertFocus} onBillingChanged={load} />}
+        {page === "settings" && <SettingsView account={account} plan={plan} alertFocus={alertFocus} onBillingChanged={load} onSignedOut={onLogout} />}
         {page === "admin" && account.role === "admin" && <AdminView account={account} />}
         </ErrorBoundary>
         <footer className="content-footer"><span>SNwebshield</span><span><Shield size={13} /> We only scan websites whose ownership you have verified.</span></footer>
