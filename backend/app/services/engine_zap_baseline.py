@@ -23,6 +23,9 @@ SAFETY_MARGIN_SECONDS = 60                  # ZAP must be finished well before t
 MIN_BUDGET_SECONDS = 90
 MAX_ALERTS = 2000
 MAX_STATUS_LOOKUPS = 150
+HISTORY_PAGE = 20                           # messages per request: each carries its whole page, so the answers are large
+HISTORY_ANSWER_BYTES = 32 * 1024 * 1024     # above the egress proxy's per-connection cap, so one message always fits
+MAX_HISTORY = 5000
 
 
 def host_regex(domain: str) -> str:
@@ -92,23 +95,35 @@ async def crawl(api: zap_runner.ZapApi, targets: list[str], guard, deadline: flo
     return {"urls": len(urls), "cut": sorted(set(cut))}
 
 
-async def request_methods(api: zap_runner.ZapApi, targets: list[str]) -> dict:
-    """{"GET": n, ...} for every request in ZAP's own history of our targets."""
+async def request_methods(api: zap_runner.ZapApi, guard=None) -> dict:
+    """{"GET": n, ...} for every request in ZAP's own history (this run's private session: http and https alike).
+
+    Read a few messages at a time because each one includes its page; a still-too-large answer halves the page size."""
     counts: dict = {}
-    for target in targets:
-        messages = (await api.acall("core", "view", "messages", baseurl=target, start=0, count=5000)).get("messages")
-        for message in (messages if isinstance(messages, list) else []):
+    start, size = 0, HISTORY_PAGE
+    while start < MAX_HISTORY:
+        if guard is not None:
+            guard.check()
+        try:
+            messages = (await api.acall("core", "view", "messages", start=start, count=size, max_bytes=HISTORY_ANSWER_BYTES)).get("messages")
+        except zap_runner.ZapError as error:
+            if error.code == "api_answer_too_large" and size > 1:
+                size //= 2
+                continue
+            raise
+        if not isinstance(messages, list) or not messages:
+            return counts
+        for message in messages:
             method = netio.clean_text(str(message.get("requestHeader") or "").split(" ", 1)[0], 12) or "?"
             counts[method] = counts.get(method, 0) + 1
-    return counts
+        start += len(messages)
+    raise zap_runner.ZapError("history_too_long")          # not all of it was read: never claim "GET only"
 
 
-async def collect(api: zap_runner.ZapApi, targets: list[str], domain: str, rules: dict) -> dict:
+async def collect(api: zap_runner.ZapApi, domain: str, rules: dict) -> dict:
     """Alerts for our targets, turned into findings. The status of the representative response is looked up per finding."""
-    alerts = []
-    for target in targets:
-        page = (await api.acall("alert", "view", "alerts", baseurl=target, start=0, count=MAX_ALERTS)).get("alerts")
-        alerts += [a for a in (page if isinstance(page, list) else [])]
+    page = (await api.acall("alert", "view", "alerts", start=0, count=MAX_ALERTS)).get("alerts")   # http and https; filtered to our host below
+    alerts = page if isinstance(page, list) else []
     groups, dropped = zap_findings.group_alerts(alerts, domain, rules)
     findings, lookups = [], 0
     for key, instances in groups.items():
@@ -190,6 +205,7 @@ class ZapBaselineEngine(engines.Engine):
         await proxy.start()
         detail: dict = {"mode": "baseline", "targets": targets, "proxy_log": str(log_path), "selftest_at": check.get("at")}
         try:
+            uncounted = None
             try:
                 async with zap_runner.ZapDaemon(proxy.url, guard) as zap:
                     detail["zap_version"] = zap.version
@@ -197,8 +213,11 @@ class ZapBaselineEngine(engines.Engine):
                                          max(30, deadline - time.monotonic() - settings.zap_passive_seconds)) / len(targets)
                     await configure(zap.api, ctx.domain, max(1, int(spider_seconds // 60)))
                     crawled = await crawl(zap.api, targets, guard, deadline, spider_seconds)
-                    methods = await request_methods(zap.api, targets)
-                    found = await collect(zap.api, targets, ctx.domain, zap_findings.load_rules())
+                    found = await collect(zap.api, ctx.domain, zap_findings.load_rules())
+                    try:
+                        methods = await request_methods(zap.api, guard)
+                    except zap_runner.ZapError as error:      # the findings are kept; the run is just not trusted as complete
+                        methods, uncounted = {}, error.code
             except zap_runner.ZapError as error:
                 detail.update(reason=error.code, proxy=proxy.summary())
                 return engines.EngineResult("could_not_check", [], detail)
@@ -210,7 +229,10 @@ class ZapBaselineEngine(engines.Engine):
                       seconds=round(time.monotonic() - started, 1))
         refused = summary["refused_reasons"]
         reason = None
-        if set(methods) - {"GET", "HEAD"}:
+        if uncounted:
+            reason = "requests_not_counted"
+            detail["count_error"] = uncounted
+        elif set(methods) - {"GET", "HEAD"}:
             reason = "unexpected_request_method"          # the passive baseline must never send anything else
         elif not summary["allowed"] or not crawled["urls"]:
             reason = "no_answer"
