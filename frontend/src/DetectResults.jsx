@@ -1,4 +1,5 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+﻿import StepTimings from "./StepTimings.jsx";
+import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, LoaderCircle } from "lucide-react";
 import { api } from "./lib/api.js";
 import { describePort, dnsText, exposedText, isActiveScan, resultBanner, sectionNote, softwareText, stepProblems, stepState } from "./lib/detect.js";
@@ -99,6 +100,7 @@ export function DetectSections({ data, running }) {
         {p.http && <pre>{Object.entries(p.http.headers || {}).map(([k, v]) => `${k}: ${v}`).join("\n")}</pre>}
       </div>)}
       {web.length === 0 && data.ports.length === 0 && <p className="sw-none">No services to show.</p>}
+      <StepTimings timings={result.timings} pace={result.pace} />
     </details>
   </div>;
 }

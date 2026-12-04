@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { HeartPulse, ShieldAlert } from "lucide-react";
 import { api } from "./lib/api.js";
+import StepTimings from "./StepTimings.jsx";
 import { crawlLine, healthLines } from "./lib/health.js";
 
 // Admin > Scan health: how scans have been going, which checks did not finish, and which background operations failed.
@@ -27,6 +28,11 @@ export default function ScanHealthPanel() {
       <h4>Pages crawled per scan (ZAP)</h4>
       {!data.crawls?.length ? <p className="sw-note">No page count recorded in this period.</p>
         : <ul>{data.crawls.map(c => <li key={c.scan_id} data-testid="health-crawl"><b>{c.domain}</b> {new Date(c.requested_at).toLocaleString("en-IN")}: {crawlLine(c)}</li>)}</ul>}
+
+      <h4>Time per step (newest scans)</h4>
+      {!data.timelines?.length ? <p className="sw-note">No step times recorded in this period.</p>
+        : data.timelines.map(t => <details key={t.scan_id} data-testid="health-timeline"><summary>{t.domain} {new Date(t.requested_at).toLocaleString("en-IN")}</summary>
+          <StepTimings timings={t.timings} pace={t.pace} /></details>)}
 
       <h4>Top errors per operation</h4>
       {data.failures.length === 0 ? <p className="sw-note" data-testid="health-no-failures">No failed operations are in the log for this period. The log starts when this version was installed.</p>

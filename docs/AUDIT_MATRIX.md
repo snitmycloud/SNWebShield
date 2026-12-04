@@ -997,3 +997,8 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 - `pages` = distinct GET addresses answered 2xx with HTML in ZAP's history (not the spider's found-address list). Listed per scan in Admin > Scan health. No migration.
 - Tests: `test_zap_baseline.py`, `test_scan_health.py`, `health.test.js`; real ZAP against a slow local site: 42 pages read of 94 addresses found, GET only, one host.
 - Follow-up (fix/zap-crawl-cut): ZAP's own crawl limit is whole minutes and was rounded down, so a cut at that limit could look complete when the allowance was not a whole minute. Now rounded up. Test in `test_zap_baseline.py`.
+
+## Step times and the slow-site rule (feat/step-timing-slow-sites, 4 Dec 2026)
+- `result.timings`: every step (plus ownership/address) with start (seconds after the scan began), duration and outcome; `result.pace`: the slow-site measurement. Shown in the scan's technical details and Scan health. No migration.
+- Slow site (owner-approved): exposed-step median above 0.8 s, fewer than 10 samples, or rate-limited. Then ZAP waits for Nuclei (`Engine.waits_when_slow`); ZAP under 90 s left is "could not check". No change to which requests are sent.
+- Tests: `test_scan_pace.py`, `test_scan_health.py`, `health.test.js`.

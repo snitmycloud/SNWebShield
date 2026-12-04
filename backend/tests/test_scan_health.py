@@ -60,3 +60,15 @@ def test_pages_crawled_are_listed_per_scan(client):
     with SessionLocal() as db:
         row = next(r for r in scan_health.report(db)["crawls"] if r["scan_id"] == scan_id)
     assert (row["pages"], row["partial"], row["finished"]) == (12, True, True)
+
+
+def test_step_times_of_the_newest_scans_are_listed(client):
+    owner, _, _, site, _ = verified_site(client, plan="pro")
+    rows = [{"step": "ports", "start": 0.5, "seconds": 3.0, "outcome": "ok"}]
+    scan_id = add(site, owner, "completed", {}, seconds=30)
+    with SessionLocal() as db:
+        scan = db.get(Scan, scan_id)
+        scan.result = {**(scan.result or {}), "timings": rows}
+        db.commit()
+        found = next(t for t in scan_health.report(db)["timelines"] if t["scan_id"] == scan_id)
+    assert found["timings"] == rows
