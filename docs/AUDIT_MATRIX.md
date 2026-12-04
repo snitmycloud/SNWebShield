@@ -1002,3 +1002,6 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 - `result.timings`: every step (plus ownership/address) with start (seconds after the scan began), duration and outcome; `result.pace`: the slow-site measurement. Shown in the scan's technical details and Scan health. No migration.
 - Slow site (owner-approved): exposed-step median above 0.8 s, fewer than 10 samples, or rate-limited. Then ZAP waits for Nuclei (`Engine.waits_when_slow`); ZAP under 90 s left is "could not check". No change to which requests are sent.
 - Tests: `test_scan_pace.py`, `test_scan_health.py`, `health.test.js`.
+
+## ZAP paused (4 Dec 2026)
+ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by default; all ZAP code and tests stay. Nuclei, ports, CVE, WordPress and the other checks are unchanged.

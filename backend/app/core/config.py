@@ -181,7 +181,7 @@ class Settings(BaseSettings):
     nuclei_selftest_valid_minutes: int = Field(default=240, ge=1, le=1440)   # the cheap parts (binary hash, templates, firewall rule) are re-checked on EVERY scan
 
     # --- ZAP engine (pinned ZAP 2.17.1 + its own pinned Java). Stays off unless its self-test passes. ---
-    zap_enabled: bool = True         # baseline (passive) engine; it only runs while the self-test passes, and is skipped if ZAP is not installed
+    zap_enabled: bool = False        # PAUSED until its live proof is done; when on, it only runs while the self-test passes
     zap_dir: Path = Path.home() / "SNWebShield-Private" / "engines"             # where the pinned ZAP and Java are installed (outside the repo)
     zap_work_dir: Path = Path.home() / "SNWebShield-Private" / "zap-runs"       # one private, throw-away ZAP home folder per run
     zap_log_dir: Path = Path.home() / "SNWebShield-Private" / "zap-logs"        # one egress-proxy log per run
