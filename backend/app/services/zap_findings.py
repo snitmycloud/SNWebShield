@@ -15,10 +15,14 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 from app.data.severity_rules import RULES
-from app.services import netio
+from app.services import identify_items, netio
 from app.services.finding import Finding
 
 RULES_PATH = Path(__file__).resolve().parent.parent / "data" / "zap" / "rules.json"
+EQUIVALENTS_PATH = RULES_PATH.with_name("equivalents.json")
+SOFTWARE_NAMES = ("nginx", "apache http server", "php")
+_VERSION = re.compile(r"\b\d+(?:\.\d+)+[0-9A-Za-z\-+~_]{0,20}")
+_PRODUCT_VERSION = re.compile(r"([A-Za-z][A-Za-z\- ]{0,30})/(\d+(?:\.\d+)+)")
 SEVERITY = {"high": "high", "medium": "medium", "low": "low", "informational": "info"}
 CONFIDENCE_OK = ("medium", "high", "confirmed", "user confirmed")
 RULE_ID = re.compile(r"^\d{1,7}$")
@@ -32,8 +36,31 @@ _COOKIE_NAME = re.compile(r"^[A-Za-z0-9!#$%&'*+\-.^_`|~]{1,80}$")
 SNIPPET_MAX = 300
 
 
-def load_rules(path: Path = RULES_PATH) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))["rules"]
+def load_rules(path: Path = RULES_PATH, equivalents: Path = EQUIVALENTS_PATH) -> dict:
+    """Our wording (rules.json) with the duplicates of our own checks (equivalents.json) laid over it."""
+    rules = json.loads(path.read_text(encoding="utf-8"))["rules"]
+    for plugin, extra in json.loads(equivalents.read_text(encoding="utf-8"))["rules"].items():
+        rules[plugin] = {**rules.get(plugin, {}), **extra}
+    return rules
+
+
+def software_of(alert: dict) -> dict | None:
+    """{"key", "label", "version"} for a version-based vulnerability alert about a product we know, else None."""
+    name = str(alert.get("name") or alert.get("alert") or "").strip().lower()
+    evidence = netio.clean_text(alert.get("evidence") or "", 200)
+    product = next((p for p in SOFTWARE_NAMES if name.startswith(p)), None)
+    found = _VERSION.search(evidence)
+    if product is None:                                  # "Server Side Technology ...": the product is in the evidence
+        match = _PRODUCT_VERSION.search(evidence)
+        product, version = (match.group(1), match.group(2)) if match else (None, None)
+    else:
+        version = found.group(0) if found else None
+    entry = identify_items.entry_for(product, version) if product else None
+    version = identify_items.clean_version(version)
+    if entry is None or entry[0] != "cpe" or not version:
+        return None
+    item = identify_items.Item(entry[0], entry[1], "", version, None, "")
+    return {"key": entry[1], "label": item.entry["label"], "version": version}
 
 
 def redact(text: str) -> str:
@@ -87,7 +114,10 @@ def group_key(alert: dict, domain: str, rules: dict):
     if not RULE_ID.match(plugin) or port is None:
         return None
     cookie = ""
-    if (rules.get(plugin) or {}).get("cookie"):
+    if (rules.get(plugin) or {}).get("software"):         # one rule id covers several products: keep them apart
+        found = software_of(alert)
+        cookie = found["key"] if found else ""
+    elif (rules.get(plugin) or {}).get("cookie"):
         name = str(alert.get("param") or "")
         cookie = name if _COOKIE_NAME.match(name) else ""
     return plugin, port, cookie
@@ -152,10 +182,63 @@ def to_finding(key, alerts: list, domain: str, rules: dict, status) -> Finding |
             fix = "Look at the page named in the evidence, or ask your developer to."
             details["unmapped"] = True
 
+    check_id = f"zap:{plugin}"
+    software = software_of(first) if rule and rule.get("software") else None
+    if software:
+        check_id = f"zap:{plugin}:{software['key']}"
+        details["software"] = software
+        title = f"{software['label']} {software['version']} may have known vulnerabilities"
+        cve = None                                        # one alert names no single issue: it is matched by product and version
+
     caveat = None if confirmed else (f"Found by an automated page check (ZAP's confidence: {zap_confidence}). "
                                      "Please confirm it before acting.")
-    return Finding(kind="config" if equivalent else "exposure", check_id=f"zap:{plugin}", title=title, location=location,
+    return Finding(kind="config" if equivalent else "exposure", check_id=check_id, title=title, location=location,
                    severity=severity, confidence="confirmed" if confirmed else "possible", port=port,
                    you_have=f"Seen on {pages} page{'' if pages == 1 else 's'}", you_should_have=should, why=why, how_to_fix=fix,
-                   evidence=_evidence(first, rule or {}, status), caveat=caveat,
+                   evidence=_evidence(first, {**(rule or {}), "snippet": True} if software else rule or {}, status), caveat=caveat,
                    cve_id=cve.group(0).upper() if cve else None, sources=["zap"], details=details)
+
+
+def _same_software(text: str | None, software: dict) -> bool:
+    wanted = f"{software['label']} {software['version']}"
+    return str(text or "") == wanted or str(text or "").startswith(wanted + " ")
+
+
+def _absorb(target: Finding, item: Finding) -> None:
+    target.sources = sorted(set(target.sources) | {"zap"})
+    pair = [item.check_id, item.location]
+    absorbed = target.details.get("absorbed") or []
+    if pair not in absorbed:
+        target.details = {**target.details, "absorbed": absorbed + [pair]}
+
+
+def reconcile(findings: list, steps: dict) -> list:
+    """A ZAP "this version has known vulnerabilities" alert is never listed next to our own result for the same software:
+
+    * our vulnerability findings for that product and version exist: ZAP becomes a second source of them;
+    * the vulnerability step looked that version up and found nothing open (fixed by the distribution, for example): ZAP
+      becomes a second source of the "your server shows its version" finding, which says that ZAP flags it;
+    * we did not look it up (failed, not finished, unknown product): ZAP's own finding stays.
+    Safe to call again and again; engines finish in any order.
+    """
+    checked = (steps.get("vulnerabilities") or {}).get("software_checked") or []
+    kept = []
+    for item in findings:
+        software = item.details.get("software") if item.sources == ["zap"] else None
+        if not software:
+            kept.append(item)
+            continue
+        ours = [f for f in findings if f.check_id.startswith(("cve:", "cve-group:", "cve-more:")) and _same_software(f.you_have, software)]
+        if not ours and {"label": software["label"], "version": software["version"]} in checked:
+            ours = [f for f in findings if f.check_id == "disclosure:version" and software["version"] in str(f.you_have or "")
+                    and software["key"] in str(f.you_have or "").lower()][:1]
+            for finding in ours:
+                note = (f"ZAP also flags {software['label']} {software['version']} as having known problems. Our vulnerability check "
+                        "looked this version up and lists nothing open for it.")
+                if note not in (finding.caveat or ""):
+                    finding.caveat = f"{finding.caveat} {note}" if finding.caveat else note
+        if not ours:
+            kept.append(item)
+        for finding in ours:
+            _absorb(finding, item)
+    return kept

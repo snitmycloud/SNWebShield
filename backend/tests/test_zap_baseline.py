@@ -283,7 +283,7 @@ class FakeDaemon:
         return False
 
 
-def scan(ready, *, urls=3, cut=(), allowed=3, refused=None, crawl_error=None):
+def scan(ready, *, urls=3, cut=(), allowed=3, refused=None, crawl_error=None, methods=None):
     ready.setattr(zap_runner, "ZapDaemon", FakeDaemon)
     ready.setattr(eng.ZapBaselineEngine, "proxy_factory", staticmethod(FakeProxy))
     FakeProxy.summary_value = {"allowed": allowed, "refused": 0, "refused_reasons": refused or {}}
@@ -298,6 +298,9 @@ def scan(ready, *, urls=3, cut=(), allowed=3, refused=None, crawl_error=None):
 
     async def collect(*a, **k):
         return {"findings": [one(alert())], "alerts": 1, "dropped": 0, "unmapped_rules": []}
+    async def sent(*a, **k):
+        return methods or {"GET": 3}
+    ready.setattr(eng, "request_methods", sent)
     ready.setattr(eng, "configure", nothing)
     ready.setattr(eng, "crawl", crawl)
     ready.setattr(eng, "collect", collect)
@@ -311,6 +314,7 @@ def test_a_finished_crawl_is_ok(ready):
 
 @pytest.mark.parametrize("kwargs, reason", [
     ({"cut": ["crawl_time_limit"]}, "crawl_time_limit"),
+    ({"methods": {"GET": 3, "POST": 1}}, "unexpected_request_method"),
     ({"urls": 0}, "no_answer"),
     ({"allowed": 0}, "no_answer"),
     ({"refused": {"too_many_connections": 4}}, "crawl_connection_limit"),
@@ -327,3 +331,60 @@ def test_a_stop_from_the_guard_ends_zap_and_propagates(ready):
     with pytest.raises(ScanStopped):
         scan(ready, crawl_error=ScanStopped("verification_lost"))
     assert FakeDaemon.stopped == 1
+
+
+# --- version alerts never show twice ----------------------------------------------------------------------------------------------------------
+from app.services.finding import Finding
+
+
+def version_alert(name="nginx Version with Known Vulnerabilities", evidence="nginx/1.18.0"):
+    return one(alert("20020", name, evidence=evidence, risk="High", confidence="Medium"))
+
+
+def cve(number="CVE-2021-23017", have="nginx 1.18.0", check=None):
+    return Finding(kind="vulnerability", check_id=check or f"cve:{number}", title="t", location="shop.example:80", severity="high",
+                   cve_id=None if check else number, you_have=have, port=80, sources=["nvd"])
+
+
+def disclosure():
+    return engine_config.build("disclosure:version", "shop.example:80 server header", port=80, you_have="nginx/1.18.0")
+
+
+CHECKED = {"vulnerabilities": {"state": "ok", "software_checked": [{"label": "nginx", "version": "1.18.0"}]}}
+
+
+def test_a_version_alert_merges_into_our_vulnerability_findings_as_a_second_source():
+    for ours in ([cve(), cve("CVE-2022-41741")], [cve(check="cve-group:nginx", have="nginx 1.18.0 (package version 1.18.0-6ubuntu14)")]):
+        result = zap_findings.reconcile(ours + [version_alert()], CHECKED)
+        assert len(result) == len(ours) and all("zap" in f.sources for f in result)
+        assert zap_findings.reconcile(result, CHECKED) == result                      # safe to run again
+
+
+def test_when_we_checked_and_found_nothing_open_it_joins_the_version_disclosure_and_says_so():
+    result = zap_findings.reconcile([disclosure(), version_alert()], CHECKED)
+    assert [f.check_id for f in result] == ["disclosure:version"] and result[0].sources == ["snwebshield", "zap"]
+    assert "ZAP also flags nginx 1.18.0" in result[0].caveat
+
+
+def test_when_we_did_not_check_that_version_zaps_finding_stays():
+    for steps in ({}, {"vulnerabilities": {"state": "could_not_check", "software_checked": []}},
+                  {"vulnerabilities": {"software_checked": [{"label": "nginx", "version": "1.20.0"}]}}):
+        result = zap_findings.reconcile([disclosure(), version_alert()], steps)
+        assert [f.check_id for f in result] == ["disclosure:version", "zap:20020:nginx"]
+    assert zap_findings.reconcile([cve(have="nginx 1.18.1"), version_alert()], {})[1].check_id == "zap:20020:nginx"
+
+
+def test_two_products_on_one_port_stay_two_findings():
+    alerts = [alert("20020", "nginx Version with Known Vulnerabilities", evidence="nginx/1.18.0"),
+              alert("20020", "PHP Version with Possible Known Vulnerabilities", evidence="PHP/7.4.3")]
+    groups, _ = zap_findings.group_alerts(alerts, "shop.example", RULES)
+    ids = sorted(zap_findings.to_finding(k, v, "shop.example", RULES, 200).check_id for k, v in groups.items())
+    assert ids == ["zap:20020:nginx", "zap:20020:php"]
+
+
+def test_a_zap_finding_folded_into_another_is_never_called_fixed():
+    folded = zap_findings.reconcile([cve(), version_alert()], CHECKED)
+    assert finding_states.merged_away(folded, "zap:20020:nginx", "shop.example:80")
+    merged = fmt.merge([one(alert()), engine_config.build("header:csp-missing", "shop.example:80", port=80)])
+    assert finding_states.merged_away(merged, "zap:10038", "shop.example:80")
+    assert not finding_states.merged_away(merged, "zap:10202", "shop.example:80")

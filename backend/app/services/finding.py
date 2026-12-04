@@ -97,6 +97,8 @@ def merge(findings: list[Finding]) -> list[Finding]:
         if current is None:
             merged[key] = item
             continue
+        if item.sources == ["zap"] and item.check_id != current.check_id:   # remembered so it is never later called "fixed"
+            current.details = {**current.details, "absorbed": (current.details.get("absorbed") or []) + [[item.check_id, item.location]]}
         current.sources = sorted(set(current.sources) | set(item.sources))
         if item.confidence == "confirmed":
             current.confidence = "confirmed"

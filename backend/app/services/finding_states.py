@@ -104,6 +104,8 @@ def mark_blocked(db, state: FindingState, scan, how: str, now=None) -> None:
 
 def merged_away(rows, check_id: str, location: str | None) -> bool:
     """Is this old per-port finding now part of one finding that covers several ports? Then it is neither fixed nor "could not confirm"."""
+    if any([check_id, location] in ((r.details or {}).get("absorbed") or []) for r in rows):   # now part of another finding
+        return True
     port = str(location or "").rsplit(":", 1)[-1]
     if not port.isdigit():
         return False

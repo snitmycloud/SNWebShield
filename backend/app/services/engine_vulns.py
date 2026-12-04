@@ -434,6 +434,7 @@ class VulnerabilityEngine(engines.Engine):
         items, ports_of = merge_ports(identify_items.collect(ctx.domain, state.probes, state.technologies))
         found: list[Finding] = []
         failed, checked, stale = [], 0, 0
+        software_checked: list[dict] = []
         dropped = relabelled = 0   # CVEs left out because their conditions do not hold / kept under "applies only in specific setups"
         components = {"client": 0, "configured": 0, "not_applicable": 0, "grouped_products": {}}
         resolved: list[dict] = []   # fixed (or not affecting) according to the distribution's data: listed under "Resolved by Ubuntu", not as findings
@@ -468,6 +469,7 @@ class VulnerabilityEngine(engines.Engine):
                     advisories.setdefault(advisory["id"], advisory)
             if not item_failed:
                 checked += 1
+                software_checked.append({"label": item.display, "version": item.version})
             ordered = sorted(advisories.values(), key=lambda a: -(a.get("score") or 0))
             kept = []
             unpatched: list[dict] = []
@@ -534,7 +536,7 @@ class VulnerabilityEngine(engines.Engine):
                     publish(found)   # show what we have so far; the next (slow) look-up does not hold it back
                 except Exception:
                     pass
-        detail = {"items": len(items), "checked": checked, "failed": failed, "findings": len(found),
+        detail = {"items": len(items), "checked": checked, "failed": failed, "findings": len(found), "software_checked": software_checked,
                   "dropped_by_condition": dropped, "applies_only_in_specific_setups": relabelled,
                   "components": components, "distro": {**distro_summary, "resolved": len(resolved)}, "resolved_by_distro": resolved[:RESOLVED_LIMIT]}
         return engines.EngineResult("could_not_check" if failed else "ok", found, detail)

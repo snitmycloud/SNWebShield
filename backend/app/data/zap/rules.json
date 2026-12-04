@@ -1,63 +1,6 @@
 {
- "_help": "ZAP passive rule id -> how SNWebShield shows it. 'equivalent' = the same issue as that built-in check (merged with it, built-in wording and severity). 'snippet' = a short matched text may be stored as evidence; without it only the request line is stored. 'ignore' = describes the site, is not a problem. A rule not listed here is shown under Needs checking with a generic title.",
+ "_help": "ZAP passive rule id -> our own plain wording. 'snippet' = a short matched text may be stored as evidence; without it only the request line is stored. 'ignore' = describes the site, is not a problem. Rules that duplicate our own checks are in equivalents.json. A rule listed in neither is shown under Needs checking with a generic title.",
  "rules": {
-  "10038": {
-   "equivalent": "header:csp-missing",
-   "name_has": "Not Set",
-   "snippet": false
-  },
-  "10020": {
-   "equivalent": "header:xfo-missing",
-   "name_has": "Missing",
-   "snippet": false
-  },
-  "10021": {
-   "equivalent": "header:xcto-missing",
-   "name_has": "Missing",
-   "snippet": false
-  },
-  "10035": {
-   "equivalent": "header:hsts-missing",
-   "name_has": "Not Set",
-   "snippet": false
-  },
-  "10063": {
-   "equivalent": "header:permissions-policy-missing",
-   "name_has": "Not Set",
-   "snippet": false
-  },
-  "10010": {
-   "equivalent": "cookie:no-httponly",
-   "name_has": "HttpOnly",
-   "snippet": false,
-   "cookie": true
-  },
-  "10011": {
-   "equivalent": "cookie:no-secure",
-   "name_has": "Secure",
-   "snippet": false,
-   "cookie": true
-  },
-  "10054": {
-   "equivalent": "cookie:no-samesite",
-   "name_has": "without SameSite",
-   "snippet": false,
-   "cookie": true
-  },
-  "10036": {
-   "equivalent": "disclosure:version",
-   "name_has": "Version",
-   "snippet": true,
-   "header": "server",
-   "needs_version": true
-  },
-  "10037": {
-   "equivalent": "disclosure:version",
-   "name_has": "X-Powered-By",
-   "snippet": true,
-   "header": "x-powered-by",
-   "needs_version": true
-  },
   "10202": {
    "title": "A form may be missing protection against forged requests (CSRF)",
    "why": "Without a secret token in the form, another website might be able to submit it as one of your visitors.",
@@ -206,10 +149,22 @@
    "ignore": true
   },
   "20020": {
-   "title": "A second check also thinks your web server version has known problems",
+   "title": "Software on your server may have known vulnerabilities",
    "why": "This is read from the version number your server shows. The same problems are usually listed under Known vulnerabilities, where they are matched more carefully.",
    "fix": "Check the Known vulnerabilities results, and update your web server if your supplier has not already fixed these.",
    "snippet": false
+  },
+  "10036": {
+   "title": "Your server says which software it runs",
+   "why": "This helps someone choose what to try against your site.",
+   "fix": "Hide or shorten the Server header.",
+   "snippet": true
+  },
+  "10037": {
+   "title": "Your site says which technology builds its pages (X-Powered-By)",
+   "why": "This helps someone choose what to try against your site.",
+   "fix": "Turn off the X-Powered-By header.",
+   "snippet": true
   }
  }
 }

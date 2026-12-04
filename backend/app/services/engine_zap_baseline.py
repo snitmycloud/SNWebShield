@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from app.core.config import settings
-from app.services import egress_proxy, engine_nuclei, engines, zap_findings, zap_lock, zap_runner, zap_selftest
+from app.services import egress_proxy, engine_nuclei, engines, netio, zap_findings, zap_lock, zap_runner, zap_selftest
 from app.services.zap_slot import ZapSlot
 
 NEVER_SCAN = ("scanme.nmap.org",)          # its owners permit port scanning only
@@ -90,6 +90,17 @@ async def crawl(api: zap_runner.ZapApi, targets: list[str], guard, deadline: flo
             break
         await asyncio.sleep(1)
     return {"urls": len(urls), "cut": sorted(set(cut))}
+
+
+async def request_methods(api: zap_runner.ZapApi, targets: list[str]) -> dict:
+    """{"GET": n, ...} for every request in ZAP's own history of our targets."""
+    counts: dict = {}
+    for target in targets:
+        messages = (await api.acall("core", "view", "messages", baseurl=target, start=0, count=5000)).get("messages")
+        for message in (messages if isinstance(messages, list) else []):
+            method = netio.clean_text(str(message.get("requestHeader") or "").split(" ", 1)[0], 12) or "?"
+            counts[method] = counts.get(method, 0) + 1
+    return counts
 
 
 async def collect(api: zap_runner.ZapApi, targets: list[str], domain: str, rules: dict) -> dict:
@@ -186,6 +197,7 @@ class ZapBaselineEngine(engines.Engine):
                                          max(30, deadline - time.monotonic() - settings.zap_passive_seconds)) / len(targets)
                     await configure(zap.api, ctx.domain, max(1, int(spider_seconds // 60)))
                     crawled = await crawl(zap.api, targets, guard, deadline, spider_seconds)
+                    methods = await request_methods(zap.api, targets)
                     found = await collect(zap.api, targets, ctx.domain, zap_findings.load_rules())
             except zap_runner.ZapError as error:
                 detail.update(reason=error.code, proxy=proxy.summary())
@@ -193,12 +205,14 @@ class ZapBaselineEngine(engines.Engine):
         finally:
             await proxy.stop()
         summary = proxy.summary()
-        detail.update(urls=crawled["urls"], alerts=found["alerts"], findings=len(found["findings"]), dropped_results=found["dropped"],
+        detail.update(requests_by_method=methods, urls=crawled["urls"], alerts=found["alerts"], findings=len(found["findings"]), dropped_results=found["dropped"],
                       unmapped_rules=found["unmapped_rules"], requests=summary["allowed"], proxy=summary,
                       seconds=round(time.monotonic() - started, 1))
         refused = summary["refused_reasons"]
         reason = None
-        if not summary["allowed"] or not crawled["urls"]:
+        if set(methods) - {"GET", "HEAD"}:
+            reason = "unexpected_request_method"          # the passive baseline must never send anything else
+        elif not summary["allowed"] or not crawled["urls"]:
             reason = "no_answer"
         elif crawled["cut"]:
             reason = crawled["cut"][0]

@@ -30,6 +30,7 @@ REASONS = {
     "selftest_failed": "this extra check failed its self-test, so it was not used",
     "no_web_server_on_80_or_443": "no web server was found on port 80 or 443",
     "zap_busy": "another page-by-page check was running, so this one did not get a turn",
+    "unexpected_request_method": "it sent a kind of request this passive check must never send, so its result is not trusted",
     "crawl_time_limit": "your site has more pages than we could visit in the time allowed",
     "passive_rules_time_limit": "not every page was examined in the time allowed",
     "crawl_connection_limit": "your site needed more connections than we allow in one scan",
