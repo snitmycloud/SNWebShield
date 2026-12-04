@@ -7,10 +7,10 @@ export const ENGINE_STEPS = { configuration: "Security settings", vulnerabilitie
 // Steps that only exist for some scans (older scans never had them, and a site that is not WordPress has nothing to check): shown only when the step is there and did not finish.
 export const CONDITIONAL_STEPS = { wordpress: "WordPress plugins and themes" };   // core
 // Optional engines add depth. If one is off or cannot run, the scan and its core results are unaffected; it is only mentioned when it failed.
-export const OPTIONAL_ENGINES = { nuclei: "Extra template checks (Nuclei)" };
+export const OPTIONAL_ENGINES = { nuclei: "Extra template checks (Nuclei)", zap: "Page-by-page web checks (ZAP)" };
 
 const SOURCES = { nvd: "NVD (US National Vulnerability Database)", osv: "OSV (Open Source Vulnerabilities)",
-  "endoflife.date": "endoflife.date", snwebshield: "SNWebShield checks", nuclei: "Nuclei", wordfence: "Wordfence Intelligence (WordPress vulnerabilities)" };
+  "endoflife.date": "endoflife.date", snwebshield: "SNWebShield checks", nuclei: "Nuclei", zap: "ZAP", wordfence: "Wordfence Intelligence (WordPress vulnerabilities)" };
 const REASONS = {
   timeout: "the database did not answer in time", connection: "the database could not be reached",
   http_429: "the database asked us to slow down", http_500: "the database had an error", http_502: "the database had an error",
@@ -21,6 +21,9 @@ const REASONS = {
   blocked_by_firewall: "it was blocked by the site's firewall", maintenance_page: "the site showed a maintenance page", login_required: "the site asked for a login",
   server_error: "the site answered with a server error", no_home_page: "the home page was not found", redirects_elsewhere: "the site redirects to an address we do not follow",
   too_many_redirects: "the site redirects too many times", no_answer: "nothing answered",
+  zap_busy: "another page-by-page check was running", crawl_time_limit: "your site has more pages than we could visit in time",
+  passive_rules_time_limit: "not every page was examined in time", crawl_connection_limit: "your site needed more connections than we allow",
+  site_stopped_answering: "your site stopped answering",
   eol_data_unavailable: "our end-of-life data could not be read", timed_out: "the check took too long", unexpected_error: "the check failed unexpectedly",
 };
 

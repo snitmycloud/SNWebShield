@@ -54,11 +54,12 @@ export const STEP_LABELS = {
   ports: "Open ports", versions: "Service versions", page: "Website page", technologies: "Technologies",
   exposed: "Exposed files", dns: "Email and DNS records", subdomains: "Subdomain list",
   configuration: "Security settings", vulnerabilities: "Known vulnerabilities", lifecycle: "End of life", nuclei: "Extra template checks (Nuclei)",
+  zap: "Page-by-page web checks (ZAP)",
 };
 
 // Every step that did not finish, in plain words. A step that failed or timed out is "could not check", never "clean".
 // Optional steps (an outside service that is not part of the security results) never count as a problem here.
-export const OPTIONAL_STEPS = ["subdomains", "nuclei"];
+export const OPTIONAL_STEPS = ["subdomains", "nuclei", "zap"];
 
 // Why we did not get to look, in plain words (the codes the scan stores).
 export const GATE_WORDS = {

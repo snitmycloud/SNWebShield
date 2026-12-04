@@ -1,0 +1,65 @@
+{
+ "_help": "ZAP rules that report the SAME issue as one of our own checks, so it is shown once with both sources. 'equivalent' = that built-in check id. 'software' = a 'this version has known vulnerabilities' rule: it merges into our vulnerability findings for that product and version (zap_findings.reconcile).",
+ "rules": {
+  "10038": {
+   "equivalent": "header:csp-missing",
+   "name_has": "Not Set",
+   "snippet": false
+  },
+  "10020": {
+   "equivalent": "header:xfo-missing",
+   "name_has": "Missing",
+   "snippet": false
+  },
+  "10021": {
+   "equivalent": "header:xcto-missing",
+   "name_has": "Missing",
+   "snippet": false
+  },
+  "10035": {
+   "equivalent": "header:hsts-missing",
+   "name_has": "Not Set",
+   "snippet": false
+  },
+  "10063": {
+   "equivalent": "header:permissions-policy-missing",
+   "name_has": "Not Set",
+   "snippet": false
+  },
+  "10010": {
+   "equivalent": "cookie:no-httponly",
+   "name_has": "HttpOnly",
+   "snippet": false,
+   "cookie": true
+  },
+  "10011": {
+   "equivalent": "cookie:no-secure",
+   "name_has": "Secure",
+   "snippet": false,
+   "cookie": true
+  },
+  "10054": {
+   "equivalent": "cookie:no-samesite",
+   "name_has": "without SameSite",
+   "snippet": false,
+   "cookie": true
+  },
+  "10036": {
+   "equivalent": "disclosure:version",
+   "name_has": "Version",
+   "snippet": true,
+   "header": "server",
+   "needs_version": true
+  },
+  "10037": {
+   "equivalent": "disclosure:version",
+   "name_has": "X-Powered-By",
+   "snippet": true,
+   "header": "x-powered-by",
+   "needs_version": true
+  },
+  "20020": {
+   "software": true
+  }
+ }
+}

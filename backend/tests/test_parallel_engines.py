@@ -108,10 +108,10 @@ def test_a_stop_while_a_parallel_engine_runs_cancels_it_and_keeps_what_was_found
     assert body["scan"]["result"]["steps"]["fake-parallel"]["state"] == "stopped"
 
 
-def test_only_nuclei_is_parallel():
+def test_only_the_two_external_engines_are_parallel():
     from app.services import identify
     identify.register_builtin()
-    assert {e.name for e in engines.registered() if e.parallel} == {"nuclei"}
+    assert {e.name for e in engines.registered() if e.parallel} == {"nuclei", "zap"}
 
 
 def test_a_missing_nuclei_binary_means_skipped_without_a_note(monkeypatch):
@@ -134,3 +134,18 @@ def test_a_missing_nuclei_binary_means_skipped_without_a_note(monkeypatch):
     assert out.state == "skipped" and out.detail == {"reason": "not_installed"}
     state.steps = {"nuclei": {"state": "skipped", "reason": "not_installed"}}
     assert state.optional_notes() == [] and state.incomplete_steps() == []
+
+
+def test_a_zap_that_cannot_run_leaves_the_scan_completed_with_a_note_and_never_ok(client, monkeypatch):
+    from app.core.config import settings
+    from app.services import engine_zap_baseline as eng, zap_lock
+    monkeypatch.setattr(settings, "zap_enabled", True)
+    monkeypatch.setattr(eng.engine_nuclei, "web_targets", lambda domain, probes: [f"http://{domain}"])
+
+    def tampered():
+        raise zap_lock.LockError("zap_hash_mismatch")
+    monkeypatch.setattr(zap_lock, "verified_install", tampered)
+    status, body, _, _, _ = scan(client, monkeypatch)
+    step = body["scan"]["result"]["steps"]["zap"]
+    assert status == "completed" and step == {"state": "could_not_check", "reason": "zap_hash_mismatch"}
+    assert "page-by-page web checks (ZAP) did not finish" in str(body["scan"])     # said plainly in the scan's message

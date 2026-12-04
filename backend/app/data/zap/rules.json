@@ -1,0 +1,170 @@
+{
+ "_help": "ZAP passive rule id -> our own plain wording. 'snippet' = a short matched text may be stored as evidence; without it only the request line is stored. 'ignore' = describes the site, is not a problem. Rules that duplicate our own checks are in equivalents.json. A rule listed in neither is shown under Needs checking with a generic title.",
+ "rules": {
+  "10202": {
+   "title": "A form may be missing protection against forged requests (CSRF)",
+   "why": "Without a secret token in the form, another website might be able to submit it as one of your visitors.",
+   "fix": "Check that this form changes nothing important, or add your framework's anti-CSRF token to it.",
+   "snippet": true
+  },
+  "90003": {
+   "title": "A script or style from another site is loaded without an integrity check",
+   "why": "If that other site is broken into, the changed file would run on your pages.",
+   "fix": "Add the integrity and crossorigin attributes (Subresource Integrity), or host the file yourself.",
+   "snippet": true
+  },
+  "10017": {
+   "title": "Your pages load JavaScript from another website",
+   "why": "Whoever controls that website controls what runs on your pages.",
+   "fix": "Keep only providers you trust, add Subresource Integrity where possible, or host the file yourself.",
+   "snippet": true
+  },
+  "10027": {
+   "title": "Comments in your page or scripts may reveal internal details",
+   "why": "Notes left by developers can help someone attacking the site.",
+   "fix": "Look at the file named in the evidence and remove comments that describe internals.",
+   "snippet": false
+  },
+  "10055": {
+   "title": "Your Content Security Policy allows more than it should",
+   "why": "A loose policy gives much less protection against injected scripts.",
+   "fix": "Remove wildcards, 'unsafe-inline' and 'unsafe-eval' where you can, and set the directives that have no default.",
+   "snippet": false
+  },
+  "10040": {
+   "title": "A secure page loads content over an unsecure connection",
+   "why": "Content fetched over http can be changed on the way.",
+   "fix": "Change those addresses to https://.",
+   "snippet": true
+  },
+  "10098": {
+   "title": "Other websites may be allowed to read data from your site (CORS)",
+   "why": "A very open cross-origin setting can expose data that was meant for your own pages.",
+   "fix": "Allow only the origins you trust.",
+   "snippet": false
+  },
+  "10015": {
+   "title": "A secure page may be stored in browser or proxy caches",
+   "why": "Private pages kept in a cache can be read later by someone else.",
+   "fix": "For pages with private content send `Cache-Control: no-store`.",
+   "snippet": false
+  },
+  "10049": {
+   "title": "How your pages may be cached",
+   "why": "Worth a look if any of these pages show private content.",
+   "fix": "Set Cache-Control to match how private each page is.",
+   "snippet": false
+  },
+  "10019": {
+   "title": "A page is sent without saying what type of content it is",
+   "why": "A browser may then guess, and guess wrong.",
+   "fix": "Send a correct Content-Type header.",
+   "snippet": false
+  },
+  "10023": {
+   "title": "A page seems to show a debugging error message",
+   "why": "Error details help attackers learn how the site is built.",
+   "fix": "Turn off debug output on the live site.",
+   "snippet": false
+  },
+  "90022": {
+   "title": "A page seems to show an application error",
+   "why": "Error details help attackers learn how the site is built.",
+   "fix": "Show visitors a plain error page and keep details in your logs.",
+   "snippet": false
+  },
+  "10024": {
+   "title": "Sensitive-looking information appears in a page address",
+   "why": "Addresses are stored in logs and browser history.",
+   "fix": "Send such values in the request body or a cookie instead.",
+   "snippet": false
+  },
+  "10025": {
+   "title": "Sensitive-looking information may be passed to other sites in the referrer",
+   "why": "Other sites can receive the address your visitor came from.",
+   "fix": "Keep private values out of addresses and set a Referrer-Policy.",
+   "snippet": false
+  },
+  "10062": {
+   "title": "A page seems to contain personal data",
+   "why": "Personal data on a public page may be a privacy breach.",
+   "fix": "Check the page and remove or protect the data.",
+   "snippet": false
+  },
+  "10097": {
+   "title": "A page seems to contain a password hash or similar value",
+   "why": "Exposed hashes can sometimes be reversed.",
+   "fix": "Check the page and remove the value.",
+   "snippet": false
+  },
+  "10096": {
+   "title": "A page contains time values from your server",
+   "why": "This is usually harmless.",
+   "fix": "Nothing to do unless the value is private.",
+   "snippet": false
+  },
+  "2": {
+   "title": "A page reveals an internal network address",
+   "why": "It tells an attacker about your internal network.",
+   "fix": "Remove the address from the page or header.",
+   "snippet": false
+  },
+  "10032": {
+   "title": "Your pages use ASP.NET ViewState that may need checking",
+   "why": "ViewState that is not protected can be read or changed.",
+   "fix": "Enable ViewState MAC and encryption.",
+   "snippet": false
+  },
+  "10061": {
+   "title": "Your server reveals its ASP.NET version",
+   "why": "This helps attackers pick matching attacks.",
+   "fix": "Turn off the X-AspNet-Version header.",
+   "snippet": false
+  },
+  "10043": {
+   "title": "Visitor input may reach a script event on a page",
+   "why": "This can sometimes be used to run unwanted scripts.",
+   "fix": "Check that the value is escaped before it is used.",
+   "snippet": false
+  },
+  "10029": {
+   "title": "A cookie may be set from visitor input",
+   "why": "Someone could send a link that sets a cookie for your visitor.",
+   "fix": "Do not build cookies from request values.",
+   "snippet": false
+  },
+  "10105": {
+   "title": "A page uses a weak sign-in method",
+   "why": "The password can be read if the connection is not encrypted.",
+   "fix": "Use HTTPS only, and a form or token based sign-in.",
+   "snippet": false
+  },
+  "10109": {
+   "ignore": true
+  },
+  "10111": {
+   "ignore": true
+  },
+  "10112": {
+   "ignore": true
+  },
+  "20020": {
+   "title": "Software on your server may have known vulnerabilities",
+   "why": "This is read from the version number your server shows. The same problems are usually listed under Known vulnerabilities, where they are matched more carefully.",
+   "fix": "Check the Known vulnerabilities results, and update your web server if your supplier has not already fixed these.",
+   "snippet": false
+  },
+  "10036": {
+   "title": "Your server says which software it runs",
+   "why": "This helps someone choose what to try against your site.",
+   "fix": "Hide or shorten the Server header.",
+   "snippet": true
+  },
+  "10037": {
+   "title": "Your site says which technology builds its pages (X-Powered-By)",
+   "why": "This helps someone choose what to try against your site.",
+   "fix": "Turn off the X-Powered-By header.",
+   "snippet": true
+  }
+ }
+}

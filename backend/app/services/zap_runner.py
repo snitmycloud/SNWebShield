@@ -239,7 +239,7 @@ class ZapDaemon:
         return False
 
     async def start(self) -> None:
-        paths = self.paths or zap_lock.verified_install()
+        paths = self.paths or await asyncio.to_thread(zap_lock.verified_install)
         host, _, port_text = self.proxy_url.rpartition("//")[2].partition(":")
         if host != "127.0.0.1" or not port_text.isdigit():
             raise ZapError("proxy_not_local")

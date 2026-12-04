@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from app.core import failure_log
 from app.core.config import settings
 from app.data.ports import SERVICE_NAMES, ports_for
+from app.services import zap_findings
 from app.services import (cdn as cdn_module, scan_notes, detect_dns, detect_exposed, detect_ports, detect_subdomains, detect_tech, detect_versions, engines,
                           netio, pacer as pacing, shared_hosting, web_page,
                           finding as finding_format, identify)
@@ -42,6 +43,7 @@ STEP_NAMES = {
 OPTIONAL_STEPS = {
     "subdomains": "Subdomain list unavailable right now (outside service didn't answer). This does not affect your security results.",
     "nuclei": "The extra template checks (Nuclei) did not finish this time. Your built-in security results are not affected.",
+    "zap": "The page-by-page web checks (ZAP) did not finish this time. Your built-in security results are not affected.",
 }
 identify.register_builtin()
 
@@ -420,7 +422,7 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
     async def run_engine_step(item):
         result = await engines.run_engine(item, ctx, state, guard)
         state.steps[item.name] = {"state": result.state, **result.detail}
-        state.findings = finding_format.merge(state.findings + shared_hosting.apply(result.findings, state.hosting))
+        state.findings = zap_findings.reconcile(finding_format.merge(state.findings + shared_hosting.apply(result.findings, state.hosting)), state.steps)
         save_findings(ctx, state.findings)
 
     state.publish = publish
