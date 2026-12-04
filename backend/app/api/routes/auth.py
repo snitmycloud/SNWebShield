@@ -18,8 +18,8 @@ from app.core.time import utc_now
 from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.session import AccountSession
-from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, EmailOnly, ResetPassword, SessionRead, SignUp, TokenOnly
-from app.services import accounts, auth_audit, plans, sessions
+from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, CodeLogin, EmailOnly, MfaCode, MfaPassword, ResetPassword, SessionRead, SignUp, TokenOnly
+from app.services import accounts, auth_audit, mfa, plans, sessions
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -50,21 +50,34 @@ def _signed_in(db, admin: Admin, request: Request, response: Response) -> dict:
     db.commit()
     db.refresh(admin)
     sessions.set_cookie(response, token)
-    return sessions.answer(row, token, admin)
+    return {**sessions.answer(row, token, admin), "mfa_setup_required": mfa.setup_required(db, admin)}
 
 
-@router.post("/login", response_model=SessionRead)
-def admin_login(payload: AdminLogin, request: Request, response: Response, db: Session = Depends(get_db)):
-    email = str(payload.email).strip().lower()
-    ip = auth_audit.client_ip(request)
+def _finish_login(db, admin: Admin, email: str, ip: str, request: Request, response: Response, method: str) -> dict:
+    admin.last_login_at = datetime.now(UTC)
+    auth_audit.record(db, "login_success", email, ip, admin_id=admin.id, detail={"role": admin.role, "second_factor": method})
+    return _signed_in(db, admin, request, response)
 
+
+def _throttle(db, email: str, ip: str) -> None:
     wait = auth_audit.retry_after_seconds(db, email, ip)
     if wait:
         auth_audit.record(db, "login_throttled", email, ip, reason="too_many_failures", detail={"retry_after": wait})
         db.commit()
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                            detail=_locked_message(wait),
-                            headers={"Retry-After": str(wait)})
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=_locked_message(wait), headers={"Retry-After": str(wait)})
+
+
+def _key_problem(db, error) -> HTTPException:
+    db.rollback()
+    return HTTPException(status_code=503, detail={"code": "mfa_unavailable", "message": str(error)})
+
+
+@router.post("/login")
+def admin_login(payload: AdminLogin, request: Request, response: Response, db: Session = Depends(get_db)):
+    email = str(payload.email).strip().lower()
+    ip = auth_audit.client_ip(request)
+
+    _throttle(db, email, ip)
 
     admin = db.scalar(select(Admin).where(Admin.email == email))
 
@@ -96,9 +109,128 @@ def admin_login(payload: AdminLogin, request: Request, response: Response, db: S
 
     if password_needs_rehash(admin.password_hash):
         admin.password_hash = hash_password(payload.password)
-    admin.last_login_at = datetime.now(UTC)
-    auth_audit.record(db, "login_success", email, ip, admin_id=admin.id, detail={"role": admin.role})
-    return _signed_in(db, admin, request, response)
+    if mfa.enabled(db, admin.id):
+        # The password alone signs nobody in, and does not count as a successful sign-in (it must not clear the lockout counter).
+        challenge = mfa.start_challenge(db, admin)
+        db.commit()
+        return {"mfa_required": True, "challenge": challenge, "expires_in": mfa.CHALLENGE_MINUTES * 60}
+    return _finish_login(db, admin, email, ip, request, response, "none")
+
+
+@router.post("/login/mfa")
+def login_second_step(payload: CodeLogin, request: Request, response: Response, db: Session = Depends(get_db)):
+    """The code from the authenticator app, or a backup code, after the password."""
+    ip = auth_audit.client_ip(request)
+    found = mfa.challenge_for(db, payload.challenge, lambda account_id: db.get(Admin, account_id))
+    if found is None:
+        raise HTTPException(status_code=401, detail={"code": "mfa_challenge_expired", "message": "This sign-in step has expired. Enter your email and password again."})
+    challenge, admin = found
+    _throttle(db, admin.email, ip)
+    try:
+        method = mfa.check_code(db, admin.id, payload.code)
+    except mfa.KeyProblem as error:
+        raise _key_problem(db, error) from error
+    if method is None:
+        challenge.failures += 1
+        auth_audit.record(db, "mfa_failure", admin.email, ip, admin_id=admin.id, reason="bad_code")
+        db.commit()
+        raise HTTPException(status_code=401, detail={"code": "mfa_bad_code", "message": "That code is not right. Use the newest code from your app, or an unused backup code."})
+    challenge.used_at = utc_now()
+    if method == "backup":
+        auth_audit.record(db, "mfa_backup_used", admin.email, ip, admin_id=admin.id, detail={"codes_left": mfa.backup_codes_left(db, admin.id)})
+    return _finish_login(db, admin, admin.email, ip, request, response, method)
+
+
+# --- two-factor settings ----------------------------------------------------------------------------------------------------------------------
+
+def _confirm(db, admin: Admin, request: Request, payload: MfaPassword, *, code_needed: bool) -> str | None:
+    """The password again (and a code when a working setup is being changed). Wrong answers count towards the lockout."""
+    ip = auth_audit.client_ip(request)
+    _throttle(db, admin.email, ip)
+    method = None
+    ok = verify_password(payload.password, admin.password_hash)
+    if ok and code_needed:
+        try:
+            method = mfa.check_code(db, admin.id, payload.code)
+        except mfa.KeyProblem as error:
+            raise _key_problem(db, error) from error
+        ok = method is not None
+    if not ok:
+        db.rollback()
+        auth_audit.record(db, "mfa_failure", admin.email, ip, admin_id=admin.id, reason="settings_confirmation")
+        db.commit()
+        raise HTTPException(status_code=400, detail={"code": "mfa_confirmation", "message": "The password or code is not right." if code_needed else "Your password is not right."})
+    if method == "backup":
+        auth_audit.record(db, "mfa_backup_used", admin.email, ip, admin_id=admin.id, detail={"codes_left": mfa.backup_codes_left(db, admin.id)})
+    return method
+
+
+@router.get("/mfa")
+def mfa_status(account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    on = mfa.enabled(db, account.id)
+    return {"enabled": on, "required": mfa.required_for(account.role), "backup_codes_left": mfa.backup_codes_left(db, account.id) if on else 0,
+            "available": mfa.key_ready()}
+
+
+@router.post("/mfa/setup")
+def mfa_setup(payload: MfaPassword, request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """Show a new secret and its QR code. Nothing changes until it is confirmed with a code."""
+    admin, _ = session
+    _confirm(db, admin, request, payload, code_needed=mfa.enabled(db, admin.id))
+    try:
+        result = mfa.begin_setup(db, admin)
+    except mfa.KeyProblem as error:
+        raise _key_problem(db, error) from error
+    db.commit()
+    return result
+
+
+@router.post("/mfa/enable")
+def mfa_enable(payload: MfaCode, request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """Confirm the new secret with a code. Returns the backup codes (once). Every other session of the account ends."""
+    admin, row = session
+    ip = auth_audit.client_ip(request)
+    _throttle(db, admin.email, ip)
+    replaced = mfa.enabled(db, admin.id)
+    try:
+        codes = mfa.confirm_setup(db, admin, payload.code.replace(" ", ""))
+    except mfa.KeyProblem as error:
+        raise _key_problem(db, error) from error
+    if codes is None:
+        db.rollback()
+        auth_audit.record(db, "mfa_failure", admin.email, ip, admin_id=admin.id, reason="setup_code")
+        db.commit()
+        raise HTTPException(status_code=400, detail={"code": "mfa_bad_code", "message": "That code does not match. Scan the QR code again and use the newest code."})
+    ended = sessions.end_all(db, admin.id, "mfa_enabled", keep=row.id)
+    auth_audit.record(db, "mfa_enabled", admin.email, ip, admin_id=admin.id, detail={"replaced": replaced, "sessions_ended": ended})
+    db.commit()
+    return {"enabled": True, "backup_codes": codes}
+
+
+@router.post("/mfa/backup-codes")
+def mfa_new_backup_codes(payload: MfaPassword, request: Request, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    if not mfa.enabled(db, account.id):
+        raise HTTPException(status_code=409, detail="Two-factor sign-in is not on.")
+    _confirm(db, account, request, payload, code_needed=True)
+    codes = mfa.new_backup_codes(db, account.id)
+    auth_audit.record(db, "mfa_codes_renewed", account.email, auth_audit.client_ip(request), admin_id=account.id)
+    db.commit()
+    return {"backup_codes": codes}
+
+
+@router.post("/mfa/disable")
+def mfa_disable(payload: MfaPassword, request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    admin, row = session
+    if mfa.required_for(admin.role):
+        raise HTTPException(status_code=403, detail={"code": "mfa_required_for_role", "message": "Your role requires two-factor sign-in, so it cannot be turned off."})
+    if not mfa.enabled(db, admin.id):
+        raise HTTPException(status_code=409, detail="Two-factor sign-in is not on.")
+    _confirm(db, admin, request, payload, code_needed=True)
+    mfa.remove(db, admin.id)
+    ended = sessions.end_all(db, admin.id, "mfa_disabled", keep=row.id)
+    auth_audit.record(db, "mfa_disabled", admin.email, auth_audit.client_ip(request), admin_id=admin.id, detail={"sessions_ended": ended})
+    db.commit()
+    return {"enabled": False}
 
 
 @router.post("/signup", status_code=status.HTTP_202_ACCEPTED)
@@ -153,10 +285,10 @@ def admin_logout(request: Request, session: tuple = Depends(get_current_session)
 
 
 @router.get("/session", response_model=SessionRead)
-def current_session(request: Request, session: tuple = Depends(get_current_session)):
+def current_session(request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
     """When the app opens: is this browser signed in? Gives the CSRF value again (it is only ever kept in the page's memory)."""
     admin, row = session
-    return sessions.answer(row, request.cookies.get(sessions.cookie_name()), admin)
+    return {**sessions.answer(row, request.cookies.get(sessions.cookie_name()), admin), "mfa_setup_required": mfa.setup_required(db, admin)}
 
 
 @router.get("/sessions")

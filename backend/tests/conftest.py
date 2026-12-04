@@ -21,6 +21,7 @@ os.environ["SCAN_TLS_HANDSHAKE_TIMEOUT_SECONDS"] = "0.3"   # loopback fixtures: 
 os.environ["MONITOR_DOMAIN_ALLOWLIST"] = ""   # the development .env limits the monitor to the test target; tests use their own domains
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["JWT_SECRET_KEY"] = "test-only-secret-key-not-for-any-real-environment-123456789"
+os.environ["MFA_ENCRYPTION_KEY"] = "dGVzdC1vbmx5LWtleS1ub3QtZm9yLWFueS1yZWFsLWU="   # test-only Fernet key
 
 import httpx  # noqa: E402
 

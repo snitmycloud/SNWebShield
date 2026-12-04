@@ -16,7 +16,7 @@ We do **not** use Wikipedia text (CC BY-SA) or any other source with share-alike
 
 ## Python and JavaScript packages
 
-Backend: only the standard library plus the packages already listed in `backend/requirements.txt` (including `dnspython`, ISC licence, pinned). Phase 3A added **no new package**. Frontend: React, lucide-react (ISC) and Vite (MIT), unchanged.
+Backend: only the standard library plus the packages already listed in `backend/requirements.txt` (including `dnspython`, ISC licence, pinned). Phase 3A added no new package. Two-factor sign-in added two, both pinned and used only on this server (nothing is sent anywhere): `cryptography` 51.0.1 (Apache-2.0 or BSD-3-Clause), to encrypt authenticator secrets, and `segno` 1.6.6 (BSD-3-Clause), to draw the setup QR code. Frontend: React, lucide-react (ISC) and Vite (MIT), unchanged.
 
 ## Used in Phase 3B (Nuclei, off by default)
 

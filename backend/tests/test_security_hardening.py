@@ -44,7 +44,7 @@ def attempt(client, email, password=PASSWORD):
 # --- authentication audit log --------------------------------------------------------------------------------------------------------------------
 
 def test_login_outcomes_are_audited_without_passwords_tokens_or_raw_emails(client):
-    admin_id, email = make_account("admin")
+    admin_id, email = make_account("admin", two_factor=False)      # password-only sign-in: the code step is tested in test_two_factor.py
     inactive_id, inactive = make_account("user", active=False)
     assert attempt(client, email, BAD).status_code == 401
     assert attempt(client, "nobody@example.com", "wrong-password-value-2!").status_code == 401
@@ -64,7 +64,7 @@ def test_login_outcomes_are_audited_without_passwords_tokens_or_raw_emails(clien
 
 
 def test_auth_events_are_append_only_in_orm_and_database(client):
-    _, email = make_account("admin")
+    _, email = make_account("admin", two_factor=False)
     attempt(client, email)
     with SessionLocal() as db:
         row = db.query(AuthEvent).first()

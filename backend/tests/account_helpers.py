@@ -14,12 +14,29 @@ from app.models.admin import Admin
 PASSWORD = "A-strong-test-password-123!"
 
 
-def make_account(role="user", *, verified=True, active=True, plan="free", password=PASSWORD, email=None):
+MFA_SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"      # test-only authenticator secret
+
+
+def enroll_mfa(db, account_id):
+    from app.models.mfa import AccountMfa
+    from app.services import mfa
+    db.add(AccountMfa(account_id=account_id, secret_encrypted=mfa.encrypt(MFA_SECRET), enabled_at=utc_now(), created_at=utc_now()))
+
+
+def totp_now():
+    from app.services import mfa
+    return mfa.code_at(MFA_SECRET, mfa.current_step())
+
+
+def make_account(role="user", *, verified=True, active=True, plan="free", password=PASSWORD, email=None, two_factor=None):
     email = email or f"{role}-{uuid4().hex[:10]}@example.com"
     with SessionLocal() as db:
         account = Admin(email=email, full_name=f"Test {role}", password_hash=hash_password(password), role=role,
                         is_active=active, plan=plan, email_verified_at=utc_now() if verified else None)
         db.add(account)
+        db.flush()
+        if two_factor if two_factor is not None else role in ("admin", "lead_analyst", "analyst"):   # staff must have it
+            enroll_mfa(db, account.id)
         db.commit()
         return account.id, email
 
@@ -35,7 +52,20 @@ def session_headers(response):
 def login(client, email, password=PASSWORD):
     response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
+    if response.json().get("mfa_required"):
+        response = second_step(client, response)
     return session_headers(response)
+
+
+def second_step(client, first):
+    """The code from the test authenticator. The "used once" counter is cleared so several sign-ins in the same 30 seconds work."""
+    from app.models.mfa import AccountMfa, LoginChallenge
+    with SessionLocal() as db:
+        db.query(AccountMfa).update({AccountMfa.last_used_step: None})
+        db.commit()
+    response = client.post("/api/v1/auth/login/mfa", json={"challenge": first.json()["challenge"], "code": totp_now()})
+    assert response.status_code == 200, response.text
+    return response
 
 
 def account_headers(client, role="user", **kwargs):

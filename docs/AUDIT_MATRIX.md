@@ -1022,3 +1022,12 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Migration 0031 rebuilds `auth_events` for the new types, keeps every row and re-creates its append-only triggers. Checked on a copy of the run database: 213 events identical (SHA-256), all 63,926 rows kept.
 - Session fixation: a sign-in always creates a new random value and session id and ignores any cookie the browser brings (`test_a_sign_in_always_starts_a_new_session...`).
 - Tests: `test_active_sessions.py` (new), `test_migrations.py` (0031), `account.test.js`.
+
+## Two-factor sign-in (feat/two-factor, application track step 3, 5 Dec 2026; awaiting owner's OK)
+- TOTP (6 digits, 30 s, one step either side, each code once) and 10 one-time backup codes (stored as SHA-256). Secrets are Fernet-encrypted with `MFA_ENCRYPTION_KEY` from `.env`. Packages: `cryptography` 51.0.1, `segno` 1.6.6. Migration 0032 (three new tables, additive).
+- Required for admin, lead_analyst, analyst: without it only sign-in, sign-out and setup are reachable (403 `mfa_setup_required`). Optional for customers.
+- Sign-in: the password gives a 5-minute challenge, not a session; 5 wrong codes end it and wrong codes count toward the sign-in lockout.
+- Changing, renewing codes or turning off needs the password and a code; staff cannot turn it off. Turning it on ends other sessions.
+- Reset: command line only, email typed again, audited, administrators emailed; in production a terminal is required (`docs/RUNBOOK.md`).
+- Audit: `mfa_enabled`, `mfa_disabled`, `mfa_failure`, `mfa_backup_used`, `mfa_codes_renewed`, `mfa_reset`; `login_success` records the second factor used.
+- Tests: `test_two_factor.py` (new), `account.test.js`. Screens not yet checked in the running app (that needs the owner to sign in).

@@ -10,10 +10,12 @@ from app.db.session import get_db
 from app.core.time import as_utc
 from app.models.admin import ACCOUNT_ROLES, ADMIN_ROLES, Admin
 from app.models.session import AccountSession
-from app.services import sessions
+from app.services import mfa, sessions
 
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+# the ONLY signed-in addresses open to a staff account that has not set up two-factor sign-in yet
+OPEN_BEFORE_MFA = frozenset(f"/api/v1/auth/{path}" for path in ("session", "me", "logout", "mfa", "mfa/setup", "mfa/enable"))
 password_hasher = PasswordHasher()
 # A dummy Argon2 hash helps make unknown-email and wrong-password failures less distinguishable.
 _DUMMY_PASSWORD_HASH = password_hasher.hash("SNWebShield-dummy-login-check-" + secrets.token_urlsafe(24))
@@ -101,6 +103,10 @@ def authenticate(request: Request, db: Session) -> tuple[Admin, AccountSession]:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         if not ok:
             raise HTTPException(status_code=403, detail={"code": "csrf", "message": "This request could not be confirmed as yours. Reload the page and try again."})
+    # Staff must set up two-factor sign-in: until then they can only do that, or sign out.
+    if request.url.path not in OPEN_BEFORE_MFA and mfa.setup_required(db, admin):
+        raise HTTPException(status_code=403, detail={"code": "mfa_setup_required",
+                                                     "message": "Set up two-factor sign-in first. Your role requires it."})
     sessions.touch(db, row, background=request.headers.get(sessions.BACKGROUND_HEADER) == "1")
     return admin, row
 

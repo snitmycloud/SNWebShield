@@ -13,6 +13,7 @@ import ErrorBoundary from "./ErrorBoundary.jsx";
 import ReportView from "./ReportView.jsx";
 import ChangesPanel from "./ChangesPanel.jsx";
 import ActiveSessions from "./ActiveSessions.jsx";
+import TwoFactorSettings from "./TwoFactor.jsx";
 import ScoreDetails from "./ScoreDetails.jsx";
 import HostingRisk from "./HostingRisk.jsx";
 import { SCORE_LABEL } from "./lib/report.js";
@@ -458,6 +459,7 @@ function SettingsView({ account, plan, alertFocus, onBillingChanged, onSignedOut
         {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
         {done && <p className="sw-done" role="status"><CheckCircle2 size={15} />{done}</p>}
       </form>
+      <TwoFactorSettings onChanged={() => setSessionsKey(k => k + 1)} />
       <ActiveSessions key={sessionsKey} onSignedOut={onSignedOut} />
     </div>
   </>;

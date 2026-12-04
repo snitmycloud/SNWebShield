@@ -10,7 +10,7 @@ The day before:
 1. Update: `powershell -ExecutionPolicy Bypass -File C:\SNWebShield-Run\scripts\update-run.ps1` (never while a scan is running). Do not update on the demo day.
 
 On the day (15 minutes before):
-2. Open http://127.0.0.1:5173/app/ and sign in as `demo-admin@example.com`. Password: `%USERPROFILE%\SNWebShield-Private\demo-accounts.json` (never show this file while sharing the screen).
+2. Open http://127.0.0.1:5173/app/ and sign in as `demo-admin@example.com`. Password: `%USERPROFILE%\SNWebShield-Private\demo-accounts.json` (never show this file while sharing the screen). Staff accounts also ask for a code from the authenticator app: set that up for `demo-admin` the day before, and keep the phone with you.
 3. **Websites > scanme.nmap.org > Scan now** (about 1 minute). Check it says completed, with a grade.
 4. **Admin > Workers**: API, web app, scan worker, monitor and supervisor all healthy. Admin data panels: exploit data, Ubuntu data and Wordfence data not stale.
 5. Download the PDF once and keep it open as a fallback. Close anything showing secrets, `.env` files or other customers' sites.

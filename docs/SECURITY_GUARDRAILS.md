@@ -19,7 +19,7 @@ Mandatory design rules. The engineering version is in `CLAUDE.md`.
 ## Application protections
 
 - Deny by default; server-side ownership and role checks on every route; other users get 404, not 403, for resources they cannot see.
-- Argon2 passwords, a password policy, login and sign-up rate limits, server-side logout, signed short-lived tokens, strict security headers and CORS.
+- Argon2 passwords, a password policy, login and sign-up rate limits, server-side sessions in HttpOnly cookies with CSRF and Origin checks, two-factor sign-in (required for staff), strict security headers and CORS.
 - Secrets stay out of source code, logs and chat; `.env` is private.
 - A complete audit log for authentication, ownership checks, scans, admin actions and remediation (accepted risks, re-checks).
 

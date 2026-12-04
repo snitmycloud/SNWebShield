@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { LoaderCircle, ShieldCheck } from "lucide-react";
 import LoginPage from "./LoginPage.jsx";
+import { RequiredSetup } from "./TwoFactor.jsx";
 import { ShieldMark } from "./Logo.jsx";
 import Console from "./Console.jsx";
 import { api } from "./lib/api.js";
@@ -56,12 +57,21 @@ function App() {
     return () => { window.removeEventListener("focus", checkExpiry); document.removeEventListener("visibilitychange", checkExpiry); };
   }, [account]);
 
-  const handleLogin = async credentials => {
-    const result = await api.login(credentials);
-    setAccount(result.admin || await api.getCurrentAdmin());
+  const enter = async result => {
+    const profile = result.admin || await api.getCurrentAdmin();
+    setAccount(result.mfa_setup_required ? { ...profile, mfa_setup_required: true } : profile);
     setAuthNotice("");
     leaveLink();
   };
+
+  const handleLogin = async credentials => {
+    const result = await api.login(credentials);
+    if (result.mfa_required) return result;      // the sign-in page now asks for the code
+    await enter(result);
+    return null;
+  };
+
+  const handleCode = async (challenge, code) => enter(await api.loginCode(challenge, code));
 
   const handleLogout = () => { api.signOut(); setAccount(null); setAuthNotice(""); };
 
@@ -70,8 +80,11 @@ function App() {
       <LoaderCircle className="spin" size={20} /><p>Checking your session…</p></div>;
   }
   if (!account) {
-    return <LoginPage onLogin={handleLogin} notice={authNotice}
+    return <LoginPage onLogin={handleLogin} onCode={handleCode} notice={authNotice}
       initialMode={link.mode || (window.location.hash === "#/signup" ? "signup" : "login")} token={link.token} onLeaveLink={leaveLink} />;
+  }
+  if (account.mfa_setup_required) {
+    return <RequiredSetup account={account} onSignOut={handleLogout} onDone={() => setAccount(a => ({ ...a, mfa_setup_required: false }))} />;
   }
   return <Console account={account} onLogout={handleLogout} />;
 }

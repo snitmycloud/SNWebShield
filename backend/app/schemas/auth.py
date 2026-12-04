@@ -70,3 +70,22 @@ class SessionRead(BaseModel):
     expires_at: str
     idle_minutes: int
     admin: AdminRead
+    mfa_setup_required: bool = False
+
+
+class CodeLogin(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    challenge: str = Field(min_length=10, max_length=200)
+    code: str = Field(min_length=6, max_length=40)
+
+
+class MfaPassword(BaseModel):
+    """Changing two-factor settings needs the password again; replacing or removing a working setup also needs a code."""
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(default="", max_length=40)
+
+
+class MfaCode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(min_length=6, max_length=40)
