@@ -578,3 +578,12 @@ tbody tr:last-child td{border-bottom:0}
 .sw-codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;list-style:none;margin:8px 0;padding:0}
 .sw-required{min-height:100vh;display:flex;justify-content:center;align-items:flex-start;padding:40px 16px}
 .sw-required .sw-box{width:100%;max-width:480px}
+.sw-bell{position:relative}
+.sw-bell-count{position:absolute;top:-4px;right:-4px;min-width:16px;padding:0 4px;border-radius:9px;background:#c62828;color:#fff;font-size:12px;text-transform:uppercase;line-height:16px;text-align:center}
+.sw-bell-panel{position:absolute;right:0;top:calc(100% + 8px);width:min(360px,90vw);max-height:70vh;overflow:auto;z-index:40;padding:10px}
+.sw-bell-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sw-bell-panel ul{list-style:none;margin:8px 0 0;padding:0}
+.sw-bell-panel li{border-top:1px solid rgba(127,127,127,.25)}
+.sw-bell-panel li.unread{border-left:3px solid #2563eb}
+.sw-bell-panel li button{display:flex;flex-direction:column;gap:3px;width:100%;padding:8px;background:none;border:0;color:inherit;text-align:left;cursor:pointer;white-space:pre-line}
+.sw-bell-panel li span{font-size:13px;opacity:.85}

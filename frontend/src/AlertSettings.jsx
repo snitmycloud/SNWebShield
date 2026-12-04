@@ -23,6 +23,7 @@ export default function AlertSettings({ focus }) {
     <h2><BellRing size={16} /> Email alerts</h2>
     {!data ? <div className="loading-rows"><div /><div /></div> : <>
       <p className="sw-note">We email {data.email} when something needs you. The same alert is never sent more than once in 24 hours.
+        {" "}These switches are for email only: the bell at the top always shows every alert.
         {data.delivery !== "smtp" && " Email sending is not set up yet, so alerts are saved to the outbox folder instead."}</p>
       {!data.email_included && <p className="sw-unknown">Email alerts are not included in your plan.</p>}
       <ul className="sw-alert-list">{data.alerts.map(a => <li key={a.type} className={focus === a.type ? "focus" : ""} data-testid={`alert-${a.type}`}>

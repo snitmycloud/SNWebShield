@@ -1038,3 +1038,12 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Sign-in lockout: same rule and the same words for unknown emails; the time is rounded up to the minute.
 - Not covered: the per-address throttles on sign-up and on account emails keep their old wording.
 - Tests: `test_limit_messages.py`, `limits.test.js`, and the existing limit tests.
+
+## Notification bell (feat/notifications, application track step 5, 5 Dec 2026; awaiting owner's OK)
+- Every alert (the same events as the email alerts) is recorded and shown in the app, with unread count, "mark as read" and "mark all as read". The newest 50 are shown.
+- The email switches and plan setting now control the EMAIL only; the bell shows the event either way. The same alert is still raised at most once per 24 h.
+- `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all`: own account only (someone else's id is "not found"), CSRF + Origin checked; removed websites are hidden. A notification only opens places inside the app.
+- Changed behaviour: an actively exploited issue announced while its email was off is not emailed later when the email is switched on (it is in the bell).
+- Migration 0033: `alerts` gets `message`, `link`, `read_at`; existing alerts are marked read.
+- Not in the bell: the test alert and account emails (confirmation, password, two-factor reset).
+- Tests: `test_notifications.py`, `test_migrations.py` (0033), `test_monitor.py`, `notifications.test.js`.
