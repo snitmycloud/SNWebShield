@@ -991,3 +991,8 @@ Open: matrix rows 4, 7, 9, 10, 13 (phase 3); coverage box (phase 2); scan health
 
 ## ZAP baseline on large sites (fix/zap-large-site, 4 Dec 2026)
 - The first live run (large WordPress site) failed with `api_answer_too_large` and lost its findings: the method count read the whole history, pages included, in one answer. Now read in small pieces, after the findings; if it cannot be counted the findings are kept and the step is "could not check". Alerts and methods cover http and https. Tests: `test_zap_baseline.py`; reproduced and fixed with a local site of large pages.
+
+## ZAP partial crawl (feat/zap-partial-crawl, 4 Dec 2026)
+- A crawl that only reaches its time limit: step `ok` with `partial`, findings kept, coverage "Checked N pages (partial – crawl time limit reached)". `finding_states` never calls a finding of a partial step fixed (so neither does the comparison). Passive rules cut off, connection limit, site stopped answering, uncounted or unexpected requests, or no page read: still "could not check".
+- `pages` = distinct GET addresses answered 2xx with HTML in ZAP's history (not the spider's found-address list). Listed per scan in Admin > Scan health. No migration.
+- Tests: `test_zap_baseline.py`, `test_scan_health.py`, `health.test.js`; real ZAP against a slow local site: 42 pages read of 94 addresses found, GET only, one host.

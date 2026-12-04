@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.core.config import settings
-from app.services import engine_config, engine_nuclei, engine_zap_baseline as eng, finding as fmt, finding_states, zap_findings, zap_lock, zap_runner
+from app.services import coverage, engine_config, engine_nuclei, engine_zap_baseline as eng, finding as fmt, finding_states, zap_findings, zap_lock, zap_runner
 from app.services.scan_guard import ScanStopped
 from app.services.zap_slot import ZapSlot
 
@@ -283,7 +283,7 @@ class FakeDaemon:
         return False
 
 
-def scan(ready, *, urls=3, cut=(), allowed=3, refused=None, crawl_error=None, methods=None, count_error=None):
+def scan(ready, *, urls=3, cut=(), allowed=3, refused=None, crawl_error=None, methods=None, count_error=None, pages=2):
     ready.setattr(zap_runner, "ZapDaemon", FakeDaemon)
     ready.setattr(eng.ZapBaselineEngine, "proxy_factory", staticmethod(FakeProxy))
     FakeProxy.summary_value = {"allowed": allowed, "refused": 0, "refused_reasons": refused or {}}
@@ -298,9 +298,10 @@ def scan(ready, *, urls=3, cut=(), allowed=3, refused=None, crawl_error=None, me
 
     async def collect(*a, **k):
         return {"findings": [one(alert())], "alerts": 1, "dropped": 0, "unmapped_rules": []}
-    async def sent(*a, **k):
+    async def sent(api, guard=None, seen=None):
         if count_error:
             raise count_error
+        seen.update(f"http://shop.example/{n}" for n in range(pages))
         return methods or {"GET": 3}
     ready.setattr(eng, "request_methods", sent)
     ready.setattr(eng, "configure", nothing)
@@ -315,7 +316,10 @@ def test_a_finished_crawl_is_ok(ready):
 
 
 @pytest.mark.parametrize("kwargs, reason", [
-    ({"cut": ["crawl_time_limit"]}, "crawl_time_limit"),
+    ({"cut": ["crawl_time_limit"], "pages": 0}, "crawl_time_limit"),
+    ({"cut": ["crawl_time_limit", "passive_rules_time_limit"]}, "crawl_time_limit"),
+    ({"cut": ["passive_rules_time_limit"]}, "passive_rules_time_limit"),
+    ({"cut": ["crawl_time_limit"], "refused": {"too_many_connections": 1}}, "crawl_connection_limit"),
     ({"methods": {"GET": 3, "POST": 1}}, "unexpected_request_method"),
     ({"urls": 0}, "no_answer"),
     ({"allowed": 0}, "no_answer"),
@@ -424,3 +428,30 @@ def test_a_history_that_cannot_be_read_is_never_reported_as_counted(monkeypatch)
 def test_findings_survive_when_the_requests_cannot_be_counted(ready):
     result = scan(ready, count_error=zap_runner.ZapError("api_answer_too_large"))
     assert (result.state, result.detail["reason"]) == ("could_not_check", "requests_not_counted") and len(result.findings) == 1
+
+
+def test_a_crawl_that_only_ran_out_of_time_is_partial_keeps_findings_and_fixes_nothing(ready):
+    result = scan(ready, cut=["crawl_time_limit"], pages=7)
+    assert result.state == "ok" and len(result.findings) == 1 and "reason" not in result.detail
+    assert (result.detail["pages"], result.detail["partial"]) == (7, "crawl_time_limit")
+    steps = {"zap": {"state": result.state, **result.detail}, "page": {"state": "ok"}, "ports": {"state": "ok"}}
+    assert not finding_states.step_finished_ok(steps, "zap:10202", "shop.example:80")
+    box = coverage.build({"steps": {**steps, "ports": {"state": "ok", "scanned": 1}, "page": {"state": "ok", "host": "shop.example"}}})
+    assert [x["detail"] for x in box["checked"] if x["key"] == "zap"] == ["Checked 7 pages (partial \u2013 crawl time limit reached)"]
+    assert not [x for x in box["not_checked"] if x["key"] == "zap"]
+
+
+def test_a_complete_crawl_says_how_many_pages(ready):
+    result = scan(ready, pages=1)
+    assert "partial" not in result.detail
+    box = coverage.build({"steps": {"ports": {"state": "ok", "scanned": 1}, "zap": {"state": "ok", **result.detail}}})
+    assert [x["detail"] for x in box["checked"] if x["key"] == "zap"] == ["Checked 1 page"]
+
+
+def test_only_html_pages_that_answered_count_as_pages_read():
+    def message(line, status="200 OK", kind="text/html; charset=utf-8"):
+        return {"requestHeader": line + "\r\nHost: x", "responseHeader": f"HTTP/1.1 {status}\r\nContent-Type: {kind}\r\n"}
+    assert eng.page_address(message("GET https://shop.example/a#x HTTP/1.1")) == "https://shop.example/a"
+    for other in (message("HEAD https://shop.example/ HTTP/1.1"), message("GET https://shop.example/ HTTP/1.1", "404 Not Found"),
+                  message("GET https://shop.example/s.js HTTP/1.1", kind="application/javascript"), {}):
+        assert eng.page_address(other) is None

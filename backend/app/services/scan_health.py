@@ -39,7 +39,7 @@ def report(db, days: int = 7, now=None, recent_limit: int = 15) -> dict:
     checks: dict = {}
     domains = dict(db.execute(select(Website.id, Website.domain).where(Website.id.in_({s.website_id for s in full}))).all()) if full else {}
     scored = set(db.scalars(select(ScoreHistory.scan_id).where(ScoreHistory.scan_id.in_([s.id for s in full])))) if full else set()
-    recent, no_point = [], []
+    recent, no_point, crawls = [], [], []
     groups: dict = {}
     for scan in full:
         result = scan.result or {}
@@ -49,6 +49,10 @@ def report(db, days: int = 7, now=None, recent_limit: int = 15) -> dict:
             item["runs"] += 1
             item["finished"] += group.get("state") == "finished"
             item["seconds"].append(group.get("seconds") or 0)
+        zap = (result.get("steps") or {}).get("zap") or {}
+        if "pages" in zap and len(crawls) < recent_limit:
+            crawls.append({"scan_id": scan.id, "domain": domains.get(scan.website_id), "requested_at": as_utc(scan.requested_at).isoformat(),
+                           "pages": zap["pages"], "partial": bool(zap.get("partial")), "finished": zap.get("state") == "ok"})
         for name, step in (result.get("steps") or {}).items():
             if step.get("state") not in UNFINISHED or step.get("reason") in BY_DESIGN:
                 continue
@@ -71,7 +75,7 @@ def report(db, days: int = 7, now=None, recent_limit: int = 15) -> dict:
         "checks": sorted(({"step": name, "label": coverage.LABELS.get(name, name), "count": sum(reasons.values()),
                            "reasons": [{"code": r, "text": r if " " in r else coverage.reason_words(r), "count": n} for r, n in reasons.most_common(3)]}
                           for name, reasons in checks.items()), key=lambda r: (-r["count"], r["step"])),
-        "recent": recent, "stuck_queued": len(stuck), "completed_without_score": no_point,
+        "recent": recent, "crawls": crawls, "stuck_queued": len(stuck), "completed_without_score": no_point,
         "failures": failure_log.summary(days=days, now=now),
         "template_groups": [{"key": g["key"], "label": g["label"], "runs": g["runs"], "finished": g["finished"], "median_seconds": _median(g["seconds"]),
                              "longest_seconds": max(g["seconds"])} for g in groups.values()],

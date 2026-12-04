@@ -52,3 +52,11 @@ def test_the_coverage_box_says_why_an_extra_check_was_skipped():
     box = coverage.build({"steps": {"ports": {"state": "ok", "scanned": 1}, "page": {"state": "ok", "host": "a.example"}, "nuclei": {"state": "skipped", "reason": "test_target"}}})
     assert box["not_applicable"][-1]["detail"] == "extra template checks are not run on test targets"
     assert not [x for x in box["not_checked"] if x["key"] == "nuclei"]
+
+
+def test_pages_crawled_are_listed_per_scan(client):
+    owner, _, _, site, _ = verified_site(client, plan="pro")
+    scan_id = add(site, owner, "completed", {"zap": {"state": "ok", "pages": 12, "partial": "crawl_time_limit"}}, seconds=30)
+    with SessionLocal() as db:
+        row = next(r for r in scan_health.report(db)["crawls"] if r["scan_id"] == scan_id)
+    assert (row["pages"], row["partial"], row["finished"]) == (12, True, True)
