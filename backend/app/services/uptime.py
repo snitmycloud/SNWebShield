@@ -123,7 +123,7 @@ def _apply(db, website: Website, result: dict, now) -> dict:
             outcome["up_alert"] = bool(alerts.raise_alert(
                 db, website, "site_down_up", alerts.key_for("up", was_since.isoformat()), headline="Your website is back up",
                 what=f"Your website answers again. It was not answering for about {minutes} minute{'s' if minutes != 1 else ''}.",
-                do="Nothing. If you did not expect the outage, check your hosting provider's status page and your server logs.", now=now))
+                do="Nothing. If you did not expect the outage, check your hosting provider's status page and your server logs.", severity="info", now=now))
     elif ok is False:
         state.consecutive_failures = (state.consecutive_failures or 0) + 1
         if state.consecutive_failures >= settings.uptime_failures_before_alert and not state.is_down:
@@ -131,7 +131,7 @@ def _apply(db, website: Website, result: dict, now) -> dict:
             outcome["down_alert"] = bool(alerts.raise_alert(
                 db, website, "site_down_up", alerts.key_for("down", now.isoformat()), headline="Your website is down",
                 what=f"Your website did not answer {state.consecutive_failures} checks in a row.",
-                do="Check that your server is running and your domain still points to it. We will email you when it answers again.", now=now))
+                do="Check that your server is running and your domain still points to it. We will email you when it answers again.", severity="high", now=now))
     cert = result.get("cert")
     if cert and (state.cert_checked_at is None or now - as_utc(state.cert_checked_at) >= timedelta(hours=24)):
         try:
@@ -145,7 +145,7 @@ def _apply(db, website: Website, result: dict, now) -> dict:
                 outcome["cert_alert"] = bool(alerts.raise_alert(
                     db, website, "certificate_expiring", alerts.key_for("cert", state.cert_not_after.date()), headline="Your certificate ends soon" if days >= 0 else "Your certificate has ended",
                     what=f"The security certificate of your website {when}. After that, visitors see a warning instead of your site.",
-                    do="Renew the certificate with your hosting provider or certificate service (many renew automatically; check that this one does).", now=now))
+                    do="Renew the certificate with your hosting provider or certificate service (many renew automatically; check that this one does).", severity="high" if days < 0 else "medium", now=now))
         except (ValueError, KeyError, TypeError):
             pass
     return outcome

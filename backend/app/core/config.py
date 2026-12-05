@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     jwt_secret_key: SecretStr = SecretStr("")
     jwt_access_token_minutes: int = Field(default=20, ge=1, le=1440)   # no longer used (cookie sessions); kept so existing .env files still load
     mfa_encryption_key: SecretStr = SecretStr("")                    # MFA_ENCRYPTION_KEY: Fernet key for two-factor secrets; only in .env
+    webhook_encryption_key: SecretStr = SecretStr("")                # WEBHOOK_ENCRYPTION_KEY: Fernet key for webhook addresses and secrets; only in .env
     session_idle_minutes: int = Field(default=30, ge=5, le=240)      # signed out after this long without using the app
     session_max_hours: int = Field(default=12, ge=1, le=72)          # and after this long in any case
     jwt_issuer: str = "snwebshield-api"
@@ -139,7 +140,7 @@ class Settings(BaseSettings):
     gst_percent: float = Field(default=18.0, ge=0, le=40)
     billing_grace_days: int = Field(default=7, ge=0, le=30)          # after a failed payment: reminders on day 1, 4 and 7, then back to Free
     plan_choice_days: int = Field(default=7, ge=1, le=60)            # time to choose which websites stay active after the plan drops
-    billing_enabled: bool = False                       # BILLING_ENABLED: paid plans are OFF until the real Razorpay checkout has been verified
+    billing_enabled: bool = False                       # BILLING_ENABLED=false: no NEW checkouts or plan changes; cancel, reconcile and webhooks still work
     billing_reconcile_seconds: int = Field(default=300, ge=60, le=3600)
     billing_seller_name: str = "SNIT"
     billing_seller_address: str = "Dilsukhnagar, Hyderabad, Telangana, India"

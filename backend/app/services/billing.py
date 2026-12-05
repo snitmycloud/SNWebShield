@@ -248,7 +248,7 @@ BILLING_OFF_MESSAGE = "Paid plans are coming soon. You can keep using your curre
 
 
 def require_enabled() -> None:
-    """Every action that talks to Razorpay (checkout, check payment, cancel, change) is refused while BILLING_ENABLED is false."""
+    """BILLING_ENABLED=false blocks only NEW checkouts and plan changes. Cancelling, checking a payment, webhooks, the grace clean-up and the reconcile job still reach Razorpay."""
     if not settings.billing_enabled:
         raise HTTPException(503, {"code": "billing_off", "message": BILLING_OFF_MESSAGE})
 
@@ -493,7 +493,6 @@ def sync_from_razorpay(db, sub: Subscription, client: razorpay_client.Client, no
 
 def refresh_account(db, account: Admin, client: razorpay_client.Client | None = None) -> dict:
     """The browser says 'I paid': we only go and ask Razorpay."""
-    require_enabled()
     if not razorpay_client.configured():
         raise HTTPException(503, {"code": "payments_not_configured", "message": "Payments are not switched on yet."})
     client = client or razorpay_client.Client()
@@ -511,7 +510,6 @@ def refresh_account(db, account: Admin, client: razorpay_client.Client | None = 
 # ---- cancel and downgrade -------------------------------------------------------------------------------------------------------------------
 
 def cancel(db, account: Admin, client: razorpay_client.Client | None = None) -> Subscription:
-    require_enabled()
     sub = _current(db, account)
     if sub is None:
         raise HTTPException(409, {"code": "no_subscription", "message": "You have no paid plan to cancel."})
@@ -554,8 +552,6 @@ def change_plan(db, account: Admin, plan: str, interval: str, client: razorpay_c
 def handle_webhook(db, raw: bytes, signature: str | None, client: razorpay_client.Client | None = None, now: datetime | None = None) -> tuple[int, dict]:
     """The signature is checked BEFORE anything in the body is read. Each distinct event is applied once."""
     now = now or utc_now()
-    if not settings.billing_enabled:
-        return 503, {"status": "billing_off"}   # nothing is read or applied while billing is off
     if not razorpay_client.webhook_configured():
         return 503, {"status": "webhook_not_configured"}
     if not razorpay_client.verify_webhook_signature(raw, signature):
@@ -607,7 +603,7 @@ _last_reconcile = {"at": 0.0}
 def tick(db, now: datetime | None = None, *, client: razorpay_client.Client | None = None, reconcile: bool | None = None) -> dict:
     now = now or utc_now()
     result = {"reminders": 0, "ended": 0, "chosen": 0, "reconciled": 0, "errors": 0}
-    provider = (client or razorpay_client.Client()) if settings.billing_enabled and razorpay_client.configured() else None
+    provider = (client or razorpay_client.Client()) if razorpay_client.configured() else None
     for sub in list(db.scalars(select(Subscription).where(Subscription.grace_until.is_not(None), Subscription.status.in_(ENTITLING)))):
         account = db.get(Admin, sub.account_id)
         until = as_utc(sub.grace_until)
@@ -657,7 +653,7 @@ def tick(db, now: datetime | None = None, *, client: razorpay_client.Client | No
             choose_active(db, account, None, automatic=True)
             result["chosen"] += 1
     due = reconcile if reconcile is not None else (time.monotonic() - _last_reconcile["at"] >= settings.billing_reconcile_seconds)
-    if due and settings.billing_enabled and razorpay_client.configured():   # the reconcile job never runs while billing is off
+    if due and razorpay_client.configured():   # also while billing is off: existing subscriptions are still followed and cancelled
         _last_reconcile["at"] = time.monotonic()
         client = client or razorpay_client.Client()
         _cancel_pending(db, client)

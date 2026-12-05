@@ -107,15 +107,20 @@ def test_a_late_charge_is_flagged_for_review_and_never_restores_the_plan(client,
     assert any(e.detail["payment"] == f"late_{account_id}" for e in events("refund_reviewed"))
 
 
-def test_with_billing_off_the_cancellation_waits_until_it_is_on_again(client, rz, monkeypatch):
+def test_with_billing_off_the_cancellation_still_reaches_razorpay(client, rz, monkeypatch):
     account_id, _, _, sid, _ = paid_pro(client, rz)
     fail_payment(client, rz, sid)
     monkeypatch.setattr(settings, "billing_enabled", False)
     tick(utc_now() + LATER)
-    assert account_plan(account_id) == "free" and not cancels(rz, sid)
-    monkeypatch.setattr(settings, "billing_enabled", True)
-    tick(utc_now() + LATER, reconcile=True)
-    assert len(cancels(rz, sid)) == 1
+    assert account_plan(account_id) == "free" and len(cancels(rz, sid)) == 1
+
+
+def test_with_billing_off_a_customer_can_still_check_and_cancel(client, rz, monkeypatch):
+    _, _, h, sid, _ = paid_pro(client, rz)
+    monkeypatch.setattr(settings, "billing_enabled", False)
+    assert client.post("/api/v1/billing/refresh", headers=h, json={}).status_code == 200
+    assert client.post("/api/v1/billing/cancel", headers=h, json={}).status_code == 200
+    assert [c for c in rz.calls if c[1] == f"/subscriptions/{sid}/cancel" and c[2]["cancel_at_cycle_end"]]
 
 
 def age(sid, hours):

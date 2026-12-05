@@ -22,6 +22,7 @@ os.environ["MONITOR_DOMAIN_ALLOWLIST"] = ""   # the development .env limits the 
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["JWT_SECRET_KEY"] = "test-only-secret-key-not-for-any-real-environment-123456789"
 os.environ["MFA_ENCRYPTION_KEY"] = "dGVzdC1vbmx5LWtleS1ub3QtZm9yLWFueS1yZWFsLWU="   # test-only Fernet key
+os.environ["WEBHOOK_ENCRYPTION_KEY"] = "dGVzdC1vbmx5LXdlYmhvb2sta2V5LW5vdC1yZWFsISE="   # test-only Fernet key
 
 import httpx  # noqa: E402
 

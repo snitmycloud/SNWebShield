@@ -18,8 +18,9 @@ from app.core.time import utc_now
 from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.session import AccountSession
-from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, CodeLogin, EmailOnly, MfaCode, MfaPassword, ResetPassword, SessionRead, SignUp, TokenOnly
-from app.services import accounts, auth_audit, limits, mfa, plans, sessions
+from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, CodeLogin, EmailOnly, MfaCode, MfaPassword, Reconfirm, ResetPassword, SessionRead, SignUp, TokenOnly
+from app.services import accounts, auth_audit, limits, mfa, plans, reconfirm, sessions
+from app.services import job_engine as engine
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -165,6 +166,35 @@ def _confirm(db, admin: Admin, request: Request, payload: MfaPassword, *, code_n
     if method == "backup":
         auth_audit.record(db, "mfa_backup_used", admin.email, ip, admin_id=admin.id, detail={"codes_left": mfa.backup_codes_left(db, admin.id)})
     return method
+
+
+@router.post("/reconfirm")
+def confirm_again(payload: Reconfirm, request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """Needed before webhook changes. With two-factor on it takes a code (the password alone is not enough), otherwise the password."""
+    admin, row = session
+    ip = auth_audit.client_ip(request)
+    _throttle(db, admin.email, ip)
+    how = reconfirm.method(db, admin.id)
+    used = None
+    if how == "code":
+        try:
+            used = mfa.check_code(db, admin.id, payload.code.replace(" ", ""))
+        except mfa.KeyProblem as error:
+            raise _key_problem(db, error) from error
+        ok = used is not None
+    else:
+        ok = bool(payload.password) and verify_password(payload.password, admin.password_hash)
+    if not ok:
+        db.rollback()
+        auth_audit.record(db, "mfa_failure", admin.email, ip, admin_id=admin.id, reason="reconfirm")
+        db.commit()
+        raise HTTPException(status_code=400, detail={"code": "reconfirm_failed", "method": how,
+                                                     "message": "That code is not right." if how == "code" else "Your password is not right."})
+    if used == "backup":
+        auth_audit.record(db, "mfa_backup_used", admin.email, ip, admin_id=admin.id, detail={"codes_left": mfa.backup_codes_left(db, admin.id)})
+    engine.event(db, reconfirm.ACTION, actor_id=admin.id, detail={"session": row.id, "method": used or "password"})
+    db.commit()
+    return {"valid_minutes": reconfirm.VALID_MINUTES}
 
 
 @router.get("/mfa")

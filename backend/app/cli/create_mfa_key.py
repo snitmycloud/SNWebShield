@@ -15,15 +15,15 @@ ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 NAME = "MFA_ENCRYPTION_KEY"
 
 
-def create(path: Path) -> bool:
+def create(path: Path, name: str = NAME) -> bool:
     """Add the key to `path`. False (nothing changed) when a value is already there."""
     text = path.read_bytes() if path.exists() else b""
     newline = b"\r\n" if b"\r\n" in text else b"\n"
     lines = text.splitlines(keepends=True)
-    index = next((i for i, line in enumerate(lines) if line.lstrip(b"\xef\xbb\xbf ").startswith(NAME.encode() + b"=")), None)
+    index = next((i for i, line in enumerate(lines) if line.lstrip(b"\xef\xbb\xbf ").startswith(name.encode() + b"=")), None)
     if index is not None and lines[index].split(b"=", 1)[1].strip():
         return False
-    entry = NAME.encode() + b"=" + Fernet.generate_key() + newline
+    entry = name.encode() + b"=" + Fernet.generate_key() + newline
     if index is not None:
         lines[index] = entry
     else:

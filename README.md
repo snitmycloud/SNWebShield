@@ -198,6 +198,7 @@ Restart the API and the workers after changing `.env` or upgrading. Keep everyth
 | `DATABASE_URL` | SQLite file by default (`sqlite:///./snwebshield_dev.db`) |
 | `JWT_SECRET_KEY` | Required, random, at least 32 bytes: the server secret that signs the CSRF values (old name kept). `JWT_ACCESS_TOKEN_MINUTES`, `JWT_ISSUER`, `JWT_AUDIENCE` are no longer used |
 | `SESSION_IDLE_MINUTES` (30), `SESSION_MAX_HOURS` (12) | Sign-in sessions end after this long without using the app, and after this long in any case |
+| `WEBHOOK_ENCRYPTION_KEY` | Encrypts webhook addresses and signing secrets (Business plan: Slack and generic webhooks). Create with `python -m app.cli.create_webhook_key`. Without it nothing is added or sent. See `docs/RUNBOOK.md` |
 | `MFA_ENCRYPTION_KEY` | Encrypts two-factor authenticator secrets. Create it with `python -m app.cli.create_mfa_key` (never shown), then restart. Required for staff accounts, which must use two-factor sign-in; customers may turn it on in Settings. Backup, loss and reset: `docs/RUNBOOK.md` |
 | `ENVIRONMENT` (`development` default, or `production`) | In production: development-only tools (accuracy benchmark, CVE audit, ground truth import) refuse to run, lab mode is refused, debug output is off (no `/docs`, `/redoc` or `/openapi.json`, quieter logs) and cookies are secure-only. Any other value stops the start-up |
 | `CORS_ORIGINS` | Comma-separated frontend origins (`http://localhost:5173,...`); `*` is rejected |
@@ -245,7 +246,7 @@ On 2026-11-27 the earlier analyst-led pipeline (clients, authorisation evidence,
 
 Full description, `.env` keys and webhook setup: `docs/PAYMENTS.md`. Summary: prices only from `plans.json` (+ `GST_MODE`); upgrade applies as soon as Razorpay confirms (webhook, reconcile job or the Check payment button, never the browser); downgrade and cancel at the end of the paid period; a failed payment gives a 7-day grace with emails on day 1, 4, 7 then Free; websites above the plan limit become read-only (never deleted; the owner chooses which 5 stay active within 7 days, else the 5 oldest); numbered invoices and receipt emails; Admin > Subscriptions. Migration `0023_payments`. Check the setup: `python -m app.cli.razorpay_check [--create]`. Screenshots: `docs/proof/phase7/`.
 
-**Billing is OFF by default (`BILLING_ENABLED=false`)** until the real Razorpay checkout has been verified: Upgrade shows "Paid plans coming soon", billing routes and the webhook refuse, the reconcile job does not run; plans and limits from `plans.json` still apply and admins can change a plan by hand. See `docs/PAYMENTS.md`.
+**Billing is OFF by default (`BILLING_ENABLED=false`)** until the real Razorpay checkout has been verified: Upgrade shows "Paid plans coming soon" and new checkouts and plan changes are refused (cancel, webhook, grace clean-up and reconcile still reach Razorpay); plans and limits from `plans.json` still apply and admins can change a plan by hand. See `docs/PAYMENTS.md`.
 
 ## Accuracy benchmark (feat/accuracy-benchmark)
 

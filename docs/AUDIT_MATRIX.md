@@ -835,7 +835,7 @@ Open items: the legal text is a draft and needs a lawyer; domain, registration n
 
 Not done / open: real Razorpay test-mode run needs the keys in backend/.env (tests use a fake transport); webhook needs a public address (reconcile covers it meanwhile); refunds policy text is a placeholder; Slack webhook alerts for Business are not built.
 
-**Real Razorpay checkout not yet verified. Billing stays off until it is.** `BILLING_ENABLED` defaults to false. While it is false: the Upgrade buttons say "Paid plans coming soon"; checkout, check payment, cancel, change plan, the webhook and the admin refresh all refuse with a plain message and never contact Razorpay; the reconcile job does not run. Plans and limits from `plans.json` still apply (an admin can change a user's plan by hand; the 7-day choice of which websites stay active still works). Tests: `tests/test_billing_off.py`, `billing.test.js`. To switch it on after a successful real checkout: set `BILLING_ENABLED=true` in `backend/.env` and restart.
+**Real Razorpay checkout not yet verified. Billing stays off until it is.** `BILLING_ENABLED` defaults to false. While it is false: the Upgrade buttons say "Paid plans coming soon"; new checkouts and plan changes are refused with a plain message. Cancel, check payment, the signed webhook, the admin refresh, the grace clean-up and the reconcile job still reach Razorpay (changed 5 Dec 2026). Plans and limits from `plans.json` still apply (an admin can change a user's plan by hand; the 7-day choice of which websites stay active still works). Tests: `tests/test_billing_off.py`, `billing.test.js`. To switch it on after a successful real checkout: set `BILLING_ENABLED=true` in `backend/.env` and restart.
 
 ## Accuracy benchmark (public test targets)
 
@@ -1063,3 +1063,15 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Grace or approval wait over: subscription cancelled at Razorpay (retried); late charge flagged for admin refund review, never refunded or restored automatically. No migration (state read from audit events).
 - Fixed: stale "A payment is being confirmed" (1 hour); an abandoned checkout that expired could move an account on that plan to Free.
 - Tests: `test_billing_grace_end.py` (fake Razorpay answers). Not tried against real Razorpay: the card test and change/cancel screens are postponed.
+
+- Late charge after cancellation: flagged for admin refund review, no automatic refund. **Confirm with CA how late charges are recorded and refunded.**
+
+## Webhooks (feat/webhooks, application track batch 2 step 3, 6 Dec 2026; awaiting owner's OK)
+- Business plan: up to 3 Slack or generic webhooks, each with its own alert types (email switches play no part). Payload: event, website, title, link, time; no finding details.
+- Addresses: https on 443, DNS names only; resolved before every attempt, public addresses only, connection pinned to that address, certificate checked against the name, no redirects, reply body never read, cut off after 10 s.
+- Generic webhooks signed with HMAC-SHA256 over timestamp and body; secret shown once. Address and secret encrypted with `WEBHOOK_ENCRYPTION_KEY`.
+- Retries after 1 min, 5 min, 30 min, 2 h, 12 h (monitor role); 30-day delivery log; test button 5 a day.
+- Audit: `webhook_added`, `webhook_changed`, `webhook_removed`, `webhook_test_sent`. Migration 0034 (two new tables).
+- Tests: `test_webhooks.py`, `test_migrations.py`, `webhooks.test.js`. Not yet tried against a real Slack workspace.
+- Payload includes the severity (still no finding details). Findings use their own severity (the worst one in a group); other alerts: site down high, back up info, certificate ending medium (ended high), new open port medium, ownership lost medium, test info.
+- Adding, editing or deleting a webhook and replacing its signing secret need a re-confirmation (`POST /auth/reconfirm`): a two-factor code when that is on, otherwise the password. Valid 10 minutes, for that session only. Wrong answers count towards the lockout. Audit: `reconfirmed`, `mfa_failure` (reason `reconfirm`), `webhook_secret_replaced`.

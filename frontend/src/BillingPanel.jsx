@@ -70,7 +70,7 @@ export default function BillingPanel({ onChanged }) {
           <button type="button" className={v.action === "upgrade" ? "primary-button" : "secondary-button"} disabled={v.disabled || Boolean(busy)}
             onClick={() => (v.action === "upgrade" ? upgrade(offer) : run("change", () => api.billingChange(offer.plan, interval)))}>{busy === "upgrade" && v.action === "upgrade" ? "Opening…" : v.label}</button></article>;
       })}</div>
-      {state.billing_enabled && <div className="sw-billing-actions">
+      {(state.billing_enabled || state.subscription) && <div className="sw-billing-actions">
         <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => run("refresh", async () => { const r = await api.billingRefresh(); setNote("Checked with the payment service."); return r; })}>Check payment</button>
         {paying && !state.subscription.cancel_at_period_end && <button type="button" className="secondary-button" disabled={Boolean(busy)}
           onClick={() => { if (window.confirm("Cancel your plan at the end of the paid period? You keep it until then, and nothing is deleted.")) run("cancel", () => api.billingCancel()); }}>Cancel plan</button>}
@@ -100,6 +100,6 @@ export function SubscriptionsPanel() {
           <td data-label="Account">{s.email}</td><td data-label="Plan">{r.plan}</td>
           <td data-label="Status"><span className={`sw-badge ${r.tone}`}><span />{s.status}</span>{r.note && <small> {r.note}</small>}</td>
           <td data-label="Period ends">{r.end}</td><td data-label="Last payment">{r.last}</td><td data-label="Invoices">{s.invoices}</td>
-          <td className="sw-row-actions"><button type="button" className="secondary-button" disabled={busy === s.id || !data.payments_ready || data.billing_enabled === false} onClick={() => refresh(s.id)}>Refresh from Razorpay</button></td></tr>; })}</tbody></table></div>
+          <td className="sw-row-actions"><button type="button" className="secondary-button" disabled={busy === s.id || data.mode === "none"} onClick={() => refresh(s.id)}>Refresh from Razorpay</button></td></tr>; })}</tbody></table></div>
   </section>;
 }
