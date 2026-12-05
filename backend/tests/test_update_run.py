@@ -4,6 +4,7 @@ import os
 import shutil
 import sqlite3
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -63,6 +64,7 @@ function Test-AppHealthy { $global:health++; Note "health"; -not ("@MODE@" -eq "
 $global:builds = 0
 function Invoke-Build { $global:builds++; Note "build"; if (("@MODE@" -eq "build-fails" -and $global:builds -eq 1) -or "@MODE@" -eq "way-back-fails") { throw "npm run build failed." } }
 function Invoke-Checkout($commit) { Note "checkout $commit" }
+function Get-FreeBytes { if ("@MODE@" -eq "disk-full") { 1.5GB } else { 50GB } }
 function Invoke-BackendPython([string[]]$arguments) {
   if ($arguments -contains "--path") { return "@DATABASE@" }
   if ($arguments -contains "backup") { Note "backup"; if ("@MODE@" -eq "backup-fails") { throw "backup failed" }; return "C:\backups\saved.db" }
@@ -70,7 +72,7 @@ function Invoke-BackendPython([string[]]$arguments) {
   Note "migrate"
   if ("@MODE@" -eq "migration-fails") { throw "alembic failed" }
 }
-& "@SCRIPT@" -RunFolder "@RUN@" -Ref "main"
+& "@SCRIPT@" -RunFolder "@RUN@" -Ref "main" -BackupFolder "@BACKUPS@"
 """
 
 
@@ -84,7 +86,7 @@ def run(tmp_path, mode):
     head = subprocess.run(git + ["rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     log.write_text("", encoding="ascii")
     text = HARNESS
-    for key, value in (("@LOG@", log), ("@MODE@", mode), ("@SCRIPT@", SCRIPT), ("@RUN@", repo), ("@DATABASE@", database)):
+    for key, value in (("@LOG@", log), ("@MODE@", mode), ("@SCRIPT@", SCRIPT), ("@RUN@", repo), ("@DATABASE@", database), ("@BACKUPS@", tmp_path / "backups")):
         text = text.replace(key, str(value))
     harness = tmp_path / "harness.ps1"
     harness.write_text(text, encoding="ascii")
@@ -130,3 +132,56 @@ def test_nothing_changes_when_the_app_cannot_be_stopped_or_backed_up(tmp_path, m
 def test_if_the_way_back_fails_too_the_app_is_not_started_and_the_backup_is_named(tmp_path):
     done, calls, said = run(tmp_path, "way-back-fails")
     assert done.returncode != 0 and "SO DID THE WAY BACK" in said and "saved.db" in said.replace(" ", "") and "start" not in calls
+
+
+def old_backups(folder):
+    """13 recent backups (number 0 newest), one 40 days old, and files the script must never touch."""
+    folder.mkdir()
+    now = time.time()
+    names = [f"snwebshield-before-{'copy' if i % 5 == 0 else 'update'}-202612{20 - i:02d}T101010000000Z.db" for i in range(13)]
+    for i, name in enumerate(names):
+        (folder / name).write_text("x")
+        os.utime(folder / name, (now - i * 3600, now - i * 3600))
+    other = ["snwebshield-before-auth-correctness-20261101T101010000000Z.db", "snwebshield-before-update-mine.db", "notes.txt"]
+    for name in other + ["snwebshield-before-update-20261101T101010000000Z.db"]:
+        (folder / name).write_text("x")
+        os.utime(folder / name, (now - 40 * 86400, now - 40 * 86400))
+    return names, other
+
+
+def left(folder):
+    return {p.name for p in folder.iterdir()}
+
+
+@windows
+def test_a_good_update_keeps_the_newest_ten_backups_and_leaves_other_files_alone(tmp_path):
+    names, other = old_backups(tmp_path / "backups")
+    done, _, said = run(tmp_path, "ok")
+    assert done.returncode == 0 and "Old backups removed: 4" in said, said
+    assert left(tmp_path / "backups") == set(names[:10]) | set(other)
+
+
+@windows
+def test_a_backup_older_than_30_days_goes_even_when_there_are_fewer_than_ten(tmp_path):
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    for name, days in (("snwebshield-before-update-20261201T1Z.db", 1), ("snwebshield-before-update-20261001T1Z.db", 31)):
+        (folder / name).write_text("x")
+        os.utime(folder / name, (time.time() - days * 86400,) * 2)
+    done, _, said = run(tmp_path, "ok")
+    assert done.returncode == 0 and left(folder) == {"snwebshield-before-update-20261201T1Z.db"}, said
+
+
+@windows
+@pytest.mark.parametrize("mode", ["unhealthy", "build-fails", "backup-fails", "disk-full"])
+def test_nothing_is_removed_unless_the_update_succeeded(tmp_path, mode):
+    old_backups(tmp_path / "backups")
+    before = left(tmp_path / "backups")
+    done, _, _ = run(tmp_path, mode)
+    assert done.returncode != 0 and left(tmp_path / "backups") == before
+
+
+@windows
+def test_with_less_than_2_gb_free_it_does_not_even_stop_the_app(tmp_path):
+    done, calls, said = run(tmp_path, "disk-full")
+    assert done.returncode != 0 and calls == [] and "NOTHING was changed" in said and "2 GB" in said

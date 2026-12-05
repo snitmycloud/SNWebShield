@@ -1119,3 +1119,8 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - A test fails when a new account or website table is neither exported nor left out on purpose. The retired staff client and assessment records are not part of it.
 - The ZIP is not encrypted and lists the websites' weaknesses.
 - Tests: `test_data_export.py`.
+
+## update-run.ps1 backup cleanup (feat/backup-cleanup, 5 Dec 2026)
+- Refuses to start, before stopping the app, with less than 2 GB free on the system drive.
+- After a successful update only: of `snwebshield-before-update-*.db` and `snwebshield-before-copy-*.db`, keeps the newest 10 and deletes any older than 30 days. Never the backup just made, never other files.
+- Tests: `test_update_run.py`.
