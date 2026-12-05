@@ -74,3 +74,34 @@ def test_an_empty_or_huge_dns_answer_is_refused(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: many)
     with pytest.raises(ip_policy.Blocked):
         ip_policy.resolve_public("synthetic.example", 443)
+
+
+# 8.8.8.8 wrapped in the NAT64 prefix is 64:ff9b::808:808.
+def test_a_nat64_wrapper_of_a_public_answer_is_ignored_and_never_returned(monkeypatch):
+    for records in (dns("8.8.8.8") + dns("64:ff9b::808:808"), dns("64:ff9b::808:808") + dns("8.8.8.8")):
+        monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: records)
+        assert ip_policy.resolve_public("synthetic.example", 443) == ["8.8.8.8"]
+
+
+@pytest.mark.parametrize("answers, named", [
+    (["64:ff9b::808:808"], "64:ff9b::808:808"),                          # nothing to compare it with
+    (["8.8.4.4", "64:ff9b::808:808"], "64:ff9b::808:808"),               # wraps some other address
+    (["8.8.8.8", "64:ff9b::a00:1"], "64:ff9b::a00:1"),                   # hides a private address
+    (["8.8.8.8", "64:ff9b::a9fe:a9fe"], "64:ff9b::a9fe:a9fe"),           # hides the metadata address
+    (["10.0.0.1", "64:ff9b::a00:1"], "10.0.0.1"),                        # the wrapped address is private itself
+    (["8.8.8.8", "64:ff9b::808:808", "127.0.0.1"], "127.0.0.1"),         # another bad answer still refuses
+    (["8.8.8.8", "64:ff9b:1::808:808"], "64:ff9b:1::808:808"),           # a different translation prefix
+    (["8.8.8.8", "::ffff:8.8.8.8"], str(__import__("ipaddress").ip_address("::ffff:8.8.8.8"))),
+])
+def test_every_other_translated_or_private_answer_still_refuses(monkeypatch, answers, named):
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [record for ip in answers for record in dns(ip)])
+    with pytest.raises(ip_policy.Blocked) as refused:
+        ip_policy.resolve_public("synthetic.example", 443)
+    assert refused.value.address == named
+
+
+@pytest.mark.parametrize("address, words", [("127.0.0.1", "ad blocker"), ("0.0.0.0", "ad blocker"), ("192.168.1.10", "router"),
+                                            ("198.18.0.5", "VPN"), ("100.64.1.1", "VPN"), ("64:ff9b::a00:1", "NAT64"),
+                                            ("fe80::1", "local network"), ("203.0.113.9", "not on the public internet")])
+def test_the_likely_cause_is_in_plain_words(address, words):
+    assert words in ip_policy.likely_cause(address)

@@ -1106,3 +1106,9 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Still enforced: ownership and all safety rules, test-target scan and re-check limits, one scan at a time per website, `SCAN_MAX_CONCURRENT`, and 5 minutes between scans of the same website (counted from the last one asked for, of any kind).
 - Fixed: Remove webhook, Remove branding and Cancel email change used `DELETE`, which CORS refuses on purpose, so they failed in the browser. They are `POST` routes now; CORS is unchanged.
 - Tests: `test_dev_unlimited_scans.py`, `test_cors_methods.py`.
+## NAT64 answers and the refused-address message
+
+- Cause: a mobile-hotspot DNS server added a NAT64 address (`64:ff9b::/96`) next to the real IPv4 address, and the whole website was refused.
+- Rule change: such an answer is ignored (never contacted) only when the IPv4 address inside it is also an answer of the same lookup; that address is checked as before. Every other refused answer still refuses the whole host.
+- A refused scan now names the address found and the likely cause.
+- Tests: `test_ip_policy.py`, `test_scans.py`.
