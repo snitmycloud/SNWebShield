@@ -108,7 +108,17 @@ def admin_subscriptions(admin: Admin = Depends(require_platform_admin), db: Sess
                     "razorpay_subscription_id": sub.razorpay_subscription_id,
                     "last_payment": {"status": last.status, "amount_paise": last.amount_paise, "at": last.created_at.isoformat()} if last else None,
                     "invoices": count})
-    return {"subscriptions": out, "billing_enabled": settings.billing_enabled, "payments_ready": settings.billing_enabled and razorpay_client.configured(), "mode": razorpay_client.mode(), "webhook_ready": razorpay_client.webhook_configured()}
+    return {"subscriptions": out, "refund_reviews": billing.refund_reviews(db), "billing_enabled": settings.billing_enabled, "payments_ready": settings.billing_enabled and razorpay_client.configured(), "mode": razorpay_client.mode(), "webhook_ready": razorpay_client.webhook_configured()}
+
+
+@router.post("/admin/billing/refund-reviews/{payment_id}/reviewed")
+def refund_reviewed(payment_id: str, admin: Admin = Depends(require_platform_admin), db: Session = Depends(get_db)):
+    """Record that an administrator has decided about a late charge. Nothing is refunded here."""
+    if payment_id not in {r["payment"] for r in billing.refund_reviews(db)}:
+        raise HTTPException(404, "Nothing is waiting for review with that payment")
+    engine.event(db, "refund_reviewed", actor_id=admin.id, detail={"payment": payment_id})
+    db.commit()
+    return {"refund_reviews": billing.refund_reviews(db)}
 
 
 @router.post("/admin/subscriptions/{subscription_id}/refresh")

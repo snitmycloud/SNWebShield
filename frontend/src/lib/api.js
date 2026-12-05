@@ -251,6 +251,7 @@ export const api = {
   billingChange: (plan, interval) => jsonPost("/billing/change", { plan, interval }),
   billingActiveWebsites: ids => jsonPost("/billing/active-websites", { website_ids: ids }),
   adminSubscriptions: () => request("/admin/subscriptions"),
+  adminRefundReviewed: paymentId => jsonPost(`/admin/billing/refund-reviews/${encodeURIComponent(paymentId)}/reviewed`, {}),
   adminRefreshSubscription: id => jsonPost(`/admin/subscriptions/${encodeURIComponent(id)}/refresh`, {}),
   removeWebsite: (id, confirmDomain) => jsonPost(`/websites/${encodeURIComponent(id)}/remove`, { confirm_domain: confirmDomain }),
 

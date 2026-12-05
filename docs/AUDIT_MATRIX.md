@@ -1058,3 +1058,8 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Renewals above Rs 15,000: "Approve your renewal" in the app and by email, treated like the grace period until the payment arrives (audit `renewal_approval_needed`). Detected from Razorpay's answers; not testable in Razorpay test mode. No migration.
 - Checkout results in plain words: confirmed, failed, window closed, still waiting. Offers above the limit say so before checkout.
 - Billing stays OFF by default. Tests: `test_billing_approval.py`, `billing.test.js`. Real test-card run: not yet done.
+
+## Billing: cancel at Razorpay when the 7 days end (feat/billing-grace-cancel, batch 2 step 2 part, 6 Dec 2026)
+- Grace or approval wait over: subscription cancelled at Razorpay (retried); late charge flagged for admin refund review, never refunded or restored automatically. No migration (state read from audit events).
+- Fixed: stale "A payment is being confirmed" (1 hour); an abandoned checkout that expired could move an account on that plan to Free.
+- Tests: `test_billing_grace_end.py` (fake Razorpay answers). Not tried against real Razorpay: the card test and change/cancel screens are postponed.
