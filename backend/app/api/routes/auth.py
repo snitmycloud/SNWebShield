@@ -310,7 +310,7 @@ def ask_email_change(payload: EmailChangeRequest, request: Request, session: tup
     return email_change.view(db, admin.id)
 
 
-@router.delete("/email-change")
+@router.post("/email-change/cancel")
 def cancel_email_change(request: Request, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
     if email_change.clear(db, account.id):
         auth_audit.record(db, "email_change_cancelled", account.email, auth_audit.client_ip(request), admin_id=account.id, reason="in_settings")
