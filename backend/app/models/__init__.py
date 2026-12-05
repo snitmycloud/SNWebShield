@@ -28,3 +28,4 @@ from app.models.security import AuthEvent, ClosureReopening, RevokedToken
 from app.models.session import AccountSession
 from app.models.mfa import AccountMfa, LoginChallenge, MfaBackupCode
 from app.models.webhook import AlertWebhook, AlertWebhookDelivery
+from app.models.branding import ReportBranding
