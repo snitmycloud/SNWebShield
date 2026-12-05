@@ -87,10 +87,13 @@ export function SubscriptionsPanel() {
   const load = useCallback(() => api.adminSubscriptions().then(d => { setData(d); setError(""); }).catch(e => setError(e.message)), []);
   useEffect(() => { load(); }, [load]);
   const refresh = async id => { setBusy(id); try { await api.adminRefreshSubscription(id); await load(); } catch (e) { setError(e.message); } finally { setBusy(0); } };
+  const reviewed = async payment => { try { await api.adminRefundReviewed(payment); await load(); } catch (e) { setError(e.message); } };
   return <section className="panel table-panel sw-subscriptions" data-testid="subscriptions-panel">
     <h3 style={{ padding: "12px 16px 0" }}><CreditCard size={15} /> Subscriptions</h3>
     {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
     {data && <p className="sw-muted" style={{ padding: "0 16px" }}>Billing: {data.billing_enabled === false ? "OFF (BILLING_ENABLED=false)" : "on"}. Razorpay: {data.mode === "none" ? "not configured" : `${data.mode} mode`}. Webhook secret: {data.webhook_ready ? "set" : "not set"}.</p>}
+    {data?.refund_reviews?.length > 0 && <div className="sw-limit" role="alert" data-testid="refund-reviews"><span><b>Late charges waiting for a refund review.</b> Nothing was refunded automatically.
+      <ul>{data.refund_reviews.map(r => <li key={r.payment}>Account {r.account_id}: {paiseToText(r.amount_paise)} ({r.payment}) <button type="button" className="secondary-button" onClick={() => reviewed(r.payment)}>Mark reviewed</button></li>)}</ul></span></div>}
     <div className="table-scroll"><table className="sw-stack"><thead><tr><th>Account</th><th>Plan</th><th>Status</th><th>Period ends</th><th>Last payment</th><th>Invoices</th><th /></tr></thead>
       <tbody>{!data ? <tr><td colSpan={7}><div className="loading-rows"><div /><div /></div></td></tr> : data.subscriptions.length === 0 ? <tr><td colSpan={7}>No subscriptions yet.</td></tr>
         : data.subscriptions.map(s => { const r = subscriptionRow(s); return <tr key={s.id}>

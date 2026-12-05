@@ -6,6 +6,8 @@ Rules this module enforces:
   A webhook is verified (HMAC) before anything is read; it is then confirmed against Razorpay when keys are set, and each event is applied once.
 * A paid plan applies the moment Razorpay says the subscription is active. A failed payment starts a grace period (reminders on days 1, 4 and 7);
   when it ends, or the paid period ends after a cancellation, the account returns to Free.
+* When a grace period (or the wait for an approval) runs out, the subscription is also CANCELLED at Razorpay (retried until it is). A charge
+  that still arrives never brings the plan back: it is recorded and flagged for an administrator to decide about a refund (never automatic).
 * Nothing is ever deleted. Websites above the Free limit become READ-ONLY (history kept; no new scans, uptime checks or alerts); the owner
   chooses which stay active, and if they do not choose in 7 days the oldest ones stay active.
 Everything here is audited (job_engine.event) and never records keys or card data.
@@ -23,6 +25,7 @@ from app.core.config import settings
 from app.core.time import as_utc, utc_now
 from app.models.admin import Admin
 from app.models.billing import BillingPlan, Invoice, Payment, Subscription, WebhookEvent
+from app.models.jobs import ExecutionEvent
 from app.models.website import Website
 from app.services import job_engine as engine
 from app.services import mailer, plans, razorpay_client
@@ -33,6 +36,9 @@ ENTITLING = ("active", "pending", "halted")        # statuses that keep a paid p
 OPEN = ("created", "authenticated", "active", "pending", "halted")
 REMINDER_DAYS = (1, 4, 7)
 TOTAL_COUNT = {"monthly": 120, "yearly": 10}       # Razorpay needs a number of billing cycles
+UNPAID_SHOWN_HOURS = 1          # an unfinished checkout is shown as "being confirmed" only this long
+LATE_CHARGE_WATCH_DAYS = 14     # how long a subscription ended by the grace period is still checked for a late charge
+OVER = ("cancelled", "completed", "expired")       # Razorpay statuses after which nothing more is charged
 
 
 # ---- prices (plans.json only) --------------------------------------------------------------------------------------------------------------
@@ -78,6 +84,61 @@ def offers() -> list[dict]:
         out.append({"plan": name, "label": plan["label"], "max_websites": plan["max_websites"], "monthly": price["monthly"], "yearly": price["yearly"],
                     "months_free": months_free, "charge_monthly_paise": charge_paise(name, "monthly"), "charge_yearly_paise": charge_paise(name, "yearly")})
     return out
+
+
+# ---- ending at Razorpay, and money that arrives afterwards --------------------------------------------------------------------------------------
+# No new columns: both are read from the audit events.
+
+def _event_subs(db, action: str) -> set[str]:
+    return {str((d or {}).get("subscription")) for d in db.scalars(select(ExecutionEvent.detail).where(ExecutionEvent.action == action))}
+
+
+def ended_by_grace(db, sub: Subscription) -> bool:
+    return sub.razorpay_subscription_id in _event_subs(db, "provider_cancel_needed")
+
+
+def cancel_at_provider(db, sub: Subscription, client) -> bool:
+    """Cancel at once at Razorpay. False (recorded, tried again later) when it could not be confirmed."""
+    sid = sub.razorpay_subscription_id
+    try:
+        client.cancel_subscription(sid, at_cycle_end=False)
+    except razorpay_client.RazorpayError as error:
+        try:
+            already = client.fetch_subscription(sid).get("status") in OVER
+        except razorpay_client.RazorpayError:
+            already = False
+        if not already:
+            engine.event(db, "provider_cancel_failed", actor_id=sub.account_id, detail={"subscription": sid, "code": error.code})
+            return False
+    engine.event(db, "provider_subscription_cancelled", actor_id=sub.account_id, detail={"subscription": sid})
+    db.flush()
+    return True
+
+
+def flag_for_refund_review(db, sub: Subscription, payment: Payment) -> None:
+    detail = {"subscription": sub.razorpay_subscription_id, "payment": payment.razorpay_payment_id, "amount_paise": payment.amount_paise, "account_id": sub.account_id}
+    engine.event(db, "refund_review_needed", actor_id=sub.account_id, detail=detail)
+    body = ("Hello,\n\nA charge arrived for a subscription that had already ended because its payment was not approved or made in time.\n\n"
+            f"Account number: {sub.account_id}\nAmount: {_money(payment.amount_paise)}\nRazorpay payment: {payment.razorpay_payment_id}\n\n"
+            "Nothing was refunded automatically and the plan was not switched back on. What to do: open Admin > Subscriptions, decide about a refund "
+            "in the Razorpay Dashboard, then mark it reviewed.\n\nSNwebshield")
+    for admin in db.scalars(select(Admin).where(Admin.role == "admin", Admin.is_active.is_(True))):
+        _mail(db, admin, "[SNwebshield] A late charge needs a refund review", body, "refund_review")
+
+
+def refund_reviews(db) -> list[dict]:
+    """The charges still waiting for an administrator, oldest first."""
+    done = {str((d or {}).get("payment")) for d in db.scalars(select(ExecutionEvent.detail).where(ExecutionEvent.action == "refund_reviewed"))}
+    rows = db.execute(select(ExecutionEvent.detail, ExecutionEvent.occurred_at).where(ExecutionEvent.action == "refund_review_needed")
+                      .order_by(ExecutionEvent.occurred_at)).all()
+    return [{**d, "at": as_utc(at).isoformat()} for d, at in rows if str(d.get("payment")) not in done]
+
+
+def _cancel_pending(db, client) -> int:
+    waiting = _event_subs(db, "provider_cancel_needed") - _event_subs(db, "provider_subscription_cancelled")
+    if not waiting:
+        return 0
+    return sum(cancel_at_provider(db, sub, client) for sub in list(db.scalars(select(Subscription).where(Subscription.razorpay_subscription_id.in_(waiting)))))
 
 
 # ---- helpers --------------------------------------------------------------------------------------------------------------------------------
@@ -210,6 +271,7 @@ def start_checkout(db, account: Admin, plan: str, interval: str, client: razorpa
         except razorpay_client.RazorpayError:
             break
         if rz.get("status") == "created" and amount == _amount_of(db, rz.get("plan_id")):
+            old.created_at = now            # it is being tried again now
             engine.event(db, "checkout_resumed", actor_id=account.id, detail={"plan": plan, "interval": interval, "subscription": old.razorpay_subscription_id})
             return {"subscription_id": old.razorpay_subscription_id, "key_id": razorpay_client.public_key(), "amount_paise": amount, "plan": plan, "interval": interval,
                     "name": "SNwebshield", "description": f"{_label(plan)} plan, {interval}", "email": account.email, "mode": razorpay_client.mode()}
@@ -317,6 +379,8 @@ def apply_subscription(db, rz: dict, client=None, now: datetime | None = None) -
     sub = db.scalar(select(Subscription).where(Subscription.razorpay_subscription_id == str(rz.get("id", ""))))
     if sub is None or sub.status == "replaced":
         return None
+    if sub.ended_at is not None and ended_by_grace(db, sub):
+        return sub      # over for good: a late approval or retry never switches the plan back on
     account = db.get(Admin, sub.account_id)
     if account is None:
         return None
@@ -352,8 +416,10 @@ def apply_subscription(db, rz: dict, client=None, now: datetime | None = None) -
         still_paid = sub.cancel_at_period_end and sub.current_period_end and as_utc(sub.current_period_end) > now and previous in ENTITLING
         if still_paid:
             sub.status = previous   # a cancellation at the end of the period: the plan runs to the end of what was paid
-        elif previous in ENTITLING or previous in ("created", "authenticated"):
+        elif previous in ENTITLING:
             end_subscription(db, sub, status, now)
+        elif previous in ("created", "authenticated"):
+            sub.status, sub.ended_at = status, now      # never paid: there is no plan to take away and nothing to tell the person
     elif status in ("created", "authenticated"):
         sub.status = status
     sub.updated_at = now
@@ -376,7 +442,9 @@ def record_payment(db, sub: Subscription, payment_id: str, amount_paise: int, pa
     engine.event(db, "payment_recorded", actor_id=sub.account_id, detail={"payment": payment_id, "status": payment.status, "amount_paise": payment.amount_paise})
     if paid:
         sub.grace_until, sub.grace_reminders = None, None
-    if paid and account is not None:
+    if paid and sub.ended_at is not None and ended_by_grace(db, sub):
+        flag_for_refund_review(db, sub, payment)        # no invoice or "your plan is active" receipt: nothing was given for it
+    elif paid and account is not None:
         make_invoice(db, account, sub, payment, period, now)
     return payment
 
@@ -539,12 +607,25 @@ _last_reconcile = {"at": 0.0}
 def tick(db, now: datetime | None = None, *, client: razorpay_client.Client | None = None, reconcile: bool | None = None) -> dict:
     now = now or utc_now()
     result = {"reminders": 0, "ended": 0, "chosen": 0, "reconciled": 0, "errors": 0}
+    provider = (client or razorpay_client.Client()) if settings.billing_enabled and razorpay_client.configured() else None
     for sub in list(db.scalars(select(Subscription).where(Subscription.grace_until.is_not(None), Subscription.status.in_(ENTITLING)))):
         account = db.get(Admin, sub.account_id)
         until = as_utc(sub.grace_until)
         started = until - timedelta(days=settings.billing_grace_days)
         if now >= until:
+            if provider is not None:      # look once more first: a payment made at the last moment must not be missed
+                try:
+                    sync_from_razorpay(db, sub, provider, now)
+                except razorpay_client.RazorpayError:
+                    result["errors"] += 1
+                    continue              # cannot see: do not take the plan away or cancel on a guess; try again next time
+                if sub.grace_until is None or sub.status not in ENTITLING:
+                    continue
             end_subscription(db, sub, "expired", now)
+            engine.event(db, "provider_cancel_needed", actor_id=sub.account_id, detail={"subscription": sub.razorpay_subscription_id})
+            db.flush()
+            if provider is not None:
+                cancel_at_provider(db, sub, provider)
             result["ended"] += 1
             continue
         sent = list(sub.grace_reminders or [])
@@ -579,6 +660,14 @@ def tick(db, now: datetime | None = None, *, client: razorpay_client.Client | No
     if due and settings.billing_enabled and razorpay_client.configured():   # the reconcile job never runs while billing is off
         _last_reconcile["at"] = time.monotonic()
         client = client or razorpay_client.Client()
+        _cancel_pending(db, client)
+        late = _event_subs(db, "provider_cancel_needed")
+        watched = now - timedelta(days=LATE_CHARGE_WATCH_DAYS)
+        for sub in list(db.scalars(select(Subscription).where(Subscription.razorpay_subscription_id.in_(late), Subscription.ended_at >= watched))):
+            try:
+                sync_from_razorpay(db, sub, client, now)
+            except razorpay_client.RazorpayError:
+                result["errors"] += 1
         recent = now - timedelta(days=2)
         for sub in list(db.scalars(select(Subscription).where(Subscription.status.in_(OPEN)))):
             if sub.status in ("created", "authenticated") and as_utc(sub.created_at) < recent:
@@ -604,7 +693,9 @@ def sub_view(sub: Subscription | None) -> dict | None:
 
 
 def state(db, account: Admin) -> dict:
-    sub = _current(db, account) or db.scalar(select(Subscription).where(Subscription.account_id == account.id, Subscription.status.in_(("created", "authenticated"))).order_by(Subscription.id.desc()))
+    fresh = utc_now() - timedelta(hours=UNPAID_SHOWN_HOURS)     # older, or expired at Razorpay (its status is then "expired"): not shown
+    sub = _current(db, account) or db.scalar(select(Subscription).where(Subscription.account_id == account.id, Subscription.status.in_(("created", "authenticated")),
+                                                                        Subscription.created_at >= fresh).order_by(Subscription.id.desc()))
     plan = plans.get(account.plan)
     sites = _sites(db, account)
     over = len([s for s in sites if not s.read_only]) > plan["max_websites"]
