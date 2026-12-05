@@ -1093,3 +1093,10 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Migration 0036: new table `email_changes`; `auth_events` and `account_tokens` rebuilt to accept new values (all rows and append-only triggers kept). It also adds the event types for data download and account deletion.
 - Audit: `email_change_requested`, `email_change_confirmed`, `email_change_cancelled`, `email_changed` (addresses as SHA-256).
 - Tests: `test_email_change.py`, `test_migrations.py`, `email-change.test.js`.
+
+## Score trend across scoring changes, and certificate trust on slow servers (fix/trend-and-cert-trust, 5 Dec 2026)
+- The trend marks "Scoring updated", breaks the line there and never says up or down across it. Older scans are shown with the current formula, but they never recorded which server parts the hosting provider runs, and some findings were judged differently, so they cannot be fully recomputed.
+- The monitor tab reloads the trend when the running scan finishes.
+- Certificate trust: a failed or slow handshake is retried once after 1 s with an 8 s wait (was: at once with the same 2 s). The step data now records why (`reasons`). A failed check stays "could not check".
+- Cause on the 5 Dec scan: not recorded at the time. The same check against the same site afterwards was trusted in 0.2–0.3 s; the scan had marked the server as slow, so a timeout under load is the likely cause, not proven.
+- Tests: `test_tls_trust_retry.py`, `monitor.test.js`.

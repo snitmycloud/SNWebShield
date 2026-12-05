@@ -59,5 +59,7 @@ def trend(db, website_id: int, limit: int = 60) -> list[dict]:
         if scan is not None and (scan.result or {}).get("score_model") != scoring.MODEL:      # old model: shown with the current one (the stored row is not changed)
             now_summary = _score(db, scan, {})
             score, grade = now_summary["score"], now_summary["grade"]
-        out.append({"scan_id": row.scan_id, "at": as_utc(row.scored_at).isoformat(), "score": score, "grade": grade, "incomplete": row.incomplete, "counts": row.counts})
+        model = ((scan.result or {}).get("score_model") if scan is not None else None) or 1
+        # `model` lets the chart mark a change of scoring rules and never compare two scores across it
+        out.append({"model": model, "scan_id": row.scan_id, "at": as_utc(row.scored_at).isoformat(), "score": score, "grade": grade, "incomplete": row.incomplete, "counts": row.counts})
     return out

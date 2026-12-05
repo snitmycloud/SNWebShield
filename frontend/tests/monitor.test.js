@@ -84,3 +84,14 @@ test("admin price check: matching prices are fine; a mismatch or a check that co
   assert.deepEqual(bad.lines, ["pro monthly: page shows 500, plans.json says 550", "Currency: page USD, plans.json INR"]);
   for (const status of ["not_built", "unreadable"]) assert.equal(sitePriceView({ status, message: "m", differences: [] }).tone, "bad");
 });
+
+test("scores are never compared or joined across a change of scoring rules", () => {
+  const points = [{ score: 40, model: 1 }, { score: 36, model: 1 }, { score: 69, model: 2 }];
+  assert.match(trendSummary(points), /not compared/);
+  assert.doesNotMatch(trendSummary(points), /Score (up|down)/);
+  const geo = trendGeometry(points);
+  assert.equal(geo.marks.length, 1);
+  assert.ok(geo.marks[0] > geo.dots[1].x && geo.marks[0] < geo.dots[2].x);
+  assert.equal(geo.path.match(/M/g).length, 2);     // the line breaks at the change
+  assert.equal(trendSummary([...points, { score: 70, model: 2 }]), "Score up 1 point since the scan before.");
+});

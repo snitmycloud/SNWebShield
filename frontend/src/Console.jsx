@@ -322,7 +322,7 @@ function ScanTabs({ site, scan, plan, initialTab, autoPrint }) {
     {!running && <CoverageBox coverage={data.coverage} />}
     <div className="sw-tabs sw-site-tabs" role="tablist" aria-label="Website sections">{TABS.map(t =>
       <button key={t.id} role="tab" aria-selected={tab === t.id} data-testid={`tab-${t.id}`} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>{t.label}</button>)}</div>
-    {tab === "monitor" && <MonitorTab site={site} data={data} refreshKey={scan.id} />}
+    {tab === "monitor" && <MonitorTab site={site} data={data} refreshKey={`${scan.id}:${data.scan.status}`} />}
     {tab === "detect" && <DetectSections data={data} running={running} />}
     {tab === "vulnerabilities" && <><ChangesPanel site={site} scan={scan} data={data} /><FindingsPanel findings={data.findings || []} resolved={data.resolved_by_distro || []} result={data.scan.result || {}} running={running} site={site} onChanged={refresh} /></>}
     {tab === "report" && <ReportView site={site} data={data} plan={plan} scan={scan} autoPrint={autoPrint} />}
