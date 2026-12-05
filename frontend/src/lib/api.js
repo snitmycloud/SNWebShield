@@ -151,6 +151,20 @@ async function request(path, options = {}) {
   return binary ? response.blob() : payload;
 }
 
+// The logo is not part of the JSON: it is fetched with the session, as an image, and held in memory as a data address for the page.
+async function withLogo(view) {
+  if (!view.branding?.has_logo) return view;
+  const blob = await request("/branding/logo", { binary: true });
+  if (!["image/png", "image/jpeg"].includes(blob.type)) throw new Error("The saved logo could not be read.");
+  const logo = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("The saved logo could not be read."));
+    reader.readAsDataURL(blob);
+  });
+  return { ...view, branding: { ...view.branding, logo } };
+}
+
 const jsonPost = (path, data) =>
   request(path, {
     method: "POST",
@@ -230,6 +244,9 @@ export const api = {
   setAlertPreference: (type, enabled) => request(`/alerts/preferences/${encodeURIComponent(type)}`, { method: "PUT", body: JSON.stringify({ enabled }) }),
   sendTestAlert: () => jsonPost("/alerts/test", {}),
   reconfirm: ({ password = "", code = "" }) => jsonPost("/auth/reconfirm", { password, code }),
+  branding: async () => withLogo(await request("/branding")),
+  saveBranding: async (body) => withLogo(await request("/branding", { method: "PUT", body: JSON.stringify(body) })),
+  removeBranding: async () => withLogo(await request("/branding", { method: "DELETE" })),
   webhooks: () => request("/webhooks"),
   newWebhookSecret: (id) => jsonPost(`/webhooks/${Number(id)}/secret`, {}),
   addWebhook: (body) => jsonPost("/webhooks", body),

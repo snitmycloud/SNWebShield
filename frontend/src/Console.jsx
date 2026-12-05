@@ -17,6 +17,7 @@ import TwoFactorSettings from "./TwoFactor.jsx";
 import NotificationBell from "./NotificationBell.jsx";
 import Wizard from "./Wizard.jsx";
 import Webhooks from "./Webhooks.jsx";
+import ReportBranding from "./ReportBranding.jsx";
 import { readWizard, saveWizard, startWizard } from "./lib/wizard.js";
 import { limitText } from "./lib/limits.js";
 import ScoreDetails from "./ScoreDetails.jsx";
@@ -459,6 +460,7 @@ function SettingsView({ account, plan, alertFocus, onBillingChanged, onSignedOut
       <BillingPanel onChanged={onBillingChanged} />
       <AlertSettings focus={alertFocus} />
       <Webhooks />
+      <ReportBranding />
       <form className="panel sw-box" onSubmit={submit} aria-label="Change password"><h2>Change password</h2>
         <label className="form-field"><span>Current password</span><input type="password" value={current} onChange={e => setCurrent(e.target.value)} autoComplete="current-password" required /></label>
         <label className="form-field"><span>New password</span><input type="password" value={next} onChange={e => setNext(e.target.value)} autoComplete="new-password" required placeholder="At least 12 characters" /></label>

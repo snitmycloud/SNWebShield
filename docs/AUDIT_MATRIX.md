@@ -1075,3 +1075,12 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Tests: `test_webhooks.py`, `test_migrations.py`, `webhooks.test.js`. Not yet tried against a real Slack workspace.
 - Payload includes the severity (still no finding details). Findings use their own severity (the worst one in a group); other alerts: site down high, back up info, certificate ending medium (ended high), new open port medium, ownership lost medium, test info.
 - Adding, editing or deleting a webhook and replacing its signing secret need a re-confirmation (`POST /auth/reconfirm`): a two-factor code when that is on, otherwise the password. Valid 10 minutes, for that session only. Wrong answers count towards the lockout. Audit: `reconfirmed`, `mfa_failure` (reason `reconfirm`), `webhook_secret_replaced`.
+
+## White-label reports (feat/white-label, application track batch 2 step 4, 5 Dec 2026; awaiting owner's OK)
+- Business plan only, checked on the server (`/branding`). Company name, PNG or JPEG logo up to 200 KB and 16–2000 px a side, judged from the file's bytes; SVG and others refused. Migration 0035 (one new table, `report_branding`).
+- Branded report and PDF: customer name and logo, neutral source names, page title without SNwebshield; "Powered by SNwebshield" on by default and removable. The disclaimer and the Wordfence/MITRE notices always stay. Emails are unchanged.
+- Logo delivery: only `GET /branding/logo`, the signed-in account's own (no id in the address, 401 without a session). Content-Type is the stored validated type (PNG or JPEG, re-checked against the bytes), with `nosniff`, `default-src 'none'; sandbox`, attachment, no-store.
+- Metadata is stripped before storing (EXIF, XMP, comments, text and colour-profile chunks); anything after the image end refuses the file. Stripping EXIF also drops the rotation tag, so a photo used as a logo may appear rotated.
+- After a downgrade the branding is kept but not used, and can be removed. Audit: `branding_saved`, `branding_removed`.
+- Limits: the PDF is the browser's Save as PDF, so its "Headers and footers" option (page address) is the customer's to switch off. Finding text and evidence from checks (for example a test request containing "snwebshield") are not rewritten.
+- Tests: `test_branding.py`, `test_migrations.py`, `branding.test.js`. The printed page has not been checked by eye yet.
