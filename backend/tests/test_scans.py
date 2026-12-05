@@ -147,6 +147,15 @@ def test_refused_addresses_stop_the_scan(code):
     assert status == "refused" and scan.result["code"] == code and scan.resolved_ip is None and scan.message
 
 
+def test_a_refused_scan_names_the_address_and_the_likely_cause():
+    website_id, _ = verified_site()
+    def resolve(domain):
+        raise ip_policy.Blocked("private_or_reserved_address", "192.168.1.10")
+    status, scan = run(queue(website_id), resolve=resolve, verify=allow)
+    assert status == "refused" and scan.resolved_ip is None and scan.result["address"] == "192.168.1.10"
+    assert "resolved to 192.168.1.10" in scan.message and "Likely cause:" in scan.message and "router" in scan.message
+
+
 def test_lost_verification_refuses_and_pauses():
     website_id, _ = verified_site()
     def lost(db, website):

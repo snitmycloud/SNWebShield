@@ -2,6 +2,9 @@
 
 Refused: private, loopback, link-local, multicast, carrier-grade NAT, cloud-metadata and other special-purpose
 ranges, IPv4-mapped/translated IPv6, and this server's own addresses.
+
+One answer is ignored instead of refusing the host: a NAT64 address (64:ff9b::/96) that only wraps a public IPv4
+address the same lookup also returned. Some networks (mobile hotspots) add it. It is never contacted.
 """
 import ipaddress
 import socket
@@ -21,10 +24,40 @@ METADATA_ADDRESSES = frozenset(ipaddress.ip_address(a) for a in (
 ))
 
 
+NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
+LOOPBACK_OR_NULL = tuple(ipaddress.ip_network(n) for n in ("0.0.0.0/8", "127.0.0.0/8", "::/128", "::1/128"))
+HOME_OR_OFFICE = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+VPN_OR_PROXY = tuple(ipaddress.ip_network(n) for n in ("100.64.0.0/10", "198.18.0.0/15"))
+LINK_LOCAL = tuple(ipaddress.ip_network(n) for n in ("169.254.0.0/16", "fe80::/10"))
+
+
 class Blocked(ValueError):
-    def __init__(self, code: str):
+    def __init__(self, code: str, address: str | None = None):
         self.code = code
+        self.address = address   # the refused DNS answer, when there is one
         super().__init__(code)
+
+
+def likely_cause(address: str) -> str:
+    """Plain words for where a refused address usually comes from."""
+    ip = ipaddress.ip_address(address)
+    within = lambda networks: any(ip.version == n.version and ip in n for n in networks)
+    if within(LOOPBACK_OR_NULL):
+        return "a hosts-file entry, an ad blocker or a DNS filter is blocking the name, or the DNS record is wrong"
+    if within(HOME_OR_OFFICE):
+        return "a hosts-file entry, a router or office DNS server, or a DNS record that points inside a private network"
+    if within(VPN_OR_PROXY):
+        return "a VPN, proxy or filtering app, or your internet provider, is answering DNS with its own address"
+    if within((NAT64_PREFIX,)):
+        return "this network translates addresses (NAT64, common on mobile hotspots); try another network"
+    if within(LINK_LOCAL):
+        return "a network or DNS record that only works on the local network"
+    return "the DNS record, or the DNS server in use, gives an address that is not on the public internet"
+
+
+def _only_wraps(ip, answers) -> bool:
+    """True for a NAT64 address whose embedded IPv4 address is also one of this lookup's own answers."""
+    return ip.version == 6 and ip in NAT64_PREFIX and ipaddress.IPv4Address(ip.packed[-4:]) in answers
 
 
 def server_addresses() -> set:
@@ -60,18 +93,24 @@ def refusal_reason(ip, own=None) -> str | None:
 
 
 def resolve_public(host: str, port: int = 443) -> list[str]:
-    """Resolve once. Every answer must be allowed, otherwise the whole host is refused (no partial trust)."""
+    """Resolve once. Every answer must be allowed, otherwise the whole host is refused (no partial trust).
+
+    The one answer left out of the result (never contacted) is a NAT64 wrapper of another answer; the wrapped
+    address is checked like any other, so a private one still refuses the host."""
     try:
         records = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError, OSError) as error:
         raise Blocked("dns_lookup_failed") from error
     addresses = []
     own = server_addresses()
-    for *_, address in records:
-        ip = ipaddress.ip_address(address[0].split("%")[0])
+    answers = [ipaddress.ip_address(address[0].split("%")[0]) for *_, address in records]
+    ipv4 = {ip for ip in answers if ip.version == 4}
+    for ip in answers:
+        if _only_wraps(ip, ipv4):
+            continue   # its IPv4 address is in this loop too, and is checked there
         reason = refusal_reason(ip, own)
         if reason:
-            raise Blocked(reason)
+            raise Blocked(reason, str(ip))
         if str(ip) not in addresses:
             addresses.append(str(ip))
     if not addresses or len(addresses) > 32:

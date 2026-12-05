@@ -442,6 +442,19 @@ def _write_progress(scan_id, token, step, message) -> None:
             time.sleep(0.05 * (attempt + 1))
 
 
+def _address_detail(domain: str, blocked: ip_policy.Blocked) -> dict:
+    """For a refused address: a message naming it and its likely cause, and the address for the scan record."""
+    if not blocked.address:
+        return {}
+    cause = ip_policy.likely_cause(blocked.address)
+    what = {"cloud_metadata_address": "a cloud internal address", "server_own_address": "SNWebShield's own server"}.get(
+        blocked.code, "a private or reserved network address")
+    message = f"{domain} resolved to {blocked.address}, which is {what}, so it was not scanned."
+    if blocked.code == "private_or_reserved_address":
+        message += f" Likely cause: {cause}."
+    return {"message": message, "address": blocked.address}
+
+
 def _finish(db, scan_id, token, status, code, message=None, **extra):
     now = utc_now()
     changed = db.execute(update(Scan).where(Scan.id == scan_id, Scan.claim_token == token, Scan.status == "running")
@@ -683,7 +696,7 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
             try:
                 addresses = resolve(website.domain)
             except ip_policy.Blocked as blocked:
-                _finish(db, scan_id, token, "refused", blocked.code)
+                _finish(db, scan_id, token, "refused", blocked.code, **_address_detail(website.domain, blocked))
                 return "refused"
             if ":" in addresses[0]:   # only IPv6 addresses: not supported yet (clear message, nothing is contacted)
                 _finish(db, scan_id, token, "refused", "ipv6_only")

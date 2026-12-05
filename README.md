@@ -4,7 +4,7 @@
 
 SNWebShield is a self-service website security scanner for website owners. A user signs up, adds their websites, proves they own each one (DNS TXT record, uploaded file or homepage meta tag), and SNWebShield scans it automatically. The product spec and build phases are in [docs/SNWEBSHIELD_SPEC.md](docs/SNWEBSHIELD_SPEC.md).
 
-> Safety principle: domain ownership verification is the only approval step, and nothing is scanned without it. Ownership is re-checked before every scan, only the single public IP resolved at the start of a scan is contacted, private and cloud-internal addresses are refused, and a check that cannot finish is reported as "incomplete", never as "safe".
+> Safety principle: domain ownership verification is the only approval step, and nothing is scanned without it. Ownership is re-checked before every scan, only the single public IP resolved at the start of a scan is contacted, private and cloud-internal addresses are refused (a NAT64 address that only wraps the website's own public IPv4 answer is ignored, never contacted), and a check that cannot finish is reported as "incomplete", never as "safe".
 
 ### Phase 1 (self-service accounts and ownership): what changed
 
