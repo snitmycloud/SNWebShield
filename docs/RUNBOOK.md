@@ -39,3 +39,30 @@ The key encrypts the authenticator secrets in the database. Keep a copy **separa
 - A staff account must set it up again at its next sign-in.
 
 Confirm who is asking before you run it. If the request is unexpected, change that account's password as well.
+
+# Runbook: webhooks
+
+## Create the webhook encryption key (once)
+
+```powershell
+cd C:\SNWebShield-Run\backend
+.\.venv\Scripts\python.exe -m app.cli.create_webhook_key
+Stop-ScheduledTask -TaskName SNWebShield-Supervisor; Start-ScheduledTask -TaskName SNWebShield-Supervisor
+```
+
+It adds `WEBHOOK_ENCRYPTION_KEY` to `backend\.env` without showing it and never replaces an existing value. It is a different key from the two-factor key. Until it exists, webhooks cannot be added and nothing is sent; alerts already queued wait.
+
+## Back it up
+
+Keep a copy separately from the database and its backups. Whoever has both can read customers' webhook addresses and signing secrets.
+
+## If it is lost or replaced
+
+- Stored webhook addresses and secrets can no longer be read. Nothing is sent to them; the log says the server could not read the webhook.
+- Put the old key back and restart, if you have it.
+- Otherwise create a new key (empty the old line's value first), restart, and ask each customer to **remove their webhooks and add them again**. Generic webhooks get a new signing secret, which the receiving system needs.
+- Two-factor sign-in, emails and the bell are not affected.
+
+## If a key may have leaked
+
+Create a new one as above, and ask customers to make a new Slack address (the old one still works for anyone who has it) and re-add their webhooks.

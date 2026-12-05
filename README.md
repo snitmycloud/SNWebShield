@@ -198,6 +198,7 @@ Restart the API and the workers after changing `.env` or upgrading. Keep everyth
 | `DATABASE_URL` | SQLite file by default (`sqlite:///./snwebshield_dev.db`) |
 | `JWT_SECRET_KEY` | Required, random, at least 32 bytes: the server secret that signs the CSRF values (old name kept). `JWT_ACCESS_TOKEN_MINUTES`, `JWT_ISSUER`, `JWT_AUDIENCE` are no longer used |
 | `SESSION_IDLE_MINUTES` (30), `SESSION_MAX_HOURS` (12) | Sign-in sessions end after this long without using the app, and after this long in any case |
+| `WEBHOOK_ENCRYPTION_KEY` | Encrypts webhook addresses and signing secrets (Business plan: Slack and generic webhooks). Create with `python -m app.cli.create_webhook_key`. Without it nothing is added or sent. See `docs/RUNBOOK.md` |
 | `MFA_ENCRYPTION_KEY` | Encrypts two-factor authenticator secrets. Create it with `python -m app.cli.create_mfa_key` (never shown), then restart. Required for staff accounts, which must use two-factor sign-in; customers may turn it on in Settings. Backup, loss and reset: `docs/RUNBOOK.md` |
 | `ENVIRONMENT` (`development` default, or `production`) | In production: development-only tools (accuracy benchmark, CVE audit, ground truth import) refuse to run, lab mode is refused, debug output is off (no `/docs`, `/redoc` or `/openapi.json`, quieter logs) and cookies are secure-only. Any other value stops the start-up |
 | `CORS_ORIGINS` | Comma-separated frontend origins (`http://localhost:5173,...`); `*` is rejected |

@@ -7,7 +7,7 @@ import time
 
 from app.core import failure_log
 from app.db.session import SessionLocal
-from app.services import alerts, billing, distro_data, finding_states, intel, scheduling, uptime, wordfence_data
+from app.services import alerts, billing, distro_data, finding_states, intel, scheduling, uptime, webhooks, wordfence_data
 from app.services import job_engine as engine
 
 NAME = "monitor"
@@ -30,6 +30,7 @@ JOBS = (
     ("scheduled_scans", 60, lambda db: scheduling.run_due(db)),
     ("accepted_risk_expiry", 60, _expire),
     ("alert_sweeps", 300, _sweeps),
+    ("webhooks", 15, lambda db: webhooks.tick(db)),
     ("billing", 60, lambda db: billing.tick(db)),
     ("intel", 600, lambda db: intel.tick(db)),
     ("wordfence_data", 600, lambda db: wordfence_data.tick(db)),   # WordPress vulnerability data: the daily download runs in its own process, only with a key

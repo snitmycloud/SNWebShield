@@ -24,7 +24,7 @@ from app.models.admin import Admin
 from app.models.watch import Alert, AlertPreference
 from app.models.website import Website
 from app.services import job_engine as engine
-from app.services import mailer, plans
+from app.services import mailer, plans, webhooks
 
 ALERT_TYPES = {
     "new_open_port": {"label": "A new open port", "help": "A port is open that the last scan did not find."},
@@ -120,6 +120,7 @@ def raise_alert(db, website: Website, alert_type: str, key: str, *, headline: st
         engine.event(db, "alert_sent" if record.delivered else "alert_failed", resource_id=website.id, actor_id=None,
                      detail={"alert_type": alert_type, "channel": record.channel, "domain": website.domain})
     db.flush()
+    webhooks.queue(db, owner, website, alert_type, headline, target, now)      # sent by the monitor role; the email switch does not matter
     return record
 
 

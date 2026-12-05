@@ -1063,3 +1063,11 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Grace or approval wait over: subscription cancelled at Razorpay (retried); late charge flagged for admin refund review, never refunded or restored automatically. No migration (state read from audit events).
 - Fixed: stale "A payment is being confirmed" (1 hour); an abandoned checkout that expired could move an account on that plan to Free.
 - Tests: `test_billing_grace_end.py` (fake Razorpay answers). Not tried against real Razorpay: the card test and change/cancel screens are postponed.
+
+## Webhooks (feat/webhooks, application track batch 2 step 3, 6 Dec 2026; awaiting owner's OK)
+- Business plan: up to 3 Slack or generic webhooks, each with its own alert types (email switches play no part). Payload: event, website, title, link, time; no finding details.
+- Addresses: https on 443, DNS names only; resolved before every attempt, public addresses only, connection pinned to that address, certificate checked against the name, no redirects, reply body never read, cut off after 10 s.
+- Generic webhooks signed with HMAC-SHA256 over timestamp and body; secret shown once. Address and secret encrypted with `WEBHOOK_ENCRYPTION_KEY`.
+- Retries after 1 min, 5 min, 30 min, 2 h, 12 h (monitor role); 30-day delivery log; test button 5 a day.
+- Audit: `webhook_added`, `webhook_changed`, `webhook_removed`, `webhook_test_sent`. Migration 0034 (two new tables).
+- Tests: `test_webhooks.py`, `test_migrations.py`, `webhooks.test.js`. Not yet tried against a real Slack workspace.
