@@ -212,7 +212,7 @@ class ConfigurationEngine(engines.Engine):
                                  evidence=f"Detected from the {state.cdn['evidence']}.", sources=["snwebshield"]))
         found += port_findings(ctx.domain, state.ports.open)
         found += exposed_findings(ctx.domain, state.exposed_rows)
-        unchecked, not_available = [], []
+        unchecked, not_available, reasons = [], [], {}
         timeout = settings.scan_tls_probe_timeout_seconds
 
         tls_probes = [p for p in state.probes if p.tls][:MAX_TLS_PORTS]
@@ -223,13 +223,12 @@ class ConfigurationEngine(engines.Engine):
             cert_found = certificate_findings(ctx.domain, probe.port, cert, now) if cert else []
             found += cert_found
             if not cert_found:
-                trust = await probe_tls.trust(ctx.ip, probe.port, ctx.domain, timeout=timeout)
-                if trust["state"] == "could_not_check":
-                    trust = await probe_tls.trust(ctx.ip, probe.port, ctx.domain, timeout=timeout)
+                trust = await probe_tls.trust_with_retry(ctx.ip, probe.port, ctx.domain, timeout=timeout)
                 if trust["state"] == "untrusted":
                     found.append(build("tls:untrusted", where, port=probe.port, evidence=f"Reason: {trust['reason']}"))
                 elif trust["state"] == "could_not_check":
                     unchecked.append(f"certificate trust on port {probe.port}")
+                    reasons[f"certificate trust on port {probe.port}"] = trust.get("reason")      # kept so the cause can be found later
             legacy = []
             for version in ("TLSv1", "TLSv1.1"):
                 guard.check()
@@ -276,5 +275,5 @@ class ConfigurationEngine(engines.Engine):
             else:
                 found += cors_findings(ctx.domain, pick.port, result)
 
-        detail = {"findings": len(found), "unchecked": sorted(set(unchecked)), "not_available": sorted(set(not_available))}
+        detail = {"findings": len(found), "unchecked": sorted(set(unchecked)), "not_available": sorted(set(not_available)), **({"reasons": reasons} if reasons else {})}
         return engines.EngineResult("could_not_check" if unchecked else "ok", found, detail)

@@ -5,6 +5,7 @@ no data is sent after the handshake, nothing is stored but the answer, and every
 * protocol_supported(): does the server still accept TLS 1.0 / TLS 1.1?
 * weak_cipher_accepted(): does it still accept a clearly weak cipher (RC4, 3DES, export or anonymous suites)?
 * trust(): does a normal, verifying client accept the certificate (valid chain, matching name)?
+  trust_with_retry(): a slow or busy server gets one more try with a much longer wait before "could not check".
 """
 import asyncio
 import re
@@ -15,6 +16,8 @@ from app.services import netio
 ACCEPTED, REFUSED, UNKNOWN = "accepted", "refused", "could_not_check"
 LOCAL = "unsupported_here"   # this computer's own TLS library cannot make the test: a limit of ours, not an answer
 VERSIONS = {"TLSv1": ssl.TLSVersion.TLSv1, "TLSv1.1": ssl.TLSVersion.TLSv1_1}
+TRUST_RETRY_TIMEOUT_SECONDS = 8.0
+TRUST_RETRY_PAUSE_SECONDS = 1.0
 WEAK_CIPHERS = "RC4:3DES:DES:EXPORT:NULL:aNULL:eNULL:@SECLEVEL=0"
 # Cipher names (as OpenSSL reports a negotiated cipher) that count as weak.
 WEAK_NAME = re.compile(r"RC4|RC2|DES|DES-CBC|3DES|DES-CBC3|EXP|NULL|ADH|AECDH|MD5", re.I)
@@ -88,7 +91,19 @@ async def trust(ip: str, port: int, domain: str, *, timeout: float = 2.0) -> dic
     except ssl.SSLCertVerificationError as error:
         return {"state": "untrusted", "reason": netio.clean_text(getattr(error, "verify_message", "") or "certificate not trusted", 120),
                 "code": getattr(error, "verify_code", None)}
-    except (ssl.SSLError, asyncio.TimeoutError, OSError):
-        return {"state": "could_not_check", "reason": "handshake_failed"}
+    except (asyncio.TimeoutError, ConnectionAbortedError):      # asyncio reports a slow handshake as "aborted"
+        return {"state": "could_not_check", "reason": "timed_out"}
+    except ssl.SSLError as error:
+        return {"state": "could_not_check", "reason": netio.clean_text(f"tls_error {getattr(error, 'reason', '') or ''}".strip(), 60)}
+    except OSError:
+        return {"state": "could_not_check", "reason": "connection_failed"}
     await netio.close(writer)
     return {"state": "trusted", "reason": None, "code": 0}
+
+
+async def trust_with_retry(ip: str, port: int, domain: str, *, timeout: float = 2.0) -> dict:
+    result = await trust(ip, port, domain, timeout=timeout)
+    if result["state"] != "could_not_check":
+        return result
+    await asyncio.sleep(TRUST_RETRY_PAUSE_SECONDS)
+    return await trust(ip, port, domain, timeout=max(timeout, TRUST_RETRY_TIMEOUT_SECONDS))

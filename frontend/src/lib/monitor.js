@@ -23,13 +23,17 @@ export function trendGeometry(points, width = 560, height = 160, pad = 10, padLe
   if (list.length < 2) return { enough: false, path: "", dots: [] };
   const x = i => padLeft + (i * (width - padLeft - pad)) / (list.length - 1);
   const y = score => pad + ((100 - Math.max(0, Math.min(100, score))) * (height - 2 * pad)) / 100;
-  const dots = list.map((p, i) => ({ x: Math.round(x(i) * 10) / 10, y: Math.round(y(p.score) * 10) / 10, score: p.score, grade: p.grade, at: p.at, incomplete: Boolean(p.incomplete) }));
-  return { enough: true, path: dots.map((d, i) => `${i ? "L" : "M"}${d.x} ${d.y}`).join(" "), dots };
+  const dots = list.map((p, i) => ({ model: p.model, x: Math.round(x(i) * 10) / 10, y: Math.round(y(p.score) * 10) / 10, score: p.score, grade: p.grade, at: p.at, incomplete: Boolean(p.incomplete) }));
+  // Where the scoring rules changed: a marker half way between the two scans, and no line joining their scores.
+  const changed = i => i > 0 && dots[i].model !== dots[i - 1].model;
+  const marks = dots.flatMap((d, i) => (changed(i) ? [Math.round((d.x + dots[i - 1].x) * 5) / 10] : []));
+  return { enough: true, path: dots.map((d, i) => `${i && !changed(i) ? "L" : "M"}${d.x} ${d.y}`).join(" "), dots, marks };
 }
 
 export function trendSummary(points) {
   const list = Array.isArray(points) ? points.filter(p => typeof p.score === "number") : [];
   if (list.length < 2) return "The trend appears after two scans.";
+  if (list[list.length - 1].model !== list[list.length - 2].model) return "Scoring was updated since the scan before, so the two scores are not compared.";
   const change = list[list.length - 1].score - list[list.length - 2].score;
   if (change === 0) return "Score unchanged since the scan before.";
   return `Score ${change > 0 ? "up" : "down"} ${Math.abs(change)} point${Math.abs(change) === 1 ? "" : "s"} since the scan before.`;

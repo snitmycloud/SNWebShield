@@ -475,6 +475,11 @@ def test_trend_lists_the_score_after_each_scan_oldest_first_and_fills_in_older_s
     points = client.get(f"{W}/{site}/trend", headers=headers).json()["points"]
     assert [p["scan_id"] for p in points] == [first, second]
     assert points[0]["score"] == 74 and points[1]["score"] == 100 and points[0]["grade"] == "C"
+    assert [p["model"] for p in points] == [1, 1]          # these test scans carry no score_model: old rules
+    with SessionLocal() as db:
+        db.get(Scan, second).result = {**(db.get(Scan, second).result or {}), "score_model": 2}
+        db.commit()
+    assert [p["model"] for p in client.get(f"{W}/{site}/trend", headers=headers).json()["points"]] == [1, 2]
     with SessionLocal() as db:
         assert db.query(ScoreHistory).filter_by(website_id=site).count() == 2
     _, _, other = account_headers(client)

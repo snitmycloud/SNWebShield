@@ -27,9 +27,11 @@ export default function TrendChart({ siteId, refreshKey }) {
       <svg viewBox="0 0 560 160" role="img" aria-label={`Score over the last ${points.length} scans, now ${last.score} out of 100`} className="sw-trend-svg">
         {[0, 25, 50, 75, 100].map(v => <g key={v}><line x1="32" x2="550" y1={10 + ((100 - v) * 140) / 100} y2={10 + ((100 - v) * 140) / 100} className="sw-trend-grid" />
           <text x="26" y={14 + ((100 - v) * 140) / 100} textAnchor="end" className="sw-trend-axis">{v}</text></g>)}
+        {geo.marks.map(x => <g key={x} data-testid="scoring-updated"><line x1={x} x2={x} y1="10" y2="150" className="sw-trend-mark" />
+          <text x={x + 4} y="20" className="sw-trend-axis">Scoring updated</text></g>)}
         <path d={geo.path} className="sw-trend-line" />
         {geo.dots.map((d, i) => <circle key={i} cx={d.x} cy={d.y} r="3.5" className={`sw-trend-dot${d.incomplete ? " incomplete" : ""}`}><title>{`${new Date(d.at).toLocaleDateString("en-IN")}: ${d.score}/100 (${d.grade})${d.incomplete ? ", incomplete scan" : ""}`}</title></circle>)}
       </svg>
-      <p className="sw-note">Each dot is one scan, 0 to 100 (higher is better). Hollow dots are incomplete scans, so the real score could be lower.</p></>}
+      <p className="sw-note">Each dot is one scan, 0 to 100 (higher is better). Hollow dots are incomplete scans, so the real score could be lower.{geo.marks.length > 0 && " Scans on either side of \"Scoring updated\" were scored by different rules and cannot be compared."}</p></>}
   </section>;
 }
