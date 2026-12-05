@@ -1100,3 +1100,10 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Certificate trust: a failed or slow handshake is retried once after 1 s with an 8 s wait (was: at once with the same 2 s). The step data now records why (`reasons`). A failed check stays "could not check".
 - Cause on the 5 Dec scan: not recorded at the time. The same check against the same site afterwards was trusted in 0.2–0.3 s; the scan had marked the server as slow, so a timeout under load is the likely cause, not proven.
 - Tests: `test_tls_trust_retry.py`, `monitor.test.js`.
+
+## Download my data (feat/download-my-data, application track batch 2 step 6, 5 Dec 2026; awaiting owner's OK)
+- `POST /auth/export-data`: ZIP of JSON files. Password, plus a two-factor code when that is on; 3 per 24 hours; audit `data_exported`. No migration.
+- Only named columns are exported. Never: password or token hashes, two-factor secrets or backup codes, webhook addresses or signing secrets, website verification codes, keys, claim tokens. Admin notes and who-reviewed ids are left out.
+- A test fails when a new account or website table is neither exported nor left out on purpose. The retired staff client and assessment records are not part of it.
+- The ZIP is not encrypted and lists the websites' weaknesses.
+- Tests: `test_data_export.py`.

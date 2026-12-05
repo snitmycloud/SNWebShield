@@ -212,6 +212,7 @@ export const api = {
   endAllSessions: () => jsonPost("/auth/sessions/end-all", {}),
   myPlan: () => request("/auth/me/plan"),
   signUp: (data) => request("/auth/signup", { method: "POST", body: JSON.stringify(data), auth: false }),
+  exportData: (password, code = "") => request("/auth/export-data", { method: "POST", body: JSON.stringify({ password, code }), binary: true }),
   emailChange: () => request("/auth/email-change"),
   askEmailChange: (body) => jsonPost("/auth/email-change", body),
   cancelEmailChange: () => request("/auth/email-change", { method: "DELETE" }),
