@@ -26,6 +26,12 @@ test("a branded report has neutral source names and nothing else is rewritten", 
   assert.deepEqual(data, { a: ["Automated checks", "reviewed rule (x.json)"], b: 3, c: null, d: "snwebshield-verify=abc" });
 });
 
+test("the logo is fetched as an image with the session, never from a public address", () => {
+  const api = read("lib/api.js");
+  assert.match(api, /request\("\/branding\/logo", \{ binary: true \}\)/);
+  assert.match(api, /\["image\/png", "image\/jpeg"\]\.includes\(blob\.type\)/);
+});
+
 test("the disclaimer and licence notices stay on every report; the powered-by line is the customer's choice", () => {
   const view = read("ReportView.jsx");
   assert.match(view, /\n    <p className="sw-report-foot">\{REPORT_DISCLAIMER\}<\/p>/);

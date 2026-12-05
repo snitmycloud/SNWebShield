@@ -1,5 +1,5 @@
 """Settings > Report branding. Always the signed-in account's own."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,19 @@ class Branding(BaseModel):
 @router.get("")
 def my_branding(account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
     return branding.view(db, account)
+
+
+LOGO_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
+                "Content-Disposition": "attachment; filename=logo", "Cache-Control": "private, no-store", "Cross-Origin-Resource-Policy": "same-site"}
+
+
+@router.get("/logo")
+def my_logo(account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    """The signed-in account's own logo. There is no id in the address, so nobody else's can be asked for."""
+    found = branding.stored_logo(db.get(ReportBranding, account.id))
+    if found is None:
+        raise HTTPException(404, "No logo is saved")
+    return Response(content=found[0], media_type=found[1], headers=LOGO_HEADERS)
 
 
 @router.put("")
