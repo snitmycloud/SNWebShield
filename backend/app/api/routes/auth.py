@@ -18,8 +18,8 @@ from app.core.time import utc_now
 from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.session import AccountSession
-from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, CodeLogin, EmailOnly, MfaCode, MfaPassword, Reconfirm, ResetPassword, SessionRead, SignUp, TokenOnly
-from app.services import accounts, auth_audit, limits, mfa, plans, reconfirm, sessions
+from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, CodeLogin, EmailChangeRequest, EmailOnly, MfaCode, MfaPassword, Reconfirm, ResetPassword, SessionRead, SignUp, TokenOnly
+from app.services import accounts, auth_audit, email_change, limits, mfa, plans, reconfirm, sessions
 from app.services import job_engine as engine
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -293,6 +293,38 @@ def forgot_password(payload: EmailOnly, request: Request, db: Session = Depends(
 def reset_password(payload: ResetPassword, request: Request, db: Session = Depends(get_db)):
     accounts.reset_password(db, payload.token, payload.new_password, auth_audit.client_ip(request))
     return {"status": "password_reset", "message": "Your password has been changed. Sign in with your new password."}
+
+
+@router.get("/email-change")
+def my_email_change(account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    return email_change.view(db, account.id)
+
+
+@router.post("/email-change", status_code=status.HTTP_202_ACCEPTED)
+def ask_email_change(payload: EmailChangeRequest, request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """Needs the password, and a code when two-factor is on. Wrong answers count towards the lockout."""
+    admin, _ = session
+    _confirm(db, admin, request, MfaPassword(password=payload.password, code=payload.code), code_needed=mfa.enabled(db, admin.id))
+    email_change.request(db, admin, str(payload.new_email), auth_audit.client_ip(request))
+    return email_change.view(db, admin.id)
+
+
+@router.delete("/email-change")
+def cancel_email_change(request: Request, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    if email_change.clear(db, account.id):
+        auth_audit.record(db, "email_change_cancelled", account.email, auth_audit.client_ip(request), admin_id=account.id, reason="in_settings")
+        db.commit()
+    return email_change.view(db, account.id)
+
+
+@router.post("/email-change/confirm")
+def confirm_email_change(payload: TokenOnly, request: Request, db: Session = Depends(get_db)):
+    return email_change.confirm(db, payload.token, auth_audit.client_ip(request))
+
+
+@router.post("/email-change/stop")
+def stop_email_change(payload: TokenOnly, request: Request, db: Session = Depends(get_db)):
+    return email_change.stop(db, payload.token, auth_audit.client_ip(request))
 
 
 @router.post("/change-password", response_model=SessionRead)

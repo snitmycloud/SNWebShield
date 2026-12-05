@@ -18,6 +18,7 @@ import NotificationBell from "./NotificationBell.jsx";
 import Wizard from "./Wizard.jsx";
 import Webhooks from "./Webhooks.jsx";
 import ReportBranding from "./ReportBranding.jsx";
+import ChangeEmail from "./ChangeEmail.jsx";
 import { readWizard, saveWizard, startWizard } from "./lib/wizard.js";
 import { limitText } from "./lib/limits.js";
 import ScoreDetails from "./ScoreDetails.jsx";
@@ -468,6 +469,7 @@ function SettingsView({ account, plan, alertFocus, onBillingChanged, onSignedOut
         {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
         {done && <p className="sw-done" role="status"><CheckCircle2 size={15} />{done}</p>}
       </form>
+      <ChangeEmail />
       <TwoFactorSettings onChanged={() => setSessionsKey(k => k + 1)} />
       <ActiveSessions key={sessionsKey} onSignedOut={onSignedOut} />
     </div>

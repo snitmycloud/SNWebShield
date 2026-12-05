@@ -49,7 +49,7 @@ class Admin(Base):
         return self.role in ADMIN_ROLES
 
 
-TOKEN_PURPOSES = ("verify_email", "reset_password")
+TOKEN_PURPOSES = ("verify_email", "reset_password", "email_change_old", "email_change_new", "delete_account")
 
 
 class AccountToken(Base):
@@ -57,7 +57,7 @@ class AccountToken(Base):
 
     __tablename__ = "account_tokens"
     __table_args__ = (
-        CheckConstraint("purpose IN ('verify_email','reset_password')", name="ck_account_token_purpose"),
+        CheckConstraint("purpose IN ('" + "','".join(TOKEN_PURPOSES) + "')", name="ck_account_token_purpose"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -67,3 +67,16 @@ class AccountToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EmailChange(Base):
+    """One pending change of the sign-in address per account. It happens only when BOTH addresses have confirmed."""
+
+    __tablename__ = "email_changes"
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("admins.id", ondelete="CASCADE"), primary_key=True)
+    new_email: Mapped[str] = mapped_column(String(320))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    old_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    new_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -1084,3 +1084,12 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - After a downgrade the branding is kept but not used, and can be removed. Audit: `branding_saved`, `branding_removed`.
 - Limits: the PDF is the browser's Save as PDF, so its "Headers and footers" option (page address) is the customer's to switch off. Finding text and evidence from checks (for example a test request containing "snwebshield") are not rewritten.
 - Tests: `test_branding.py`, `test_migrations.py`, `branding.test.js`. The printed page has not been checked by eye yet.
+
+## Change email (feat/change-email, application track batch 2 step 5, 5 Dec 2026; awaiting owner's OK)
+- Asking needs the password, plus a two-factor code when that is on; wrong answers count towards the lockout; 3 requests a day.
+- Both the current and the new address confirm by single-use link within 24 hours, with a button press (opening the link does nothing). Either can stop it.
+- On completion: every session ends, all unused links (including password reset) stop working, both addresses are told.
+- Whether the new address has an account is not revealed; its holder gets a notice without a link. Password change or reset cancels a pending change.
+- Migration 0036: new table `email_changes`; `auth_events` and `account_tokens` rebuilt to accept new values (all rows and append-only triggers kept). It also adds the event types for data download and account deletion.
+- Audit: `email_change_requested`, `email_change_confirmed`, `email_change_cancelled`, `email_changed` (addresses as SHA-256).
+- Tests: `test_email_change.py`, `test_migrations.py`, `email-change.test.js`.

@@ -31,7 +31,7 @@ def test_new_database_migrates_and_upgrade_is_idempotent(tmp_path):
     migrate(path)
     migrate(path)
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0035_report_branding"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0036_email_change_and_account_events"
         columns = {row[1] for row in db.execute("PRAGMA table_info(website_authorizations)")}
         assert "timestamps_verified" in columns
         assert db.execute("SELECT COUNT(*) FROM admins").fetchone()[0] == 0
@@ -164,7 +164,7 @@ def test_vulnerability_migration_preserves_reports_reviews_and_deadlines(tmp_pat
     migrate(path)
     migrate(path)
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0035_report_branding"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0036_email_change_and_account_events"
         after = {table: db.execute(f'SELECT * FROM {table}').fetchall() for table in tables}
         # 0016 appends account columns to admins; every pre-existing value is unchanged.
         after["admins"] = [row[:len(before["admins"][0])] for row in after["admins"]]
@@ -187,7 +187,7 @@ def test_website_removal_migration_keeps_rows_and_only_limits_the_unique_rule_to
     migrate(path)
     migrate(path)  # idempotent
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0035_report_branding"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0036_email_change_and_account_events"
         assert db.execute("SELECT id,owner_id,domain,verification_status FROM websites").fetchall() == before
         assert db.execute("SELECT removed_at FROM websites WHERE id=1").fetchone() == (None,)
         assert db.execute("SELECT COUNT(*) FROM scans").fetchone() == (1,)
@@ -215,7 +215,7 @@ def test_detect_results_migration_is_additive_and_keeps_scan_history(tmp_path):
     migrate(path)
     migrate(path)  # idempotent
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0035_report_branding"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0036_email_change_and_account_events"
         assert_unchanged_except_retired_register(db, tables, before)  # nothing existing changed
         for table in ("scan_ports", "scan_technologies", "scan_observations"):
             assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
@@ -241,7 +241,7 @@ def test_findings_migration_is_additive_keeps_history_and_enforces_one_finding_p
     migrate(path)
     migrate(path)  # idempotent
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0035_report_branding"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0036_email_change_and_account_events"
         assert_unchanged_except_retired_register(db, tables, before)
         for table in ("scan_findings", "vuln_cache"):
             assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
@@ -338,3 +338,34 @@ def test_report_branding_migration_only_adds_one_table(tmp_path):
         assert {t: db.execute(f'SELECT * FROM "{t}"').fetchall() for t in tables} == before
         assert db.execute("SELECT COUNT(*) FROM report_branding").fetchone() == (0,)
         assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_email_change_migration_keeps_audit_rows_tokens_and_triggers(tmp_path):
+    path = tmp_path / "pre-email-change.db"
+    migrate(path, "0035_report_branding")
+    with sqlite3.connect(path) as db:
+        db.execute("INSERT INTO admins (id,email,full_name,password_hash,role,is_active,plan) VALUES (1,'o@example.com','Owner','h','user',1,'free')")
+        db.execute("INSERT INTO auth_events (occurred_at,event_type,email_sha256,admin_id,client_ip,reason,detail) VALUES ('2026-12-01','mfa_reset','x',1,'ip','','{}')")
+        db.execute("INSERT INTO account_tokens (id,account_id,purpose,token_sha256,created_at,expires_at) VALUES ('t1',1,'reset_password','d','2026-12-01','2026-12-02')")
+        tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('alembic_version','sqlite_sequence','email_changes')")]
+        before = {t: db.execute(f'SELECT * FROM "{t}"').fetchall() for t in tables}
+        triggers = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
+        indexes = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'")}
+    migrate(path)
+    migrate(path)  # idempotent
+    with sqlite3.connect(path) as db:
+        assert {t: db.execute(f'SELECT * FROM "{t}"').fetchall() for t in tables} == before
+        assert {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='trigger'")} == triggers
+        assert indexes <= {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+        db.execute("INSERT INTO auth_events (occurred_at,event_type,email_sha256,client_ip,reason,detail) VALUES ('2026-12-06','account_deleted','x','ip','','{}')")
+        db.execute("INSERT INTO account_tokens (id,account_id,purpose,token_sha256,created_at,expires_at) VALUES ('t2',1,'email_change_new','e','2026-12-06','2026-12-07')")
+        for statement in ("UPDATE auth_events SET reason='changed'", "DELETE FROM auth_events",
+                          "INSERT INTO account_tokens (id,account_id,purpose,token_sha256,created_at,expires_at) VALUES ('t3',1,'anything','f','2026-12-06','2026-12-07')"):
+            try:
+                db.execute(statement)
+            except sqlite3.DatabaseError:
+                pass
+            else:
+                raise AssertionError(f"should be refused: {statement}")
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []

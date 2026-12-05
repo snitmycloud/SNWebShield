@@ -23,7 +23,10 @@ AUTH_EVENT_TYPES = ("login_success", "login_failure", "login_inactive", "login_t
                     "account_enabled", "plan_changed",
                     # application track: sessions and two-factor sign-in (0031)
                     "session_ended", "sessions_ended_all", "mfa_enabled", "mfa_disabled", "mfa_failure", "mfa_backup_used",
-                    "mfa_codes_renewed", "mfa_reset")
+                    "mfa_codes_renewed", "mfa_reset",
+                    # application track batch 2: change email, data download, account deletion (0036)
+                    "email_change_requested", "email_change_confirmed", "email_change_cancelled", "email_changed",
+                    "data_exported", "deletion_requested", "deletion_cancelled", "account_deleted")
 _TYPE_SQL = "('" + "','".join(AUTH_EVENT_TYPES) + "')"
 EVIDENCE_FROZEN = ("id", "authorization_id", "filename", "media_type", "size", "sha256", "uploader_id", "uploaded_at")
 
