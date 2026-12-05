@@ -1100,3 +1100,9 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Certificate trust: a failed or slow handshake is retried once after 1 s with an 8 s wait (was: at once with the same 2 s). The step data now records why (`reasons`). A failed check stays "could not check".
 - Cause on the 5 Dec scan: not recorded at the time. The same check against the same site afterwards was trusted in 0.2–0.3 s; the scan had marked the server as slow, so a timeout under load is the likely cause, not proven.
 - Tests: `test_tls_trust_retry.py`, `monitor.test.js`.
+
+## DEV_UNLIMITED_SCANS and the missing DELETE in CORS (feat/dev-unlimited-scans, 5 Dec 2026)
+- `DEV_UNLIMITED_SCANS` (default false): skips the daily manual-scan and re-check limits of `plans.json`. Ignored, with a logged error, when `ENVIRONMENT=production`. Yellow banner in the app. Each manual scan or re-check asked for while it is on is audited as `limits_bypassed`.
+- Still enforced: ownership and all safety rules, test-target scan and re-check limits, one scan at a time per website, `SCAN_MAX_CONCURRENT`, and 5 minutes between scans of the same website (counted from the last one asked for, of any kind).
+- Fixed: CORS did not allow `DELETE`, so Remove webhook, Remove branding and Cancel email change failed in the browser.
+- Tests: `test_dev_unlimited_scans.py`, `test_cors_methods.py`.

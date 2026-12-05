@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from app.core import environment
 
 from app.core.security import (
     get_current_account,
@@ -404,4 +405,4 @@ def my_plan(current: Admin = Depends(get_current_account), db: Session = Depends
     plan = plans.get(current.plan)
     used = db.scalar(select(func.count()).select_from(Website).where(
         Website.owner_id == current.id, Website.removed_at.is_(None))) or 0
-    return {**plan, "websites_used": used}
+    return {**plan, "websites_used": used, "unlimited_scans": environment.unlimited_scans()}

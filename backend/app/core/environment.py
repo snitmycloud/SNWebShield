@@ -18,6 +18,16 @@ def is_production() -> bool:
     return settings.environment == "production"
 
 
+def unlimited_scans() -> bool:
+    """DEV_UNLIMITED_SCANS, which is ignored when ENVIRONMENT=production."""
+    return bool(settings.dev_unlimited_scans) and not is_production()
+
+
+def report_ignored_dev_settings() -> None:
+    if settings.dev_unlimited_scans and is_production():
+        logging.getLogger("snwebshield").error("DEV_UNLIMITED_SCANS is set but ENVIRONMENT=production: it is ignored and the daily limits stay on.")
+
+
 def refuse_in_production(tool: str) -> bool:
     """Call at the start of a development-only tool. Returns True (after saying why) when it must stop."""
     if is_production():

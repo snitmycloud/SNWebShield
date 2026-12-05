@@ -69,6 +69,7 @@ def create_app() -> FastAPI:
     """Built from ENVIRONMENT: in production there are no API documentation pages and debug output is off."""
     production = environment.is_production()
     environment.apply_logging()
+    environment.report_ignored_dev_settings()
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,

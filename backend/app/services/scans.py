@@ -22,7 +22,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.models.watch import ScoreHistory
-from app.core import failure_log
+from app.core import environment, failure_log
 from app.services import scoring
 from app.services import limits
 from app.services import scan_pace
@@ -182,6 +182,30 @@ def request_scan(db, website: Website, trigger: str, scan_type: str = "standard"
     return scan
 
 
+# --- development only: DEV_UNLIMITED_SCANS ---------------------------------------------------------------
+# Skips the DAILY manual-scan and re-check limits of plans.json. Never skipped: ownership and every safety rule, the test-target
+# limits, one scan at a time per website, SCAN_MAX_CONCURRENT, and the gap below.
+
+DEV_MIN_GAP = timedelta(minutes=5)
+
+
+def _gap_until(db, website: Website, now):
+    """When the next scan of this website may be asked for while the daily limits are off, or None if now."""
+    same_site = select(Website.id).where(Website.owner_id == website.owner_id, Website.domain == website.domain)   # removing and re-adding changes nothing
+    last = db.scalar(select(func.max(ExecutionEvent.occurred_at)).where(
+        ExecutionEvent.action.in_(("scan_requested", "recheck_requested")), ExecutionEvent.resource_id.in_(same_site)))
+    until = as_utc(last) + DEV_MIN_GAP if last else None
+    return until if until and until > now else None
+
+
+def _gap_info(until) -> dict:
+    return limits.info("scan_gap", "Daily limits are off, but a website can be scanned only once every 5 minutes.", next="Next scan", available_at=until)
+
+
+def _audit_bypass(db, website: Website, account: Admin, scan_id: str, kind: str) -> None:
+    engine.event(db, "limits_bypassed", resource_id=website.id, actor_id=account.id, detail={"scan_id": scan_id, "kind": kind, "domain": website.domain})
+
+
 # --- "Scan now" ------------------------------------------------------------------------------------------
 
 def scan_now_status(db, website: Website, account: Admin) -> dict:
@@ -196,13 +220,14 @@ def scan_now_status(db, website: Website, account: Admin) -> dict:
         used = _count_events(db, "manual_scan_requested", since=since, resource_ids=same_site)
     else:
         used = _count_events(db, "manual_scan_requested", since=since, actor_id=account.id)
-    remaining = max(0, limit - used)
+    unlimited = environment.unlimited_scans()
+    remaining = limit if unlimited else max(0, limit - used)
     test_remaining = None
     if website.domain in settings.approved_test_targets:
         test_remaining = max(0, settings.test_target_limit(website.domain) - _test_target_used(db, website, now))
         remaining = min(remaining, test_remaining)
     status = {"limit": limit, "scope": scope, "remaining": remaining, "plan_label": plan["label"],
-              "resets_at": _next_reset(now), "test_target_remaining": test_remaining,
+              "resets_at": _next_reset(now), "test_target_remaining": test_remaining, "unlimited": unlimited,
               "allowed": True, "reason": None, "message": None, "limit_info": None}
     if website.read_only:
         status.update(allowed=False, reason="read_only", message=MESSAGES["read_only"])
@@ -210,8 +235,11 @@ def scan_now_status(db, website: Website, account: Admin) -> dict:
         status.update(allowed=False, reason="not_verified", message="Verify ownership of this website first.")
     elif active_scan(db, website.id) is not None:
         status.update(allowed=False, reason="scan_running", message="A scan is already running for this website.")
-    elif remaining <= 0:
+    elif remaining <= 0 and (not unlimited or test_remaining == 0):
         details = _test_target_limit_info(website.domain, now) if test_remaining == 0 else manual_limit_info(plan, scope, now)
+        status.update(allowed=False, reason="limit_reached", message=details["message"], limit_info=details)
+    elif unlimited and (until := _gap_until(db, website, now)) is not None:
+        details = _gap_info(until)
         status.update(allowed=False, reason="limit_reached", message=details["message"], limit_info=details)
     return status
 
@@ -245,6 +273,8 @@ def request_manual_scan(db, website: Website, account: Admin, scan_type: str = "
     scan = request_scan(db, website, "manual", scan_type)
     engine.event(db, "manual_scan_requested", resource_id=website.id, actor_id=account.id,
                  detail={"scan_id": scan.id, "scan_type": scan_type, "domain": website.domain})
+    if status["unlimited"]:
+        _audit_bypass(db, website, account, scan.id, "manual_scan")
     db.flush()  # sessions do not auto-flush: make the new event count in the "scans left" shown next to the button
     return scan, scan_now_status(db, website, account), False
 
@@ -338,7 +368,10 @@ def request_recheck(db, website: Website, account: Admin, fingerprint: str):
     now = utc_now()
     plan = plans.get(account.plan)
     allowance = int(plan.get("rechecks_per_day", 0))
-    if rechecks_used_today(db, account_id=account.id, now=now) >= allowance:
+    unlimited = environment.unlimited_scans()
+    if unlimited and (until := _gap_until(db, website, now)) is not None:
+        raise limits.refused(429, "recheck_limit", {**_gap_info(until), "next": "Next re-check"})
+    if not unlimited and rechecks_used_today(db, account_id=account.id, now=now) >= allowance:
         raise limits.refused(429, "recheck_limit", limits.info(
             "rechecks", f"You've used today's {allowance} re-checks on the {plan['label']} plan.", next="Next re-check",
             available_at=limits.next_utc_day(now), upgrade=limits.upgrade_helps(plan, "rechecks_per_day")))
@@ -358,6 +391,8 @@ def request_recheck(db, website: Website, account: Admin, fingerprint: str):
     db.add(recheck)
     engine.event(db, "recheck_requested", resource_id=website.id, actor_id=account.id, detail={
         "scan_id": scan.id, "fingerprint": fingerprint, "check_id": state.check_id, "domain": website.domain, "test_target": is_test_target(website)})
+    if unlimited:
+        _audit_bypass(db, website, account, scan.id, "recheck")
     return scan, recheck
 
 
