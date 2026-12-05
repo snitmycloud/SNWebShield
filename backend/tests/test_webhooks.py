@@ -215,8 +215,8 @@ def test_someone_elses_webhook_is_not_found_and_changes_need_csrf(client):
         response = client.request(method.upper(), path, headers=other, json=body)
         assert response.status_code == 404, path
     no_csrf = {k: v for k, v in headers.items() if k.lower() != "x-csrf-token"}
-    assert client.delete(f"{W}/{hook}", headers=no_csrf).status_code in (401, 403)
-    assert client.delete(f"{W}/{hook}", headers=headers).json()["webhooks"] == []
+    assert client.post(f"{W}/{hook}/remove", headers=no_csrf).status_code in (401, 403)
+    assert client.post(f"{W}/{hook}/remove", headers=headers).json()["webhooks"] == []
 
 
 def test_three_is_the_most_and_types_must_be_known(client):
@@ -274,21 +274,21 @@ def test_every_change_and_a_new_secret_need_a_fresh_confirmation(client):
         refused = [add(client, headers, confirmed=False),
                    client.put(f"{W}/{hook}/types", headers=headers, json={"alert_types": ["verification_lost"]}),
                    client.post(f"{W}/{hook}/secret", headers=headers, json={}),
-                   client.delete(f"{W}/{hook}", headers=headers)]
+                   client.post(f"{W}/{hook}/remove", headers=headers)]
     assert [r.status_code for r in refused] == [403] * 4
     assert all(r.json()["detail"] == {**r.json()["detail"], "code": "reconfirm_required", "method": "password"} for r in refused)
     confirm(client, headers)
     renewed = client.post(f"{W}/{hook}/secret", headers=headers, json={}).json()
     assert renewed["secret"].startswith("whsec_") and renewed["secret"] != made["secret"]
     assert client.put(f"{W}/{hook}/types", headers=headers, json={"alert_types": ["verification_lost"]}).status_code == 200
-    assert client.delete(f"{W}/{hook}", headers=headers).status_code == 200
+    assert client.post(f"{W}/{hook}/remove", headers=headers).status_code == 200
     assert {"reconfirmed", "webhook_added", "webhook_changed", "webhook_secret_replaced", "webhook_removed"} <= set(actions(owner))
 
 
 def test_a_confirmation_counts_only_for_the_session_that_gave_it(client):
     _, email, headers, _, _, made = business(client)
     other = login(client, email)
-    assert client.delete(f"{W}/{made['created']}", headers=other).status_code == 403
+    assert client.post(f"{W}/{made['created']}/remove", headers=other).status_code == 403
 
 
 def test_wrong_answers_are_audited_and_lead_to_the_lockout(client):

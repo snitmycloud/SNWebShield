@@ -573,6 +573,7 @@ export default function Console({ account, onLogout }) {
           <button className="alert-action" onClick={load}>Try again</button></div>}
         {notice && <div className="sw-notice" role="status" data-testid="notice"><CheckCircle2 size={16} />{notice}
           <button className="icon-button" aria-label="Dismiss" onClick={() => setNotice("")}><X size={14} /></button></div>}
+        {plan?.unlimited_scans && <div className="sw-dev-banner" role="status" data-testid="dev-limits-off">Development mode: daily scan limits are off</div>}
         <BillingBanner billing={billing} onOpen={() => { go("settings"); setTimeout(() => document.getElementById("billing")?.scrollIntoView(), 50); }} />
         <UpgradeNotice detail={limit} onClose={() => setLimit(null)} onUpgrade={() => { setLimit(null); go("settings"); }} />
         {page === "dashboard" && wizard && <Wizard siteId={wizard.siteId} onClose={closeWizard} onChanged={load}

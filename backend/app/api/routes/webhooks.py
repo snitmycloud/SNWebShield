@@ -86,7 +86,7 @@ def change_types(webhook_id: int, payload: Types, session: tuple = Depends(get_c
     return _listing(db, account)
 
 
-@router.delete("/{webhook_id}")
+@router.post("/{webhook_id}/remove")
 def remove_webhook(webhook_id: int, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
     account, signed_in = session
     hook = _own(db, account, webhook_id)      # removing is always allowed, also after a downgrade

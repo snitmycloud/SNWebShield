@@ -126,7 +126,7 @@ def test_a_stopped_or_outdated_change_can_no_longer_be_confirmed(client, how):
     if how == "stop_link":
         assert use(client, new_token, "stop").json()["status"] == "cancelled"
     elif how == "settings":
-        assert client.delete(E, headers=headers).json()["pending"] is None
+        assert client.post(f"{E}/cancel", headers=headers).json()["pending"] is None
     elif how == "new_password":
         assert client.post("/api/v1/auth/change-password", headers=headers,
                            json={"current_password": PASSWORD, "new_password": "Another-strong-pass-456!"}).status_code == 200

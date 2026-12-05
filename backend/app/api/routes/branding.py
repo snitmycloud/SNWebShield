@@ -52,7 +52,7 @@ def save_branding(payload: Branding, account: Admin = Depends(get_current_accoun
     return branding.view(db, account)
 
 
-@router.delete("")
+@router.post("/remove")
 def remove_branding(account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
     row = db.get(ReportBranding, account.id)      # removing is always allowed, also after a downgrade
     if row is not None:

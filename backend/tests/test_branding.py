@@ -94,7 +94,7 @@ def test_each_account_sees_only_its_own_and_changes_need_csrf(client):
     _, _, second = account_headers(client, plan="business")
     save(client, first, logo=b64(png()))
     assert client.get(B, headers=second).json()["branding"] is None
-    client.delete(B, headers=second)
+    client.post(f"{B}/remove", headers=second)
     assert client.get(B, headers=first).json()["branding"]["company_name"] == "Acme Security"
     client.cookies.clear()
     assert save(client, {"Cookie": first["Cookie"]}).status_code == 403
@@ -110,7 +110,7 @@ def test_after_a_downgrade_it_is_not_used_and_can_still_be_removed(client):
     body = client.get(B, headers=headers).json()
     assert body["active"] is False and body["branding"]["company_name"] == "Acme Security"
     assert save(client, headers).status_code == 402
-    assert client.delete(B, headers=headers).json()["branding"] is None
+    assert client.post(f"{B}/remove", headers=headers).json()["branding"] is None
 
 
 def test_the_logo_is_served_only_as_an_image_with_locked_down_headers(client):
