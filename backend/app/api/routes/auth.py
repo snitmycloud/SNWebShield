@@ -1,5 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
+from fastapi.responses import StreamingResponse
+from app.models.security import AuthEvent
+from app.core.time import as_utc
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -20,7 +23,7 @@ from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.session import AccountSession
 from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, CodeLogin, EmailChangeRequest, EmailOnly, MfaCode, MfaPassword, Reconfirm, ResetPassword, SessionRead, SignUp, TokenOnly
-from app.services import accounts, auth_audit, email_change, limits, mfa, plans, reconfirm, sessions
+from app.services import accounts, auth_audit, data_export, email_change, limits, mfa, plans, reconfirm, sessions
 from app.services import job_engine as engine
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -326,6 +329,36 @@ def confirm_email_change(payload: TokenOnly, request: Request, db: Session = Dep
 @router.post("/email-change/stop")
 def stop_email_change(payload: TokenOnly, request: Request, db: Session = Depends(get_db)):
     return email_change.stop(db, payload.token, auth_audit.client_ip(request))
+
+
+EXPORTS_PER_DAY = 3
+
+
+@router.post("/export-data")
+def export_data(payload: MfaPassword, request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """A ZIP of the account's own data. Needs the password, and a code when two-factor is on; 3 a day."""
+    admin, _ = session
+    _confirm(db, admin, request, payload, code_needed=mfa.enabled(db, admin.id))
+    since = utc_now() - timedelta(hours=24)
+    recent = list(db.scalars(select(AuthEvent.occurred_at).where(AuthEvent.admin_id == admin.id, AuthEvent.event_type == "data_exported",
+                                                                 AuthEvent.occurred_at > since).order_by(AuthEvent.occurred_at)))
+    if len(recent) >= EXPORTS_PER_DAY:
+        db.commit()
+        details = limits.info("data_export", f"You've downloaded your data {EXPORTS_PER_DAY} times in the last 24 hours.", next="Next download",
+                              available_at=as_utc(recent[0]) + timedelta(hours=24))
+        raise limits.refused(429, "data_export_limit", details)
+    auth_audit.record(db, "data_exported", admin.email, auth_audit.client_ip(request), admin_id=admin.id)
+    db.commit()      # counted and logged before the file is built
+    archive = data_export.build(db, admin)
+
+    def chunks():
+        with archive:
+            while block := archive.read(64 * 1024):
+                yield block
+
+    name = f"snwebshield-data-{utc_now().date().isoformat()}.zip"
+    return StreamingResponse(chunks(), media_type="application/zip",
+                             headers={"Content-Disposition": f"attachment; filename={name}", "Cache-Control": "private, no-store"})
 
 
 @router.post("/change-password", response_model=SessionRead)

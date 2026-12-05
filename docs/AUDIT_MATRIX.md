@@ -1023,7 +1023,7 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Session fixation: a sign-in always creates a new random value and session id and ignores any cookie the browser brings (`test_a_sign_in_always_starts_a_new_session...`).
 - Tests: `test_active_sessions.py` (new), `test_migrations.py` (0031), `account.test.js`.
 
-## Two-factor sign-in (feat/two-factor, application track step 3, 5 Dec 2026; awaiting owner's OK)
+## Two-factor sign-in (feat/two-factor, application track step 3, 5 Dec 2026; merged with the owner's OK)
 - TOTP (6 digits, 30 s, one step either side, each code once) and 10 one-time backup codes (stored as SHA-256). Secrets are Fernet-encrypted with `MFA_ENCRYPTION_KEY` from `.env`. Packages: `cryptography` 51.0.1, `segno` 1.6.6. Migration 0032 (three new tables, additive).
 - Required for admin, lead_analyst, analyst: without it only sign-in, sign-out and setup are reachable (403 `mfa_setup_required`). Optional for customers.
 - Sign-in: the password gives a 5-minute challenge, not a session; 5 wrong codes end it and wrong codes count toward the sign-in lockout.
@@ -1039,7 +1039,7 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Not covered: the per-address throttles on sign-up and on account emails keep their old wording.
 - Tests: `test_limit_messages.py`, `limits.test.js`, and the existing limit tests.
 
-## Notification bell (feat/notifications, application track step 5, 5 Dec 2026; awaiting owner's OK)
+## Notification bell (feat/notifications, application track step 5, 5 Dec 2026; merged with the owner's OK)
 - Every alert (the same events as the email alerts) is recorded and shown in the app, with unread count, "mark as read" and "mark all as read". The newest 50 are shown.
 - The email switches and plan setting now control the EMAIL only; the bell shows the event either way. The same alert is still raised at most once per 24 h.
 - `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all`: own account only (someone else's id is "not found"), CSRF + Origin checked; removed websites are hidden. A notification only opens places inside the app.
@@ -1054,7 +1054,7 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - This browser remembers per account the website being set up, or that the guide was closed (no tokens or personal data).
 - Tests: `wizard.test.js`. Screens not yet checked in the running app.
 
-## Billing test and renewal approval (feat/billing-test, application track batch 2 step 1, 5 Dec 2026; awaiting owner's OK)
+## Billing test and renewal approval (feat/billing-test, application track batch 2 step 1, 5 Dec 2026; merged with the owner's OK)
 - Renewals above Rs 15,000: "Approve your renewal" in the app and by email, treated like the grace period until the payment arrives (audit `renewal_approval_needed`). Detected from Razorpay's answers; not testable in Razorpay test mode. No migration.
 - Checkout results in plain words: confirmed, failed, window closed, still waiting. Offers above the limit say so before checkout.
 - Billing stays OFF by default. Tests: `test_billing_approval.py`, `billing.test.js`. Real test-card run: not yet done.
@@ -1076,7 +1076,7 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Payload includes the severity (still no finding details). Findings use their own severity (the worst one in a group); other alerts: site down high, back up info, certificate ending medium (ended high), new open port medium, ownership lost medium, test info.
 - Adding, editing or deleting a webhook and replacing its signing secret need a re-confirmation (`POST /auth/reconfirm`): a two-factor code when that is on, otherwise the password. Valid 10 minutes, for that session only. Wrong answers count towards the lockout. Audit: `reconfirmed`, `mfa_failure` (reason `reconfirm`), `webhook_secret_replaced`.
 
-## White-label reports (feat/white-label, application track batch 2 step 4, 5 Dec 2026; awaiting owner's OK)
+## White-label reports (feat/white-label, application track batch 2 step 4, 5 Dec 2026; merged with the owner's OK)
 - Business plan only, checked on the server (`/branding`). Company name, PNG or JPEG logo up to 200 KB and 16–2000 px a side, judged from the file's bytes; SVG and others refused. Migration 0035 (one new table, `report_branding`).
 - Branded report and PDF: customer name and logo, neutral source names, page title without SNwebshield; "Powered by SNwebshield" on by default and removable. The disclaimer and the Wordfence/MITRE notices always stay. Emails are unchanged.
 - Logo delivery: only `GET /branding/logo`, the signed-in account's own (no id in the address, 401 without a session). Content-Type is the stored validated type (PNG or JPEG, re-checked against the bytes), with `nosniff`, `default-src 'none'; sandbox`, attachment, no-store.
@@ -1085,7 +1085,7 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Limits: the PDF is the browser's Save as PDF, so its "Headers and footers" option (page address) is the customer's to switch off. Finding text and evidence from checks (for example a test request containing "snwebshield") are not rewritten.
 - Tests: `test_branding.py`, `test_migrations.py`, `branding.test.js`. The printed page has not been checked by eye yet.
 
-## Change email (feat/change-email, application track batch 2 step 5, 5 Dec 2026; awaiting owner's OK)
+## Change email (feat/change-email, application track batch 2 step 5, 5 Dec 2026; merged with the owner's OK)
 - Asking needs the password, plus a two-factor code when that is on; wrong answers count towards the lockout; 3 requests a day.
 - Both the current and the new address confirm by single-use link within 24 hours, with a button press (opening the link does nothing). Either can stop it.
 - On completion: every session ends, all unused links (including password reset) stop working, both addresses are told.
@@ -1112,3 +1112,10 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Rule change: such an answer is ignored (never contacted) only when the IPv4 address inside it is also an answer of the same lookup; that address is checked as before. Every other refused answer still refuses the whole host.
 - A refused scan now names the address found and the likely cause.
 - Tests: `test_ip_policy.py`, `test_scans.py`.
+
+## Download my data (feat/download-my-data, application track batch 2 step 6, 5 Dec 2026; merged with the owner's OK)
+- `POST /auth/export-data`: ZIP of JSON files. Password, plus a two-factor code when that is on; 3 per 24 hours; audit `data_exported`. No migration.
+- Only named columns are exported. Never: password or token hashes, two-factor secrets or backup codes, webhook addresses or signing secrets, website verification codes, keys, claim tokens. Admin notes and who-reviewed ids are left out.
+- A test fails when a new account or website table is neither exported nor left out on purpose. The retired staff client and assessment records are not part of it.
+- The ZIP is not encrypted and lists the websites' weaknesses.
+- Tests: `test_data_export.py`.
