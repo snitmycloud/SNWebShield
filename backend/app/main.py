@@ -85,7 +85,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "OPTIONS"],     # PUT: the alert switches in Settings
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],     # every method a route uses (test_cors_methods.py)
         allow_headers=["Content-Type", "X-CSRF-Token", "X-SNWS-Background"],
         max_age=600,
     )
