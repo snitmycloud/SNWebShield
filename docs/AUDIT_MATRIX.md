@@ -1104,5 +1104,5 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 ## DEV_UNLIMITED_SCANS and the missing DELETE in CORS (feat/dev-unlimited-scans, 5 Dec 2026)
 - `DEV_UNLIMITED_SCANS` (default false): skips the daily manual-scan and re-check limits of `plans.json`. Ignored, with a logged error, when `ENVIRONMENT=production`. Yellow banner in the app. Each manual scan or re-check asked for while it is on is audited as `limits_bypassed`.
 - Still enforced: ownership and all safety rules, test-target scan and re-check limits, one scan at a time per website, `SCAN_MAX_CONCURRENT`, and 5 minutes between scans of the same website (counted from the last one asked for, of any kind).
-- Fixed: CORS did not allow `DELETE`, so Remove webhook, Remove branding and Cancel email change failed in the browser.
+- Fixed: Remove webhook, Remove branding and Cancel email change used `DELETE`, which CORS refuses on purpose, so they failed in the browser. They are `POST` routes now; CORS is unchanged.
 - Tests: `test_dev_unlimited_scans.py`, `test_cors_methods.py`.
