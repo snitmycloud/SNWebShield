@@ -62,6 +62,7 @@ class AdminRead(BaseModel):
     plan: str
     email_verified_at: datetime | None
     last_login_at: datetime | None
+    delete_after: datetime | None = None
 
 
 class SessionRead(BaseModel):

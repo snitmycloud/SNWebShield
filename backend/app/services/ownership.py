@@ -431,7 +431,7 @@ def has_valid_verification(db, website: Website, now=None) -> bool:
     if website.removed_at is not None or not website.owner_id or not website.domain or website.verification_status != "verified":
         return False
     owner = db.get(Admin, website.owner_id)
-    if owner is None or not owner.is_active:
+    if owner is None or not owner.running:
         return False
     if website.verification_method == "manual":
         return not manual_expired(website, now)
@@ -485,7 +485,7 @@ def ensure_verified(db, website: Website, now=None) -> tuple[bool, str]:
         return False, "not_verified"
     if website.verification_method == "manual":
         owner = db.get(Admin, website.owner_id) if website.owner_id else None
-        if expire_manual(website, now) or owner is None or not owner.is_active:
+        if expire_manual(website, now) or owner is None or not owner.running:
             return False, "verification_lost"
         return True, "manual"
     if website.verification_method == "test_target":

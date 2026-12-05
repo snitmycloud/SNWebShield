@@ -62,6 +62,15 @@ class ClosureReopening(Base):
     reason: Mapped[str] = mapped_column(Text)
 
 
+# The one permitted change to a sign-in record: emptying the personal fields of an account deleted more than a year ago.
+RETENTION_TRIGGER = (
+    "CREATE TRIGGER IF NOT EXISTS trg_auth_events_no_update BEFORE UPDATE ON auth_events WHEN NOT ("
+    "NEW.id IS OLD.id AND NEW.occurred_at IS OLD.occurred_at AND NEW.event_type IS OLD.event_type AND NEW.admin_id IS OLD.admin_id "
+    "AND NEW.reason IS OLD.reason AND NEW.client_ip = '' AND NEW.email_sha256 = '' AND NEW.detail = '{}' "
+    "AND EXISTS (SELECT 1 FROM admins WHERE id = OLD.admin_id AND deleted_at IS NOT NULL AND deleted_at <= datetime('now', '-365 days'))"
+    ") BEGIN SELECT RAISE(ABORT, 'auth_events is append-only'); END")
+
+
 def _append_only(mapper, connection, target):
     raise ValueError(f"{type(target).__name__} records are append-only")
 
@@ -110,4 +119,6 @@ def trigger_sql():
 for _model in (AuthorizationEvidence, EvidenceEvent, AuthEvent, ClosureReopening):
     for _sql in trigger_sql():
         if f" ON {_model.__tablename__} " in _sql:
-            event.listen(_model.__table__, "after_create", DDL(_sql).execute_if(dialect="sqlite"))
+            if "trg_auth_events_no_update " in _sql:
+                _sql = RETENTION_TRIGGER
+            event.listen(_model.__table__, "after_create", DDL(_sql.replace("%", "%%")).execute_if(dialect="sqlite"))

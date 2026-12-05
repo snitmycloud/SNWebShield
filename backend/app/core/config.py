@@ -139,6 +139,10 @@ class Settings(BaseSettings):
     razorpay_allow_live: bool = False                  # live keys (rzp_live_...) are refused unless this is true
     gst_mode: Literal["none", "exclusive", "inclusive"] = "none"   # none: no GST; exclusive: GST is added at checkout; inclusive: prices already include it
     gst_percent: float = Field(default=18.0, ge=0, le=40)
+    # Delete my account. The ledger holds only account ids and dates; it lives outside the database so that a restored backup deletes them again.
+    deletion_grace_days: int = Field(default=7, ge=1, le=30)
+    deletion_ledger_file: Path = Path.home() / "SNWebShield-Private" / "deleted-accounts.jsonl"
+    billing_retention_years: int = Field(default=8, ge=1, le=20)      # [RETENTION - confirm with CA]
     billing_grace_days: int = Field(default=7, ge=0, le=30)          # after a failed payment: reminders on day 1, 4 and 7, then back to Free
     plan_choice_days: int = Field(default=7, ge=1, le=60)            # time to choose which websites stay active after the plan drops
     billing_enabled: bool = False                       # BILLING_ENABLED=false: no NEW checkouts or plan changes; cancel, reconcile and webhooks still work

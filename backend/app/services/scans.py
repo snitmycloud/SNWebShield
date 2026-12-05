@@ -349,7 +349,7 @@ def request_recheck(db, website: Website, account: Admin, fingerprint: str):
     (plans.json `rechecks_per_day`, and 20 a day on a test target). Returns (scan, recheck)."""
     from app.models.scan import FindingRecheck
     from app.services import finding_states
-    if website.removed_at is not None or website.owner_id != account.id or not account.is_active:
+    if website.removed_at is not None or website.owner_id != account.id or not account.running:
         raise HTTPException(403, "Only the owner of this website can re-check a finding.")
     ownership.expire_manual(website)
     if website.verification_status != "verified":
@@ -664,7 +664,7 @@ def execute(scan_id: str, token: str, *, resolve=ip_policy.resolve_public, verif
             if website is not None and website.removed_at is not None:
                 _finish(db, scan_id, token, "refused", "website_removed")
                 return "refused"
-            if website is None or owner is None or not owner.is_active or website.owner_id != scan.owner_id:
+            if website is None or owner is None or not owner.running or website.owner_id != scan.owner_id:
                 _finish(db, scan_id, token, "refused", "owner_mismatch")
                 return "refused"
             if website.read_only:   # became read-only (plan limit) while the scan was queued

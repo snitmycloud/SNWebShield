@@ -74,7 +74,7 @@ class ScanGuard:
             return ScanStopped("scan_taken_over", {"status": scan.status if scan else None,
                                                    "code": (scan.result or {}).get("code") if scan else None})
         owner = db.get(Admin, scan.owner_id)
-        if owner is None or not owner.is_active or website is None or website.owner_id != scan.owner_id:
+        if owner is None or not owner.running or website is None or website.owner_id != scan.owner_id:
             return ScanStopped("owner_disabled")
         if website.verification_status != "verified":
             return ScanStopped("verification_lost")

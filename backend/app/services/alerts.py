@@ -103,7 +103,7 @@ def raise_alert(db, website: Website, alert_type: str, key: str, *, headline: st
         raise ValueError("unknown_alert_type")
     now = now or utc_now()
     owner = db.get(Admin, website.owner_id) if website.owner_id else None
-    if owner is None or not owner.is_active or website.removed_at is not None:
+    if owner is None or not owner.running or website.removed_at is not None:
         return None
     window = timedelta(hours=window_hours or settings.alert_repeat_hours)
     seen = db.scalar(select(Alert.id).where(Alert.website_id == website.id, Alert.alert_type == alert_type, Alert.alert_key == key,

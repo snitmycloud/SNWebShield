@@ -7,7 +7,7 @@ import time
 
 from app.core import failure_log
 from app.db.session import SessionLocal
-from app.services import alerts, billing, distro_data, finding_states, intel, scheduling, uptime, webhooks, wordfence_data
+from app.services import account_deletion, alerts, billing, distro_data, finding_states, intel, scheduling, uptime, webhooks, wordfence_data
 from app.services import job_engine as engine
 
 NAME = "monitor"
@@ -32,6 +32,7 @@ JOBS = (
     ("alert_sweeps", 300, _sweeps),
     ("webhooks", 15, lambda db: webhooks.tick(db)),
     ("billing", 60, lambda db: billing.tick(db)),
+    ("account_deletions", 600, lambda db: account_deletion.tick(db)),
     ("intel", 600, lambda db: intel.tick(db)),
     ("wordfence_data", 600, lambda db: wordfence_data.tick(db)),   # WordPress vulnerability data: the daily download runs in its own process, only with a key
     ("distro_data", 600, lambda db: distro_data.tick(db)),   # Ubuntu security data: the daily refresh runs in its own process   # KEV and EPSS: the daily refresh when due, EPSS for CVEs not asked about yet

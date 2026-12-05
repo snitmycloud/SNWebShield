@@ -66,3 +66,11 @@ Keep a copy separately from the database and its backups. Whoever has both can r
 ## If a key may have leaked
 
 Create a new one as above, and ask customers to make a new Slack address (the old one still works for anyone who has it) and re-add their webhooks.
+
+
+# Runbook: deleted accounts and database restores
+
+- `SNWebShield-Private\\deleted-accounts.jsonl` (setting `DELETION_LEDGER_FILE`) lists deleted accounts by id and date only. Keep it with the server, not inside the database folder; do not delete it.
+- After restoring a backup, start the app. Within 10 minutes the monitor deletes again every account in that file. Check the log for "Account deletion failed".
+- Keep database backups no longer than 30 days.
+- Staff accounts cannot delete themselves; another administrator deactivates them.
