@@ -126,7 +126,6 @@ def admin_refresh(subscription_id: int, admin: Admin = Depends(require_platform_
     sub = db.get(Subscription, subscription_id)
     if sub is None:
         raise HTTPException(404, "Subscription not found")
-    billing.require_enabled()
     if not razorpay_client.configured():
         raise HTTPException(503, {"code": "payments_not_configured", "message": "Payments are not switched on."})
     try:

@@ -4,13 +4,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.security import get_current_account
+from app.core.security import get_current_account, get_current_session
 from app.core.time import utc_now
 from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.jobs import ExecutionEvent
 from app.models.webhook import AlertWebhook, AlertWebhookDelivery
-from app.services import alerts, limits, webhooks
+from app.services import alerts, limits, reconfirm, webhooks
 from app.services import job_engine as engine
 from app.services.scans import _day_start
 
@@ -58,8 +58,10 @@ def my_webhooks(account: Admin = Depends(get_current_account), db: Session = Dep
 
 
 @router.post("", status_code=201)
-def add_webhook(payload: NewWebhook, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+def add_webhook(payload: NewWebhook, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    account, signed_in = session
     _require(account)
+    reconfirm.require(db, account.id, signed_in.id)
     try:
         hook, secret = webhooks.add(db, account, payload.kind, payload.label, payload.url, payload.alert_types)
     except webhooks.WebhookError as error:
@@ -70,9 +72,11 @@ def add_webhook(payload: NewWebhook, account: Admin = Depends(get_current_accoun
 
 
 @router.put("/{webhook_id}/types")
-def change_types(webhook_id: int, payload: Types, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+def change_types(webhook_id: int, payload: Types, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    account, signed_in = session
     _require(account)
     hook = _own(db, account, webhook_id)
+    reconfirm.require(db, account.id, signed_in.id)
     chosen = set(payload.alert_types)
     if not chosen or chosen - set(alerts.ALERT_TYPES):
         raise HTTPException(422, {"code": "webhook_not_accepted", "message": "Choose at least one alert type from the list."})
@@ -83,12 +87,29 @@ def change_types(webhook_id: int, payload: Types, account: Admin = Depends(get_c
 
 
 @router.delete("/{webhook_id}")
-def remove_webhook(webhook_id: int, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+def remove_webhook(webhook_id: int, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    account, signed_in = session
     hook = _own(db, account, webhook_id)      # removing is always allowed, also after a downgrade
+    reconfirm.require(db, account.id, signed_in.id)
     engine.event(db, "webhook_removed", actor_id=account.id, detail={"webhook": hook.id, "host": hook.url_host})
     webhooks.remove(db, hook)
     db.commit()
     return _listing(db, account)
+
+
+@router.post("/{webhook_id}/secret")
+def new_secret(webhook_id: int, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """Replace a generic webhook's signing secret. The new one is in this answer only; the old one stops working at once."""
+    account, signed_in = session
+    _require(account)
+    hook = _own(db, account, webhook_id)
+    reconfirm.require(db, account.id, signed_in.id)
+    if hook.kind != "generic":
+        raise HTTPException(422, {"code": "webhook_not_accepted", "message": "Only generic webhooks have a signing secret."})
+    secret = webhooks.new_secret(hook)
+    engine.event(db, "webhook_secret_replaced", actor_id=account.id, detail={"webhook": hook.id})
+    db.commit()
+    return {**_listing(db, account), "secret": secret}
 
 
 @router.post("/{webhook_id}/test")
@@ -101,7 +122,7 @@ def test_webhook(webhook_id: int, account: Admin = Depends(get_current_account),
     if used >= TESTS_PER_DAY:
         raise limits.refused(429, "webhook_test_limit", limits.info(
             "webhook_tests", f"You've sent today's {TESTS_PER_DAY} webhook tests.", next="Next test", available_at=limits.next_utc_day()))
-    payload = {"event": "test", "website": "SNwebshield", "title": "Test message: your webhook works", "link": webhooks.settings.public_app_url, "occurred_at": now.isoformat()}
+    payload = {"event": "test", "website": "SNwebshield", "severity": "info", "title": "Test message: your webhook works", "link": webhooks.settings.public_app_url, "occurred_at": now.isoformat()}
     row = AlertWebhookDelivery(webhook_id=hook.id, website_id=None, alert_type="test", payload=payload, status="failed", attempts=0, created_at=now)
     db.add(row)
     engine.event(db, "webhook_test_sent", actor_id=account.id, detail={"webhook": hook.id})

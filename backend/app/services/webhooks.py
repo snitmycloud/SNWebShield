@@ -157,7 +157,7 @@ def _slack_text(value: str) -> str:
 
 def _body(hook: AlertWebhook, payload: dict) -> bytes:
     if hook.kind == "slack":
-        text = f"*{_slack_text(payload['website'])}*: {_slack_text(payload['title'])}\n{_slack_text(payload['link'])}"
+        text = f"*{_slack_text(payload['website'])}*: [{_slack_text(payload.get('severity', 'info')).upper()}] {_slack_text(payload['title'])}\n{_slack_text(payload['link'])}"
         return json.dumps({"text": text}).encode("utf-8")
     return json.dumps(payload, separators=(",", ":")).encode("utf-8")
 
@@ -217,12 +217,22 @@ def add(db, account: Admin, kind: str, label: str, url: str, alert_types: list[s
         raise WebhookError("That host name does not lead to a public address, so nothing can be sent there.") from None
     if (db.scalar(select(func.count(AlertWebhook.id)).where(AlertWebhook.account_id == account.id)) or 0) >= MAX_PER_ACCOUNT:
         raise WebhookError(f"You can have up to {MAX_PER_ACCOUNT} webhooks. Remove one first.")
-    secret = "whsec_" + secrets.token_urlsafe(32) if kind == "generic" else None
+    secret = _make_secret() if kind == "generic" else None
     hook = AlertWebhook(account_id=account.id, kind=kind, label=(label or "").strip()[:60] or host[:60], url_host=host, url_encrypted=encrypt(url.strip()),
                         secret_encrypted=encrypt(secret) if secret else None, alert_types=types, created_at=utc_now())
     db.add(hook)
     db.flush()
     return hook, secret
+
+
+def _make_secret() -> str:
+    return "whsec_" + secrets.token_urlsafe(32)
+
+
+def new_secret(hook: AlertWebhook) -> str:
+    secret = _make_secret()
+    hook.secret_encrypted = encrypt(secret)
+    return secret
 
 
 def mine(db, account_id: int, webhook_id: int) -> AlertWebhook | None:
@@ -245,11 +255,11 @@ def delivery_view(row: AlertWebhookDelivery) -> dict:
             "response_status": row.response_status, "error": row.error, "at": iso(row.created_at), "next_attempt_at": iso(row.next_attempt_at)}
 
 
-def queue(db, owner: Admin, website: Website, alert_type: str, title: str, link: str, now) -> int:
+def queue(db, owner: Admin, website: Website, alert_type: str, title: str, link: str, now, severity: str) -> int:
     """One pending delivery for each of the owner's webhooks that chose this alert type. Email switches play no part."""
     if not included(owner):
         return 0
-    payload = {"event": alert_type, "website": website.domain or website.name, "title": title, "link": link, "occurred_at": as_utc(now).isoformat()}
+    payload = {"event": alert_type, "website": website.domain or website.name, "severity": severity, "title": title, "link": link, "occurred_at": as_utc(now).isoformat()}
     made = 0
     for hook in db.scalars(select(AlertWebhook).where(AlertWebhook.account_id == owner.id)):
         if alert_type in hook.alert_types:

@@ -140,7 +140,7 @@ class Settings(BaseSettings):
     gst_percent: float = Field(default=18.0, ge=0, le=40)
     billing_grace_days: int = Field(default=7, ge=0, le=30)          # after a failed payment: reminders on day 1, 4 and 7, then back to Free
     plan_choice_days: int = Field(default=7, ge=1, le=60)            # time to choose which websites stay active after the plan drops
-    billing_enabled: bool = False                       # BILLING_ENABLED: paid plans are OFF until the real Razorpay checkout has been verified
+    billing_enabled: bool = False                       # BILLING_ENABLED=false: no NEW checkouts or plan changes; cancel, reconcile and webhooks still work
     billing_reconcile_seconds: int = Field(default=300, ge=60, le=3600)
     billing_seller_name: str = "SNIT"
     billing_seller_address: str = "Dilsukhnagar, Hyderabad, Telangana, India"

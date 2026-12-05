@@ -6,16 +6,18 @@ from datetime import timedelta
 
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.core.time import utc_now
 from app.db.session import SessionLocal
 from app.models.admin import Admin
+from app.models.security import AuthEvent
+from app.models.jobs import ExecutionEvent
 from app.models.webhook import AlertWebhook, AlertWebhookDelivery
 from app.models.website import Website
-from app.services import alerts, ip_policy, webhooks
-from account_helpers import account_headers
+from app.services import alerts, ip_policy, reconfirm, webhooks
+from account_helpers import PASSWORD, account_headers, login, totp_now, enroll_mfa
 from test_monitor import client, inbox, verified_site  # noqa: F401  (client is a fixture)
 
 W = "/api/v1/webhooks"
@@ -40,7 +42,14 @@ class Receiver:
         return answer
 
 
-def add(client, headers, kind="generic", url=URL, types=("site_down_up",)):
+def confirm(client, headers):
+    done = client.post("/api/v1/auth/reconfirm", headers=headers, json={"password": PASSWORD})
+    assert done.status_code == 200, done.text
+
+
+def add(client, headers, kind="generic", url=URL, types=("site_down_up",), confirmed=True):
+    if confirmed:
+        confirm(client, headers)
     return client.post(W, headers=headers, json={"kind": kind, "label": "Ops", "url": url, "alert_types": list(types)})
 
 
@@ -128,7 +137,7 @@ def test_an_alert_is_sent_signed_to_the_pinned_address_without_the_details(clien
     expected = "sha256=" + hmac.new(made["secret"].encode(), sent["X-SNWS-Timestamp"].encode() + b"." + body, hashlib.sha256).hexdigest()
     assert sent["X-SNWS-Signature"] == expected
     data = json.loads(body)
-    assert data["event"] == "site_down_up" and data["website"] == domain and f"/#/websites/{site}" in data["link"]
+    assert data["severity"] == "medium" and data["event"] == "site_down_up" and data["website"] == domain and f"/#/websites/{site}" in data["link"]
     assert b"secret detail" not in body
     [entry] = log_of(client, headers, made["created"])
     assert entry["status"] == "delivered" and entry["response_status"] == 200 and entry["attempts"] == 1
@@ -228,3 +237,77 @@ def test_the_connection_is_pinned_to_the_checked_address(monkeypatch):
     with pytest.raises(OSError):
         webhooks.transport(IP, "hooks.customer.example.com", "/x", b"{}", {})
     assert seen["address"] == (IP, 443)
+
+
+@pytest.mark.parametrize("severity", ["high", "info"])
+def test_the_message_carries_the_severity_and_still_no_details(client, severity):
+    _, _, _, site, _, _ = business(client)
+    _, _, slack, slack_site, _ = verified_site(client, plan="business")
+    assert add(client, slack, kind="slack", url="https://hooks.slack.com/services/T0/B0/xyz").status_code == 201
+    for target in (site, slack_site):
+        with SessionLocal() as db:
+            alerts.raise_alert(db, db.get(Website, target), "site_down_up", "s", headline="Headline", what="secret detail", do="Check.", severity=severity)
+            db.commit()
+    receiver = Receiver()
+    run(receiver)
+    bodies = [(host, body) for _, host, _, body, _ in receiver.got]
+    assert any(host != "hooks.slack.com" and json.loads(body)["severity"] == severity for host, body in bodies)
+    assert any(host == "hooks.slack.com" and f"[{severity.upper()}] Headline" in json.loads(body)["text"] for host, body in bodies)
+    assert all(b"secret detail" not in body for _, body in bodies)
+
+
+def test_the_worst_severity_wins():
+    assert alerts.worst(["low", "critical", "high"]) == "critical" and alerts.worst([]) == "medium"
+
+
+def actions(account_id):
+    with SessionLocal() as db:
+        return [e.action for e in db.scalars(select(ExecutionEvent).where(ExecutionEvent.actor_id == account_id))]
+
+
+def test_every_change_and_a_new_secret_need_a_fresh_confirmation(client):
+    owner, _, headers, _, _, made = business(client)
+    hook = made["created"]
+    later = utc_now() + timedelta(minutes=11)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(reconfirm, "utc_now", lambda: later)
+        refused = [add(client, headers, confirmed=False),
+                   client.put(f"{W}/{hook}/types", headers=headers, json={"alert_types": ["verification_lost"]}),
+                   client.post(f"{W}/{hook}/secret", headers=headers, json={}),
+                   client.delete(f"{W}/{hook}", headers=headers)]
+    assert [r.status_code for r in refused] == [403] * 4
+    assert all(r.json()["detail"] == {**r.json()["detail"], "code": "reconfirm_required", "method": "password"} for r in refused)
+    confirm(client, headers)
+    renewed = client.post(f"{W}/{hook}/secret", headers=headers, json={}).json()
+    assert renewed["secret"].startswith("whsec_") and renewed["secret"] != made["secret"]
+    assert client.put(f"{W}/{hook}/types", headers=headers, json={"alert_types": ["verification_lost"]}).status_code == 200
+    assert client.delete(f"{W}/{hook}", headers=headers).status_code == 200
+    assert {"reconfirmed", "webhook_added", "webhook_changed", "webhook_secret_replaced", "webhook_removed"} <= set(actions(owner))
+
+
+def test_a_confirmation_counts_only_for_the_session_that_gave_it(client):
+    _, email, headers, _, _, made = business(client)
+    other = login(client, email)
+    assert client.delete(f"{W}/{made['created']}", headers=other).status_code == 403
+
+
+def test_wrong_answers_are_audited_and_lead_to_the_lockout(client):
+    owner, _, headers, _, _ = verified_site(client, plan="business")
+    for _ in range(settings.login_max_failures):
+        wrong = client.post("/api/v1/auth/reconfirm", headers=headers, json={"password": "not-the-password"})
+        assert wrong.status_code == 400
+    assert client.post("/api/v1/auth/reconfirm", headers=headers, json={"password": PASSWORD}).status_code == 429
+    assert add(client, headers, confirmed=False).status_code == 403
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count(AuthEvent.id)).where(AuthEvent.admin_id == owner, AuthEvent.reason == "reconfirm")) == settings.login_max_failures
+
+
+def test_with_two_factor_on_the_password_is_not_enough(client):
+    owner, _, headers, _, _ = verified_site(client, plan="business")
+    with SessionLocal() as db:
+        enroll_mfa(db, owner)
+        db.commit()
+    assert add(client, headers, confirmed=False).json()["detail"]["method"] == "code"
+    assert client.post("/api/v1/auth/reconfirm", headers=headers, json={"password": PASSWORD}).status_code == 400
+    assert client.post("/api/v1/auth/reconfirm", headers=headers, json={"code": totp_now()}).status_code == 200
+    assert add(client, headers, confirmed=False).status_code == 201

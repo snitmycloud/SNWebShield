@@ -9,9 +9,16 @@ export default function Webhooks() {
   const [data, setData] = useState(null), [error, setError] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState("");
   const [kind, setKind] = useState("slack"), [label, setLabel] = useState(""), [url, setUrl] = useState(""), [types, setTypes] = useState([]);
   const [secret, setSecret] = useState(""), [log, setLog] = useState(null);
+  const [confirm, setConfirm] = useState(null), [proof, setProof] = useState("");
   const load = useCallback(() => api.webhooks().then(d => { setData(d); setTypes(t => (t.length ? t : d.types.map(x => x.type))); }).catch(e => setError(e.message)), []);
   useEffect(() => { load(); }, [load]);
-  const run = async (name, work) => { setBusy(name); setError(""); setNote(""); try { await work(); } catch (e) { setError(e.message); } finally { setBusy(""); } };
+  const run = async (name, work) => { setBusy(name); setError(""); setNote(""); try { await work(); } catch (e) { if (e.code === "reconfirm_required") setConfirm({ method: e.detail.method, name, work, message: e.message }); else setError(e.message); } finally { setBusy(""); } };
+  const confirmAndRetry = e => {
+    e.preventDefault();
+    const { method, name, work } = confirm;
+    run("confirm", async () => { await api.reconfirm(method === "code" ? { code: proof } : { password: proof }); setConfirm(null); setProof(""); run(name, work); });
+  };
+  const replaceSecret = id => { if (window.confirm("Make a new signing secret? The old one stops working at once.")) run("secret", async () => { const result = await api.newWebhookSecret(id); setData(result); setSecret(result.secret); }); };
   const submit = e => {
     e.preventDefault();
     const problem = addressProblem(kind, url);
@@ -33,6 +40,14 @@ export default function Webhooks() {
       {secret && <div className="sw-limit" role="status" data-testid="webhook-secret"><span><b>Signing secret, shown only now:</b> <code>{secret}</code><br />
         Check each request: <code>X-SNWS-Signature</code> is <code>sha256=</code> HMAC-SHA256 of <code>X-SNWS-Timestamp</code>, a dot, and the body. Refuse old timestamps.</span>
         <button type="button" className="secondary-button" onClick={() => setSecret("")}>I have saved it</button></div>}
+      {confirm && <form className="sw-mfa" onSubmit={confirmAndRetry} aria-label="Confirm it is you" data-testid="reconfirm">
+        <p className="sw-note">{confirm.message} It counts for 10 minutes.</p>
+        <label className="form-field"><span>{confirm.method === "code" ? "Authenticator or backup code" : "Password"}</span>
+          <input type={confirm.method === "code" ? "text" : "password"} value={proof} onChange={e => setProof(e.target.value)} required autoFocus
+            maxLength={confirm.method === "code" ? 40 : 128} autoComplete={confirm.method === "code" ? "one-time-code" : "current-password"} /></label>
+        <div className="sw-confirm"><button className="primary-button" disabled={busy === "confirm"}>Confirm</button>
+          <button type="button" className="secondary-button" onClick={() => { setConfirm(null); setProof(""); }}>Cancel</button></div>
+      </form>}
       <ul className="sw-sessions">{data.webhooks.map(h => <li key={h.id}>
         <div><b>{h.label}</b> <small>{h.kind === "slack" ? "Slack" : "Generic, signed"} · {h.host}</small>
           <details><summary>Alerts sent here ({h.alert_types.length})</summary>
@@ -41,6 +56,7 @@ export default function Webhooks() {
         <div className="sw-confirm">
           <button type="button" className="secondary-button" disabled={Boolean(busy) || !data.included || !data.available} onClick={() => test(h.id)}>{busy === `test-${h.id}` && <LoaderCircle className="spin" size={14} />}Send test</button>
           <button type="button" className="secondary-button" onClick={() => showLog(h.id)}>Log</button>
+          {h.kind === "generic" && <button type="button" className="secondary-button" disabled={Boolean(busy) || !data.included || !data.available} onClick={() => replaceSecret(h.id)}>New secret</button>}
           <button type="button" className="secondary-button" onClick={() => remove(h.id)}>Remove</button></div>
         {log?.id === h.id && <ul className="sw-log">{log.rows.length === 0 ? <li>Nothing sent yet.</li> : log.rows.map(r => <li key={r.id}><span>{localTime(r.at)}</span> <b>{r.title}</b> <span>{deliveryText(r)}</span></li>)}</ul>}
       </li>)}</ul>

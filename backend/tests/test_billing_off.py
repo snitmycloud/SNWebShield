@@ -1,4 +1,4 @@
-"""BILLING_ENABLED=false (the default): no checkout, no Razorpay traffic, no reconcile; plans and limits from plans.json still apply."""
+"""BILLING_ENABLED=false (the default): no NEW checkout or plan change. Cancelling, checking, webhooks and the reconcile job still reach Razorpay."""
 import hashlib
 import hmac
 from datetime import timedelta
@@ -58,9 +58,9 @@ def test_the_billing_page_says_off_lists_the_plans_and_never_says_payments_are_r
 
 
 @pytest.mark.parametrize("method,path,body", [
-    ("post", f"{B}/checkout", {"plan": "pro", "interval": "monthly"}), ("post", f"{B}/refresh", {}), ("post", f"{B}/cancel", {}),
+    ("post", f"{B}/checkout", {"plan": "pro", "interval": "monthly"}),
     ("post", f"{B}/change", {"plan": "pro", "interval": "monthly"})])
-def test_every_billing_action_refuses_with_a_plain_message_and_never_calls_razorpay(client, rz, method, path, body):
+def test_a_new_checkout_or_plan_change_refuses_with_a_plain_message_and_never_calls_razorpay(client, rz, method, path, body):
     account_id, _, h = account_headers(client)
     response = getattr(client, method)(path, json=body, headers=h)
     assert response.status_code == 503 and response.json()["detail"]["code"] == "billing_off" and MESSAGE in response.json()["detail"]["message"]
@@ -69,27 +69,24 @@ def test_every_billing_action_refuses_with_a_plain_message_and_never_calls_razor
         assert db.scalar(select(func.count(Subscription.id)).where(Subscription.account_id == account_id)) == 0
 
 
-def test_a_signed_webhook_is_refused_and_nothing_is_read_or_applied(client, rz):
-    account_id, _, h = account_headers(client)
+def test_webhooks_are_still_checked_and_read_while_billing_is_off(client, rz):
     raw = event_body("subscription.activated", {"id": "sub_x", "status": "active"})
     signed = hmac.new(b"off-webhook-secret", raw, hashlib.sha256).hexdigest()
-    for signature in (signed, "bad"):
-        response = client.post(f"{B}/webhook", content=raw, headers={"x-razorpay-signature": signature, "content-type": "application/json"})
-        assert response.status_code == 503 and response.json() == {"status": "billing_off"}
-    with SessionLocal() as db:
-        assert db.scalar(select(func.count(WebhookEvent.event_id))) == 0 and db.get(Admin, account_id).plan == "free"
-    assert rz.calls == []
+    headers = {"content-type": "application/json"}
+    assert client.post(f"{B}/webhook", content=raw, headers={**headers, "x-razorpay-signature": "bad"}).status_code == 400
+    assert client.post(f"{B}/webhook", content=raw, headers={**headers, "x-razorpay-signature": signed}).status_code == 200
 
 
-def test_the_reconcile_job_does_not_run_while_billing_is_off_but_plan_deadlines_still_do(client, rz):
+def test_the_reconcile_job_still_asks_razorpay_and_plan_deadlines_still_run(client, rz):
     account_id, _, h = account_headers(client, plan="free")
     ids = add_sites(account_id, 7)
     with SessionLocal() as db:
         db.add(Subscription(account_id=account_id, plan="pro", interval="monthly", razorpay_subscription_id="sub_waiting", status="created", created_at=utc_now(), updated_at=utc_now()))
+        rz.subs["sub_waiting"] = {"id": "sub_waiting", "status": "created", "plan_id": "x", "current_end": None}
         db.get(Admin, account_id).plan_choice_deadline = utc_now() - timedelta(days=1)
         db.commit()
         result = billing.tick(db, utc_now(), reconcile=True)
-    assert rz.calls == [] and result["reconciled"] == 0                 # Razorpay is never asked
+    assert any("sub_waiting" in str(call) for call in rz.calls)
     assert result["chosen"] == 1                                         # the 7-day choice still ends: the 5 oldest stay active
     with SessionLocal() as db:
         assert set(db.scalars(select(Website.id).where(Website.owner_id == account_id, Website.read_only.is_(True)))) == set(ids[5:])
@@ -124,10 +121,11 @@ def test_invoices_can_still_be_read_and_the_admin_view_says_billing_is_off(clien
     assert client.post("/api/v1/admin/subscriptions/1/refresh", headers=admin).status_code in (404, 503)
     with SessionLocal() as db:
         db.add(Subscription(account_id=1, plan="pro", interval="monthly", razorpay_subscription_id="sub_adm", status="created", created_at=utc_now(), updated_at=utc_now()))
+        rz.subs["sub_adm"] = {"id": "sub_adm", "status": "created", "plan_id": "x", "current_end": None}
         db.commit()
         sub_id = db.scalar(select(Subscription.id).where(Subscription.razorpay_subscription_id == "sub_adm"))
-    assert client.post(f"/api/v1/admin/subscriptions/{sub_id}/refresh", headers=admin).json()["detail"]["code"] == "billing_off"
-    assert rz.calls == []
+    client.post(f"/api/v1/admin/subscriptions/{sub_id}/refresh", headers=admin)
+    assert any("sub_adm" in str(call) for call in rz.calls)               # an admin may still look at an existing subscription
 
 
 def test_turning_billing_on_enables_the_actions_again(client, rz, monkeypatch):

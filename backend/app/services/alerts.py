@@ -38,6 +38,13 @@ ALERT_TYPES = {
 }
 
 
+SEVERITIES = ("critical", "high", "medium", "low", "info")      # worst first
+
+
+def worst(values) -> str:
+    return min((v for v in values if v in SEVERITIES), key=SEVERITIES.index, default="medium")
+
+
 def website_name(website: Website) -> str:
     return website.name or website.domain or f"website {website.id}"
 
@@ -89,7 +96,7 @@ def compose(website: Website, alert_type: str, headline: str, what: str, do: str
 
 
 def raise_alert(db, website: Website, alert_type: str, key: str, *, headline: str, what: str, do: str, link: str | None = None,
-                extra: list[str] | None = None, window_hours: int | None = None, now=None) -> Alert | None:
+                extra: list[str] | None = None, window_hours: int | None = None, now=None, severity: str = "medium") -> Alert | None:
     """Record one alert for the bell, and email it unless email is off for this type or plan. None when the same alert was already
     raised inside the window (or there is nobody to tell)."""
     if alert_type not in ALERT_TYPES:
@@ -120,7 +127,7 @@ def raise_alert(db, website: Website, alert_type: str, key: str, *, headline: st
         engine.event(db, "alert_sent" if record.delivered else "alert_failed", resource_id=website.id, actor_id=None,
                      detail={"alert_type": alert_type, "channel": record.channel, "domain": website.domain})
     db.flush()
-    webhooks.queue(db, owner, website, alert_type, headline, target, now)      # sent by the monitor role; the email switch does not matter
+    webhooks.queue(db, owner, website, alert_type, headline, target, now, severity)      # sent by the monitor role; the email switch does not matter
     return record
 
 
@@ -157,7 +164,7 @@ def after_scan(db, scan, now=None) -> dict:
             if raise_alert(db, website, "new_open_port", key_for("ports", *new_ports), headline=f"New open port: {names}",
                            what=f"The latest scan found {'a port' if len(new_ports) == 1 else 'ports'} open that the scan before did not: {names}.",
                            do="If you did not expect this, close the port in your firewall or stop the service that uses it. If you did, no action is needed.",
-                           now=now):
+                           severity="medium", now=now):
                 sent["ports"] = 1
     data = comparison.compare(db, scan)
     serious = [f for f in data["new"] if f["severity"] in ("critical", "high") and f["confidence"] == "confirmed"]
@@ -168,7 +175,7 @@ def after_scan(db, scan, now=None) -> dict:
                        headline=f"{len(serious)} new serious finding{'s' if len(serious) != 1 else ''}",
                        what="The latest scan found serious problems that were not there before:", extra=extra,
                        do="Open the finding, read how to fix it, fix it, then use \"Re-scan to confirm fix\".",
-                       link=website_link(website, top["fingerprint"]), now=now):
+                       link=website_link(website, top["fingerprint"]), severity=worst(f["severity"] for f in serious), now=now):
             sent["findings"] = 1
     return sent
 
@@ -207,7 +214,7 @@ def kev_after_scan(db, scan, now=None) -> dict:
         if raise_alert(db, website, "known_exploited_finding", key_for("kev", row.cve_id), headline=f"Actively exploited problem: {row.title}"[:120],
                        what=f"A scan found a problem that attackers are using in the real world (it is on the US cybersecurity agency CISA's list): {row.title}.",
                        extra=extra, do="Fix this one first: open the finding, follow how to fix it, then use \"Re-scan to confirm fix\".",
-                       link=website_link(website, row.fingerprint), now=now):
+                       link=website_link(website, row.fingerprint), severity=row.severity, now=now):
             mark([row.cve_id])
             sent["confirmed"] += 1
     if possible:
@@ -219,7 +226,7 @@ def kev_after_scan(db, scan, now=None) -> dict:
                        what="The latest scan found software versions that match issues attackers are using in the real world (CISA's list). We cannot be sure they apply to your server, "
                             "for example because your system may have fixed them without changing the version number.",
                        extra=names, do="Check whether they apply (each finding says how), and fix the ones that do. Fix these first.",
-                       link=website_link(website), now=now):
+                       link=website_link(website), severity=worst(r.severity for r in possible), now=now):
             mark([r.cve_id for r in possible])
             sent["grouped"] = 1
     return sent
@@ -232,7 +239,7 @@ def sweep_verification_lost(db, now=None) -> int:
     for website in db.scalars(select(Website).where(Website.verification_status == "lost", Website.removed_at.is_(None), Website.owner_id.is_not(None))):
         if raise_alert(db, website, "verification_lost", "lost", headline="We can no longer prove you own this website",
                        what="We checked again and could not find your ownership proof, so scans of this website are paused.",
-                       do="Put the verification record or file back (or add it again), then press \"Check now\" on the website page.", now=now):
+                       do="Put the verification record or file back (or add it again), then press \"Check now\" on the website page.", severity="medium", now=now):
             count += 1
     return count
 
@@ -251,6 +258,6 @@ def sweep_risk_expiring(db, now=None) -> int:
                                    headline="An accepted risk ends soon",
                                    what=f"You accepted the risk \"{state.title}\" and it ends on {until.date().isoformat()}. After that it counts in your score again.",
                                    do="Fix it, or open it and accept the risk again with a new reason.",
-                                   link=website_link(website, state.fingerprint), now=now):
+                                   link=website_link(website, state.fingerprint), severity=state.severity, now=now):
             count += 1
     return count

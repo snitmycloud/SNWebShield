@@ -86,6 +86,12 @@ class MfaPassword(BaseModel):
     code: str = Field(default="", max_length=40)
 
 
+class Reconfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(default="", max_length=128)
+    code: str = Field(default="", max_length=40)
+
+
 class MfaCode(BaseModel):
     model_config = ConfigDict(extra="forbid")
     code: str = Field(min_length=6, max_length=40)
