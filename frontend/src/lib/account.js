@@ -1,11 +1,12 @@
 // Plain-language helpers for the self-service screens. No network access here, so they are unit-tested.
 
-// Links in emails open /verify-email?token=... and /reset-password?token=...
+// Links in emails open /verify-email, /reset-password or /confirm-email-change, each with ?token=...
 export function authRoute(pathname = "", search = "") {
   const path = String(pathname).replace(/\/+$/, "");
   const token = new URLSearchParams(search).get("token") || "";
   if (path.endsWith("/verify-email")) return { mode: "verify-email", token };
   if (path.endsWith("/reset-password")) return { mode: "reset-password", token };
+  if (path.endsWith("/confirm-email-change")) return { mode: "confirm-email", token };
   return { mode: null, token: "" };
 }
 

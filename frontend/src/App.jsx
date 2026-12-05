@@ -11,7 +11,7 @@ function App() {
   const [account, setAccount] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [authNotice, setAuthNotice] = useState("");
-  // Links from emails: /verify-email?token=... and /reset-password?token=...
+  // Links from emails: /verify-email, /reset-password and /confirm-email-change, each with ?token=...
   const [link, setLink] = useState(() => authRoute(window.location.pathname, window.location.search));
 
   const leaveLink = () => {

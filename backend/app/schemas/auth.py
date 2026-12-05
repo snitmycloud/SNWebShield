@@ -92,6 +92,13 @@ class Reconfirm(BaseModel):
     code: str = Field(default="", max_length=40)
 
 
+class EmailChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    new_email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+    code: str = Field(default="", max_length=40)
+
+
 class MfaCode(BaseModel):
     model_config = ConfigDict(extra="forbid")
     code: str = Field(min_length=6, max_length=40)

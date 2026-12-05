@@ -109,6 +109,7 @@ export default function LoginPage({ onLogin, onCode, notice = "", initialMode = 
     const failed = await attempt(() => api.resetPassword(token, password));
     if (!failed) { go("login"); setInfo("Your password has been changed. Sign in with your new password."); }
   };
+  const answerEmailChange = action => attempt(async () => setInfo((await action(token)).message));
   const resend = () => attempt(async () => {
     await api.resendVerification(email.trim());
     setInfo("If this address is waiting for confirmation, we have sent a new link. Check your inbox.");
@@ -122,6 +123,7 @@ export default function LoginPage({ onLogin, onCode, notice = "", initialMode = 
     forgot: ["Forgot your password?", "Enter your email and we will send you a reset link."],
     "reset-password": ["Choose a new password", "Use at least 12 characters, mixing letters, numbers and symbols."],
     "verify-email": ["Confirming your email", "One moment…"],
+    "confirm-email": ["Change of email address", "Confirm only if you asked for this change."],
   }[mode];
 
   return (
@@ -195,6 +197,13 @@ export default function LoginPage({ onLogin, onCode, notice = "", initialMode = 
             <Submit busy={busy} label="Save new password" busyLabel="Saving…" />
             <div className="auth-switch"><button type="button" className="auth-link" onClick={() => go("forgot")}>Link expired? Get a new one</button></div>
           </form>}
+
+          {mode === "confirm-email" && <div className="auth-form">
+            {/* Nothing happens until a button is pressed: mail scanners open links by themselves. */}
+            {!info && !error && <><button type="button" className="auth-submit" disabled={busy || !token} onClick={() => answerEmailChange(api.confirmEmailChange)}>Confirm the change</button>
+              <button type="button" className="auth-link" disabled={busy || !token} onClick={() => answerEmailChange(api.stopEmailChange)}>Stop this change</button></>}
+            {(info || error) && <button type="button" className="auth-submit" onClick={() => go("login")}>Go to sign in <ArrowRight size={17} /></button>}
+          </div>}
 
           {mode === "verify-email" && <div className="auth-form">
             {busy && <p className="auth-progress"><LoaderCircle className="spin" size={17} /> Confirming…</p>}

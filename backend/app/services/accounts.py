@@ -26,7 +26,8 @@ def _digest(token: str) -> str:
 def issue_token(db, account: Admin, purpose: str) -> str:
     now = utc_now()
     lifetime = (timedelta(hours=settings.email_verification_hours) if purpose == "verify_email"
-                else timedelta(minutes=settings.password_reset_minutes))
+                else timedelta(minutes=settings.password_reset_minutes) if purpose == "reset_password"
+                else timedelta(hours=24))
     # Only the newest link of each kind works.
     db.execute(update(AccountToken).where(AccountToken.account_id == account.id, AccountToken.purpose == purpose,
                                           AccountToken.used_at.is_(None)).values(used_at=now))
@@ -169,7 +170,8 @@ def reset_password(db, token: str, new_password: str, ip: str) -> None:
     account.password_changed_at = utc_now()
     # Following the emailed link proves control of the address.
     account.email_verified_at = account.email_verified_at or utc_now()
-    from app.services import sessions
+    from app.services import email_change, sessions
+    email_change.clear(db, account.id)      # a pending address change may not have been the owner's
     ended = sessions.end_all(db, account.id, "password_reset")
     auth_audit.record(db, "password_reset", account.email, ip, admin_id=account.id, detail={"sessions_ended": ended})
     db.commit()
@@ -184,7 +186,8 @@ def change_password(db, account: Admin, current: str, new_password: str, ip: str
     check_password(new_password, account.email)
     account.password_hash = hash_password(new_password)
     account.password_changed_at = utc_now()
-    from app.services import sessions
+    from app.services import email_change, sessions
+    email_change.clear(db, account.id)
     ended = sessions.end_all(db, account.id, "password_changed")
     auth_audit.record(db, "password_changed", account.email, ip, admin_id=account.id, detail={"sessions_ended": ended})
     db.commit()
