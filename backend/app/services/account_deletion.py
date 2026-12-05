@@ -191,7 +191,7 @@ def _reapply(db) -> int:
 def _expire_records(db, now) -> int:
     """A year after deletion the audit records lose their personal fields; after the tax period the invoices lose the buyer."""
     changed = 0
-    old = list(db.scalars(select(Admin.id).where(Admin.deleted_at.is_not(None), Admin.deleted_at <= now - timedelta(days=AUDIT_DAYS, hours=1))))
+    old = list(db.scalars(select(Admin.id).where(Admin.deleted_at.is_not(None), Admin.deleted_at <= min(now, utc_now()) - timedelta(days=AUDIT_DAYS, hours=1))))   # never earlier than the database's own clock allows
     for me in old:
         changed += db.execute(update(AuthEvent.__table__).where(AuthEvent.__table__.c.admin_id == me, AuthEvent.__table__.c.email_sha256 != "")
                               .values(client_ip="", email_sha256="", detail={})).rowcount

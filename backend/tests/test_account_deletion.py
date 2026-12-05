@@ -1,5 +1,6 @@
 """Delete my account: who may, the confirmation, the grace period, what goes and what stays, retention and restores."""
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select, text
@@ -8,11 +9,12 @@ from app.core.config import settings
 from app.core.time import utc_now
 from app.db.session import SessionLocal
 from app.models.admin import Admin
+from app.models.billing import Invoice, Payment, Subscription
 from app.models.jobs import ExecutionEvent
 from app.models.scan import Scan
 from app.models.security import AuthEvent
 from app.models.website import Website
-from app.services import account_deletion, data_export, scheduling
+from app.services import account_deletion, data_export, razorpay_client, scheduling
 from account_helpers import PASSWORD, account_headers, enroll_mfa, latest_link_token, login, outbox_messages, totp_now
 from test_monitor import add_scan, client, verified_site  # noqa: F401  (fixture)
 
@@ -164,3 +166,56 @@ def test_every_table_of_an_account_is_deleted_or_kept_on_purpose():
     handled |= {"finding_reports", "alerts", "scans", "alert_webhooks", "alert_webhook_deliveries", "revoked_tokens"}
     kept = {"websites", "subscriptions", "payments", "invoices", "auth_events", "execution_events"}
     assert set(data_export.EXPORTED) | set(data_export.LEFT_OUT) == handled | kept
+
+
+def paid(account_id):
+    """A running subscription with one invoice."""
+    key = uuid4().hex[:10]
+    with SessionLocal() as db:
+        now = utc_now()
+        sub = Subscription(account_id=account_id, plan="pro", interval="monthly", razorpay_subscription_id=f"sub_{key}", status="active",
+                           current_period_end=now + timedelta(days=20), cancel_at_period_end=False, created_at=now, updated_at=now)
+        db.add(sub)
+        db.flush()
+        payment = Payment(account_id=account_id, subscription_id=sub.id, razorpay_payment_id=f"pay_{key}", amount_paise=100, status="captured", created_at=now)
+        db.add(payment)
+        db.flush()
+        db.add(Invoice(number=f"T-{key}", account_id=account_id, subscription_id=sub.id, payment_id=payment.id, issued_at=now, amount_paise=100,
+                       details={"buyer": {"name": "Buyer"}, "plan": "pro"}))
+        db.commit()
+        return sub.id
+
+
+def test_a_paid_plan_is_cancelled_at_period_end_and_invoices_stay_for_the_tax_period(client, monkeypatch):
+    monkeypatch.setattr(razorpay_client, "configured", lambda: False)
+    account_id, email, headers = account_headers(client, plan="pro")
+    sub_id = paid(account_id)
+    schedule(client, email, headers)
+    with SessionLocal() as db:
+        assert db.get(Subscription, sub_id).cancel_at_period_end
+    run()
+
+    def invoice():
+        with SessionLocal() as db:
+            return db.scalar(select(Invoice).where(Invoice.account_id == account_id)).details
+
+    assert invoice()["buyer"] == {"name": "Buyer"}
+    run(days=365 * settings.billing_retention_years + 30)
+    assert invoice() == {"buyer": {}, "plan": "pro"}
+
+
+def test_when_the_payment_service_does_not_answer_nothing_is_scheduled(client, monkeypatch):
+    class Down:
+        def cancel_subscription(self, *args, **kwargs):
+            raise razorpay_client.RazorpayError("down")
+
+    monkeypatch.setattr(razorpay_client, "configured", lambda: True)
+    monkeypatch.setattr(razorpay_client, "Client", Down)
+    account_id, email, headers = account_headers(client, plan="pro")
+    sub_id = paid(account_id)
+    ask(client, headers)
+    token = latest_link_token(email, "confirm-delete-account")
+    assert client.post(f"{D}/confirm", json={"token": token}).status_code == 502
+    assert account(account_id).deletion_requested_at is None and client.get("/api/v1/auth/me", headers=headers).status_code == 200
+    with SessionLocal() as db:
+        assert not db.get(Subscription, sub_id).cancel_at_period_end
