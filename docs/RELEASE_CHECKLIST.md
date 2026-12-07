@@ -57,7 +57,7 @@ Never test ZAP or active checks on snitsolutions.in or sncyberacademy.com. Scan 
 | ☐ | Uptime and certificate | Monitor tab: up/down, response time, certificate end date. | done |
 | ☐ | Bell and email alerts | Settings > Alerts > "Send me a test alert": bell count goes up and an email is in the outbox. | done |
 | ☐ | Webhooks (Slack, generic) | Settings > Webhooks (Business): add after re-confirming; Test; delivery log. | done |
-| ☐ | Microsoft Teams webhooks | Not built. | **later** |
+| ☐ | Team members | Invite colleagues to one account with roles (owner, member, viewer). Not built. | **later (v1.1)** |
 | ☐ | White-label report | Settings > Report branding (Business): name and logo appear on the report and PDF. | done |
 
 ## Plans and billing
@@ -89,4 +89,4 @@ Never test ZAP or active checks on snitsolutions.in or sncyberacademy.com. Scan 
 
 ## Left for launch (not in 1.0)
 
-Server and hosting, domain and HTTPS, real email (SMTP), Razorpay live, legal review of Terms, Privacy and Acceptable Use (placeholders, refund policy, retention periods to confirm with the CA), Microsoft Teams webhooks, ZAP (paused), Linux service file tested on a real server.
+Server and hosting, domain and HTTPS, real email (SMTP), Razorpay live, legal review of Terms, Privacy and Acceptable Use (placeholders, refund policy, retention periods to confirm with the CA), team members (later, v1.1), ZAP (paused), Linux service file tested on a real server.
