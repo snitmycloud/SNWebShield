@@ -8,6 +8,8 @@
   database, start, check that the API and the web app answer. If anything fails after the code changed, the app is stopped, the previous code is checked out and
   built, the backup is restored when the database upgrade had been started, and the previous version is started. If that way back fails too, the app is left
   STOPPED and the message says where the backup is. Nothing is reported as updated unless the health check passed.
+  It does not start at all with less than 2 GB free on the system drive. After a successful update it removes old backups: of the files it and the database copy
+  make (snwebshield-before-update-*.db, snwebshield-before-copy-*.db) the newest 10 are kept, and any older than 30 days is deleted. Nothing else is touched.
   If Task Scheduler refuses to stop or start the task from a normal window, run it as administrator.
 #>
 param([string]$RunFolder = "C:\SNWebShield-Run", [string]$Ref = "main", [string]$TaskName = "SNWebShield-Supervisor", [string]$BackupFolder = "$env:USERPROFILE\SNWebShield-Backups")
@@ -86,6 +88,27 @@ $guard = Join-Path $guardFolder "db_guard.py"
 Copy-Item (Join-Path $PSScriptRoot "..\backend\app\cli\db_guard.py") $guard
 $database = ([string](Invoke-BackendPython @("-m", "app.cli.database_file", "--path"))).Trim()
 
+if (-not (Get-Command Get-FreeBytes -ErrorAction SilentlyContinue)) {
+  function Get-FreeBytes { (New-Object System.IO.DriveInfo($env:SystemDrive)).AvailableFreeSpace }
+}
+$free = Get-FreeBytes
+if ($free -lt 2GB) {
+  throw ("NOTHING was changed. Only {0:N1} GB is free on {1}; an update needs at least 2 GB. Free some space (old files in $BackupFolder are one place to look), then run this again." -f ($free / 1GB), $env:SystemDrive)
+}
+
+# Only the backup names this project's own tools write; every other file in the folder is left alone.
+function Remove-OldBackups([string]$justMade) {
+  $backups = @(Get-ChildItem -LiteralPath $BackupFolder -File -ErrorAction Stop |
+    Where-Object { $_.Name -match '^snwebshield-before-(update|copy)-\d{8}T\d+Z\.db$' } | Sort-Object LastWriteTime -Descending)
+  $limit = (Get-Date).AddDays(-30)
+  $removed = 0
+  for ($i = 0; $i -lt $backups.Count; $i++) {
+    if ($backups[$i].FullName -eq $justMade) { continue }
+    if ($i -ge 10 -or $backups[$i].LastWriteTime -lt $limit) { Remove-Item -LiteralPath $backups[$i].FullName -Force -ErrorAction Stop; $removed++ }
+  }
+  Write-Host "Old backups removed: $removed (kept the newest 10, none older than 30 days)."
+}
+
 # 1. stop
 try { Stop-App } catch { Start-App; throw "NOTHING was changed. $($_.Exception.Message)" }
 
@@ -127,3 +150,6 @@ try {
   Remove-Item -Recurse -Force $guardFolder -ErrorAction SilentlyContinue
 }
 Write-Host "Updated to $($target.Substring(0,7)). Running: API ok, web app ok."
+if (Test-Path -LiteralPath $BackupFolder) {
+  try { Remove-OldBackups $saved } catch { Write-Warning "The update worked, but old backups could not all be removed: $($_.Exception.Message)" }
+}
