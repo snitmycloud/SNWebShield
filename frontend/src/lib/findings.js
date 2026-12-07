@@ -64,6 +64,7 @@ export function changesText(changes) {
   if (!changes) return "";
   const parts = [`${changes.new || 0} new`, `${changes.fixed || 0} fixed`, `${changes.unchanged || 0} unchanged`];
   if (changes.access_blocked) parts.push(`${changes.access_blocked} access now blocked (likely fixed)`);
+  if (changes.updated_rules) parts.push(`${changes.updated_rules} from updated rules or data`);
   if (changes.first_checked) parts.push(`${changes.first_checked} checked for the first time`);
   if (changes.could_not_confirm) parts.push(`${changes.could_not_confirm} could not be confirmed`);
   return parts.join(", ");
@@ -175,6 +176,25 @@ export function groupItems(finding) {
   const because = Array.isArray(group.critical_because) ? group.critical_because.filter(r => typeof r === "string").slice(0, 10) : [];
   return { count: Number(group.count) || items.length, items, because };
 }
+
+// "Needs checking" grouped by product: many items about one piece of software become one line ("OpenSSH 6.6.1 – 50 items to check").
+// Only findings about software are grouped, and only when there are at least two; everything else stays on its own. The order of the list is kept.
+export function productGroups(findings) {
+  const software = f => /^(cve:|cve-more:|cve-group:|eol:|wp-)/.test(f.check_id || "");
+  const name = f => String(f.you_have || "").split(" (package version")[0].trim();
+  const count = new Map();
+  for (const f of findings) if (software(f) && name(f)) count.set(name(f), (count.get(name(f)) || 0) + 1);
+  const rows = [], seen = new Map();
+  for (const f of findings) {
+    const key = software(f) ? name(f) : "";
+    if (!key || count.get(key) < 2) { rows.push({ key: f.fingerprint, finding: f }); continue; }
+    if (!seen.has(key)) { const group = { key, product: key, items: [] }; seen.set(key, group); rows.push(group); }
+    seen.get(key).items.push(f);
+  }
+  return rows;
+}
+
+export const productGroupTitle = group => `${group.product} \u2013 ${group.items.length} items to check`;
 
 // The short score on a "needs checking" row: "CVSS 8.1 · not counted".
 export function rowCvss(finding) {

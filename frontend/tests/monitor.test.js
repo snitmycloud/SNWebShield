@@ -57,7 +57,7 @@ test("worker health uses plain words, shows restarts and never calls a silent ro
   assert.match(roleView({ state: "running", restarts: 2 }).detail, /restarted 2 times/);
   assert.equal(roleView({ state: "not_started" }).label, "Not started");
   assert.equal(workersSummary({ healthy: true, roles: [] }), "All roles are running.");
-  assert.equal(workersSummary({ healthy: false, roles: [{ state: "running" }, { state: "stale" }] }), "1 role(s) need attention.");
+  assert.equal(workersSummary({ healthy: false, roles: [{ state: "running" }, { state: "stale" }] }), "1 role needs attention.");
 });
 
 import { auditLine } from "../src/lib/audit.js";

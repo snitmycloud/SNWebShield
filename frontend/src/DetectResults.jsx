@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Info, LoaderCircle } from "lucide-react";
 import { api } from "./lib/api.js";
-import { describePort, dnsText, exposedText, isActiveScan, resultBanner, sectionNote, softwareText, stepProblems, stepState } from "./lib/detect.js";
+import { describePort, dnsText, exposedText, isActiveScan, resultBanner, sectionNote, softwareText, stepState, uniqueNotes } from "./lib/detect.js";
 
 // Everything below comes from the scanned server and is shown as escaped text (React escapes it), never as HTML.
 
@@ -37,15 +37,13 @@ function Section({ title, state, hasData, running, children, empty }) {
 export function ScanBanner({ data, running }) {
   const result = data.scan.result || {};
   const banner = resultBanner(data.scan);
-  const problems = stepProblems(result);
-  const notes = Array.isArray(result.notes) ? result.notes : [];
+  const notes = uniqueNotes(result.notes);
   return <>
     {notes.length > 0 && <div className="sw-notes" data-testid="scan-notes">
       {notes.map((note, i) => <p key={i} className={`sw-note-line ${note.tone || "info"}`}><Info size={15} />{note.text}</p>)}</div>}
     {banner && <div className={`sw-result ${banner.tone === "info" ? "good" : "bad"} ${banner.tone === "warn" ? "warn" : ""}`} role="status">
       <strong>{banner.tone === "info" ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}{banner.title}</strong>
       <p>{banner.text}</p>
-      {problems.length > 0 && <ul className="sw-problems">{problems.map(p => <li key={p.key}><b>{p.label}:</b> {p.text}</li>)}</ul>}
     </div>}
     {running && <p className="sw-partial"><LoaderCircle className="spin" size={14} /> Results so far (the scan is still running).</p>}
   </>;

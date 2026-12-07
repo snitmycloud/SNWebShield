@@ -35,6 +35,12 @@ NOT_RECHECKABLE = ("nuclei-panels", "cve-more:", "cve-group:", "wp-", "zap:")   
 # Findings read from the connection itself (an open port, the TLS handshake): they do not depend on seeing the web page.
 CONNECTION_ONLY = ("port:", "tls:")
 FROM_SOFTWARE = ("cve:", "cve-more:", "cve-group:", "eol:", "disclosure:", "wp-")
+# Findings that exist only if the service on that port answered us: what software says about itself, and what its secure (TLS) connection shows.
+NEEDS_ANSWER = FROM_SOFTWARE + ("tls:",)
+# Which version of our own checks a scan used (stored in the scan result). When a check is ADDED or starts matching more, raise RULES_VERSION and list the
+# check id prefix here, so the first scan after the change reports its results as "updated rules" and never as something new on the website.
+RULES_VERSION = 1
+CHECK_ADDED_IN: dict[str, int] = {}
 
 
 class StateError(Exception):
@@ -66,7 +72,7 @@ def step_finished_ok(steps: dict | None, check_id: str, location: str | None = N
         return False
     if not check_id.startswith(CONNECTION_ONLY) and "page" in steps and steps["page"].get("state") != "ok":
         return False
-    if check_id.startswith(FROM_SOFTWARE):      # read from what a service said about itself: a silent port says nothing either way
+    if check_id.startswith(NEEDS_ANSWER):      # read from what a service said or showed: a silent port says nothing either way
         versions = steps.get("versions") or {}
         port = str(location or "").rsplit(":", 1)[-1]
         if versions.get("state") in ("could_not_check", "stopped", "skipped") or (port.isdigit() and int(port) in (versions.get("unanswered") or [])):

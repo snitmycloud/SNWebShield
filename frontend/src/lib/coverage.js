@@ -12,7 +12,7 @@ export function coverageView(coverage) {
   const [checked, notChecked, notApplicable] = groups.map(g => g.rows.length);
   return {
     groups: groups.filter(g => g.rows.length), complete: notChecked === 0,
-    summary: `${checked} checked \u00b7 ${notChecked} could not check${notApplicable ? ` \u00b7 ${notApplicable} not applicable` : ""}`,
+    summary: `${checked} checked \u00b7 ${notChecked} couldn\u2019t check${notApplicable ? ` \u00b7 ${notApplicable} not applicable` : ""}`,
     note: typeof coverage.note === "string" ? coverage.note : "",
     older: coverage.older_scan === true ? "This scan was made before some of today's checks existed. Scan again to see them." : "",
   };

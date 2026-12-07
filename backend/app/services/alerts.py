@@ -167,13 +167,17 @@ def after_scan(db, scan, now=None) -> dict:
                            severity="medium", now=now):
                 sent["ports"] = 1
     data = comparison.compare(db, scan)
-    serious = [f for f in data["new"] if f["severity"] in ("critical", "high") and f["confidence"] == "confirmed"]
+    is_serious = lambda f: f["severity"] in ("critical", "high") and f["confidence"] == "confirmed"
+    changed = [f for f in data["new"] if is_serious(f)]
+    # Newly published vulnerability data still deserves an email, but it is not described as a change on the website.
+    serious = changed + [f for f in data.get("updated_rules", []) if is_serious(f)]
     if serious:
         top = serious[0]
         extra = [f"- {f['severity'].capitalize()}: {f['title']}" for f in serious[:5]]
         if raise_alert(db, website, "new_serious_finding", key_for("findings", *sorted(f["fingerprint"] for f in serious)),
                        headline=f"{len(serious)} new serious finding{'s' if len(serious) != 1 else ''}",
-                       what="The latest scan found serious problems that were not there before:", extra=extra,
+                       what=("The latest scan found serious problems that were not there before:" if changed else
+                             "Our rules or vulnerability data were updated and now report serious problems that earlier scans did not list. Your website itself may not have changed:"), extra=extra,
                        do="Open the finding, read how to fix it, fix it, then use \"Re-scan to confirm fix\".",
                        link=website_link(website, top["fingerprint"]), severity=worst(f["severity"] for f in serious), now=now):
             sent["findings"] = 1

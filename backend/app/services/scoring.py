@@ -100,6 +100,37 @@ def score_of(severities) -> tuple[int, int]:
     return max(0, min(cap_for(severities), int(round(100 - penalty)))), int(round(penalty))
 
 
+def _category_status(key: str, steps: dict) -> str:
+    """What a category with no problems may claim: "checked", "not_applicable" or "not_checked". Never "nothing found" for something we did not look at."""
+    state = lambda name: (steps.get(name) or {}).get("state")
+    page_failed = state("page") in ("could_not_check", "stopped", "skipped")
+    if key == "wordpress":
+        if state("wordpress") == "not_applicable":
+            return "not_checked" if page_failed else "not_applicable"
+        return "checked" if state("wordpress") == "ok" else "not_checked"
+    if key == "software":
+        step = steps.get("vulnerabilities") or {}
+        return "checked" if step.get("state") == "ok" and step.get("checked", 1) else "not_checked"
+    if key == "services":
+        return "checked" if state("ports") in (None, "ok") else "not_checked"
+    if state("page") == "not_applicable":
+        return "not_applicable"
+    return "not_checked" if page_failed or state("configuration") != "ok" else "checked"
+
+
+def apply_coverage(summary: dict, result: dict | None) -> dict:
+    """Mark each category with what the scan really looked at. Only a checked category (or one with problems) keeps a grade."""
+    steps = (result or {}).get("steps") or {}
+    if not steps:
+        return summary
+    for category_ in summary.get("categories") or []:
+        status = "checked" if category_["problems"] else _category_status(category_["key"], steps)
+        category_["status"] = status
+        if status != "checked":
+            category_.update(score=None, grade=None)
+    return summary
+
+
 def summarize(findings, *, incomplete: bool = False, excluded=lambda item: False) -> dict:
     """`findings`: objects or dicts with severity, confidence, group, and (for grouping) check_id, title, you_have. Returns score, grade and the counts."""
     counts = {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}

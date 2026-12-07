@@ -208,7 +208,7 @@ def panel_findings(panels: list[dict], domain: str) -> list[Finding]:
         listed = ordinary[:MAX_PANELS]
         found.append(Finding(
             kind="exposure", check_id="nuclei-panels", title=f"Login or admin pages found: {len(ordinary)}", location=domain, severity="info",
-            confidence="confirmed", you_have=f"{len(ordinary)} login or admin page(s)",
+            confidence="confirmed", you_have=f"{len(ordinary)} login or admin page{'' if len(ordinary) == 1 else 's'}",
             why="These pages let people sign in or manage something. They are normal for many websites, but admin pages are a common target for password guessing.",
             how_to_fix="Make sure each page is needed and kept up to date, protect it with strong passwords and two-step login, and restrict admin pages to trusted addresses where you can.",
             evidence="; ".join(f"{p['name']} ({p['path']})" for p in listed[:10]) + (" ..." if len(ordinary) > 10 else ""),

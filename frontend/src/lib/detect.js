@@ -153,9 +153,23 @@ export function isActiveScan(scan) {
   return Boolean(scan && ["queued", "running"].includes(scan.status));
 }
 
+// The same warning is shown once.
+export function uniqueNotes(notes) {
+  const seen = new Set();
+  return (Array.isArray(notes) ? notes : []).filter(n => n && typeof n.text === "string" && !seen.has(n.text) && seen.add(n.text));
+}
+
+// Scans stored before 1.0 wrote "4 open port(s)". Shown with the right plural; nothing else in the text changes.
+export function tidyPlurals(text) {
+  return String(text || "")
+    .replace(/file\(s\) or page\(s\)/g, "file(s)")
+    .replace(/\b(\d+) ((?:open |exposed )?(?:port|file|item))\(s\)/g, (_, n, word) => `${n} ${word}${n === "1" ? "" : "s"}`)
+    .replace(/\b1 item need\b/g, "1 item needs");
+}
+
 export function resultBanner(scan) {
   if (!scan) return null;
-  if (scan.status === "completed") return { tone: "info", title: "Scan finished", text: scan.message };
+  if (scan.status === "completed") return { tone: "info", title: "Scan finished", text: tidyPlurals(scan.message) };
   if (scan.status === "incomplete") return { tone: "warn", title: "Incomplete results", text: scan.message };
   if (scan.status === "refused") return { tone: "bad", title: "Scan did not run", text: scan.message };
   return null;

@@ -9,7 +9,7 @@ import ReportWrong from "./ReportWrong.jsx";
 import { KEV_LABEL, epssText, intelInfo } from "./lib/intel.js";
 import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
 import { HOST_NOTE, hostHeading } from "./lib/report.js";
-import { BLOCKED_LABEL, BLOCKED_NOTE, groupItems, rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
+import { BLOCKED_LABEL, BLOCKED_NOTE, groupItems, rowCvss, setupInfo, SEVERITY_LABEL, checksNotFinished, cvssText, emptyText, engineProgress, groupFindings, lifecycleTier, panelItems, productGroups, productGroupTitle, severityCounts, sourceLabel, summaryText } from "./lib/findings.js";
 
 // Every field here came from our own rules or from public vulnerability databases. It is untrusted text and is shown as
 // escaped plain text (React escapes it), never as HTML.
@@ -27,7 +27,6 @@ function HostingChoice({ hosting, site }) {
   </div>;
 }
 
-const SHOWN_FIRST = 10; // the highest-scored ones; the rest sit behind one click so the page stays readable
 
 function Detail({ label, children }) {
   return children ? <div className="sw-fd-row"><dt>{label}</dt><dd>{children}</dd></div> : null;
@@ -104,12 +103,11 @@ export default function FindingsPanel({ findings, resolved = [], result, running
 
     <FixFirst findings={findings} />
 
-    {problems.length > 0 && <div className="sw-cnc" data-testid="could-not-check">
-      <h4><AlertTriangle size={14} /> Could not check</h4>
-      <p className="sw-note">These checks did not finish. That is not the same as “nothing found”.</p>
+    {problems.length > 0 && <details className="sw-cnc" data-testid="could-not-check">
+      <summary><AlertTriangle size={14} /> Could not check: {problems.length === 1 ? "1 check" : `${problems.length} checks`}. That is not the same as “nothing found”.</summary>
       <ul>{problems.map(p => <li key={p.key}><b>{p.label}:</b> {p.text}
         {p.details.length > 0 && <ul>{p.details.map(d => <li key={d}>{d}</li>)}</ul>}</li>)}</ul>
-    </div>}
+    </details>}
 
     {confirmed.length > 0 && <ul className="sw-flist">{confirmed.map(f => <FindingCard key={f.fingerprint} finding={f} site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>}
     {nothing && !progress.notChecked && <p className="sw-none" data-testid="no-findings">{emptyText(result, running)}</p>}
@@ -117,11 +115,12 @@ export default function FindingsPanel({ findings, resolved = [], result, running
     {needsChecking.length > 0 && <div className="sw-needs" data-testid="needs-checking">
       <h4>Needs checking ({needsChecking.length})</h4>
       <p className="sw-note">We could not be sure these apply to your server, for example because your system may have fixed them without changing the version number. They are not counted in your findings until confirmed. Each one says how to check.</p>
-      <ul className="sw-flist">{needsChecking.slice(0, SHOWN_FIRST).map(f => <FindingCard key={f.fingerprint} finding={f} possible site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
-      {needsChecking.length > SHOWN_FIRST && <details className="sw-more" data-testid="needs-checking-more">
-        <summary>Show the other {needsChecking.length - SHOWN_FIRST} (lower scores)</summary>
-        <ul className="sw-flist">{needsChecking.slice(SHOWN_FIRST).map(f => <FindingCard key={f.fingerprint} finding={f} possible report={reports[f.fingerprint]} {...shared} />)}</ul>
-      </details>}
+      <ul className="sw-flist">{productGroups(needsChecking).map(row => row.finding
+        ? <FindingCard key={row.key} finding={row.finding} possible site={site} onChanged={onChanged} report={reports[row.key]} {...shared} />
+        : <li key={row.key} className="sw-product-group" data-testid="product-group"><details>
+          <summary><span>{productGroupTitle(row)}</span></summary>
+          <ul className="sw-flist">{row.items.map(f => <FindingCard key={f.fingerprint} finding={f} possible site={site} onChanged={onChanged} report={reports[f.fingerprint]} {...shared} />)}</ul>
+        </details></li>)}</ul>
     </div>}
 
     {host.length > 0 && <div className="sw-needs" data-testid="host-section">

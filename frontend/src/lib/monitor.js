@@ -65,7 +65,9 @@ export function roleView(role) {
 
 export function workersSummary(data) {
   if (!data) return "";
-  return data.healthy ? "All roles are running." : `${data.roles.filter(r => r.state !== "running").length} role(s) need attention.`;
+  if (data.healthy) return "All roles are running.";
+  const down = data.roles.filter(r => r.state !== "running").length;
+  return `${down} ${down === 1 ? "role needs" : "roles need"} attention.`;
 }
 
 // Admin: the landing page prices against plans.json. Anything but "ok" is a warning (could not check is not "fine").

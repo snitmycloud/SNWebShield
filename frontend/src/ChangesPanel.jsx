@@ -35,7 +35,8 @@ export default function ChangesPanel({ site, scan, data, compact = false }) {
     <p className="sw-changes-summary" data-testid="changes-summary">{changesText(comparison.counts)}</p>
     {!compact && <>
       <List title="New" items={comparison.new} />
-      <List title="Checked for the first time (the last scan did not run this check)" items={comparison.first_checked || []} />
+      <List title="From updated rules or data (we saw the same software before)" items={comparison.updated_rules || []} />
+      <List title="Checked for the first time (the last scan could not check this)" items={comparison.first_checked || []} />
       <List title="Fixed" items={comparison.fixed} />
       <List title="Access now blocked – likely fixed" items={comparison.access_blocked || []} />
       {(comparison.access_blocked || []).length > 0 && <p className="sw-note">{comparison.access_blocked_note}</p>}

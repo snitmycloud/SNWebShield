@@ -32,6 +32,13 @@ export function hostingRisk(summary) {
   return { tone: ["critical", "high"].includes(host.worst_confirmed) ? "bad" : "warn", text: may ? `${text} (${may})` : text };
 }
 
+// One area of the score. An area we did not or could not judge has no grade and never says "nothing found".
+export function categoryText(category) {
+  if (category.status === "not_applicable") return { grade: "", text: "Not applicable" };
+  if (category.status === "not_checked") return { grade: "", text: "Could not check" };
+  return { grade: category.grade, text: category.problems ? `${category.problems} to fix` : "nothing found" };
+}
+
 // How the score was worked out, in plain words. `summary` carries the weights and caps the server used.
 export function scoreExplanation(summary) {
   if (!summary || typeof summary.score !== "number" || summary.not_scored) return [];

@@ -8,7 +8,7 @@ const cov = { checked: [{ key: "ports", label: "Open ports", detail: "1000 ports
 
 test("the box counts and groups what was checked, what could not be checked and what did not apply", () => {
   const view = coverageView(cov);
-  assert.equal(view.summary, "1 checked \u00b7 1 could not check \u00b7 1 not applicable");
+  assert.equal(view.summary, "1 checked \u00b7 1 couldn\u2019t check \u00b7 1 not applicable");
   assert.deepEqual(view.groups.map(g => g.title), ["Checked", "Could not check", "Not applicable"]);
   assert.equal(view.complete, false);
   assert.equal(coverageView({ ...cov, not_checked: [] }).complete, true);

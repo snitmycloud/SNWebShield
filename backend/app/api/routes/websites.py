@@ -55,6 +55,7 @@ def scan_summary(db: Session, scan: Scan | None) -> dict | None:
         return bool(state and (state.status in finding_states.SET_ASIDE or finding_states.accepted_active(state, now)))
     summary = scoring.summarize([{"severity": r[0], "confidence": r[1], "group": r[2], "fingerprint": r[3], "check_id": r[4], "title": r[5], "you_have": r[6]} for r in rows],
                                 incomplete=scan.status == "incomplete", excluded=set_aside)
+    scoring.apply_coverage(summary, result)
     if result.get("score_model") != scoring.MODEL:
         summary["model_note"] = scoring.MODEL_NOTE
     unseen = scoring.not_scored(result)

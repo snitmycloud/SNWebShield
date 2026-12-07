@@ -149,7 +149,7 @@ function DashboardView({ account, websites, plan, loading, onOpen, onAdd, onGuid
         const v = verificationView(site), s = scanView(site.latest_scan);
         return <button key={site.id} className="panel sw-card" onClick={() => onOpen(site.id)}>
           <div className="sw-card-top"><div className="site-icon"><Globe2 size={17} /></div><strong>{site.display_domain ? `${site.display_domain} (${site.domain})` : site.domain || site.name}</strong>
-            {site.test_target && <Badge tone="info">Test target</Badge>}<ChevronRight size={16} /></div>
+            {site.test_target && v.label !== "Test target" && <Badge tone="info">Test target</Badge>}<ChevronRight size={16} /></div>
           <div className="sw-card-row"><span>Ownership</span><Badge tone={v.tone}>{v.label}</Badge></div>
           <div className="sw-card-row"><span>Last scan</span><Badge tone={s.tone}>{s.label}</Badge></div>
           <div className="sw-card-row sw-card-score"><span>{SCORE_LABEL}</span>{(() => { const g = gradeView(site.summary);
@@ -294,7 +294,7 @@ function MonitorTab({ site, data, refreshKey }) {
   return <section className="panel sw-monitor" data-testid="monitor-tab">
     <div className="sw-monitor-grid">
       <div><span className="sw-label">{SCORE_LABEL}</span>{grade ? <span className={`sw-grade-chip big ${grade.tone}`} data-testid="monitor-grade"><b>{grade.grade}</b> {grade.label}</span> : <span className="sw-muted">{notScoredText(summary) || "\u2014"}</span>}
-        {grade?.note && <small>{grade.note}</small>}<HostingRisk summary={summary} /></div>
+        <HostingRisk summary={summary} /></div>
       <div><span className="sw-label">Last scan</span><strong>{when(scan.ended_at || scan.requested_at)}</strong>
         <small>{scanView(scan).label}{scanDuration(scan) ? ` \u00b7 took ${scanDuration(scan)}` : ""}</small></div>
       <div><span className="sw-label">Certificate</span><strong className={`tone-${cert.tone}`}>{cert.text}</strong></div>
@@ -321,7 +321,7 @@ function ScanTabs({ site, scan, plan, initialTab, autoPrint }) {
   const running = ["queued", "running"].includes(data.scan.status);
   return <>
     <ScanBanner data={data} running={running} />
-    {!running && <CoverageBox coverage={data.coverage} />}
+    {!running && tab !== "report" && <CoverageBox coverage={data.coverage} />}
     <div className="sw-tabs sw-site-tabs" role="tablist" aria-label="Website sections">{TABS.map(t =>
       <button key={t.id} role="tab" aria-selected={tab === t.id} data-testid={`tab-${t.id}`} className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>{t.label}</button>)}</div>
     {tab === "monitor" && <MonitorTab site={site} data={data} refreshKey={`${scan.id}:${data.scan.status}`} />}
@@ -407,8 +407,8 @@ function WebsiteDetail({ id, onBack, onChanged, onRemoved, onUpgrade, plan, init
       <strong><AlertTriangle size={16} />Scans are paused</strong><p>{site.verification_result.message}</p>
       {site.verification_result.hint && <p>{site.verification_result.hint}</p>}</div>}
     {site.verification_status !== "verified" && <VerifyPanel site={site} onVerified={() => { load(); onChanged(); }} />}
-    <AuditHistory siteId={site.id} refreshKey={`${site.verification_status}-${site.verified_at}-${scans[0]?.id}`} />
     <ScanPanel site={site} scans={scans} onScanNow={scanNow} busy={scanBusy} limitNote={limitNote} onUpgrade={onUpgrade} plan={plan} initialTab={initialTab} autoPrint={autoPrint} />
+    <AuditHistory siteId={site.id} refreshKey={`${site.verification_status}-${site.verified_at}-${scans[0]?.id}`} />
   </>;
 }
 
@@ -425,7 +425,7 @@ function WebsitesView({ websites, plan, loading, openId, openTab, openPrint, onO
         : websites.length ? websites.map(site => {
           const v = verificationView(site), s = scanView(site.latest_scan);
           return <tr key={site.id}><td data-label="Website"><div className="website-cell"><div className="site-icon"><Globe2 size={16} /></div><strong>{site.domain || site.name}</strong>
-              {site.test_target && <Badge tone="info">Test target</Badge>}{site.read_only && <Badge tone="warn">Read-only</Badge>}</div></td>
+              {site.test_target && v.label !== "Test target" && <Badge tone="info">Test target</Badge>}{site.read_only && <Badge tone="warn">Read-only</Badge>}</div></td>
             <td data-label="Ownership"><Badge tone={v.tone}>{v.label}</Badge></td><td data-label="Last scan"><Badge tone={s.tone}>{s.label}</Badge></td><td data-label="Added">{when(site.created_at)}</td>
             <td className="sw-row-actions"><button className="secondary-button" onClick={() => onOpen(site.id)}>{site.verification_status === "verified" ? "Open" : "Verify"}</button>
               <button className="secondary-button sw-remove-button" aria-label={`Remove ${site.domain || site.name}`} onClick={() => setRemoving(site)}>Remove</button></td></tr>;

@@ -4,7 +4,8 @@ import { api } from "./lib/api.js";
 import { activeBranding, neutralText, reportTitle } from "./lib/branding.js";
 import { AlertTriangle, Download, Info } from "lucide-react";
 import ChangesPanel from "./ChangesPanel.jsx";
-import { BLOCKED_LABEL, BLOCKED_NOTE, SEVERITY_LABEL, cvssText, groupItems, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, stateText } from "./lib/findings.js";
+import { BLOCKED_LABEL, BLOCKED_NOTE, SEVERITY_LABEL, cvssText, groupItems, setupInfo, lifecycleTier, sourceLabel, checksNotFinished, productGroups, productGroupTitle, stateText } from "./lib/findings.js";
+import { uniqueNotes } from "./lib/detect.js";
 import FixFirst from "./FixFirst.jsx";
 import CoverageBox from "./CoverageBox.jsx";
 import { WpAttribution, WpInventory, WpRecords } from "./WpDetails.jsx";
@@ -84,20 +85,24 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     <ChangesPanel site={site} scan={scan || data.scan} data={data} compact />
 
     <div className="sw-report-summary">
-      {grade ? <div className={`sw-grade ${grade.tone}`} data-testid="report-grade"><span className="sw-grade-letter">{grade.grade}</span>
-        <span className="sw-grade-score">{grade.label}</span><small>{SCORE_LABEL}</small></div> : <div className="sw-grade muted" data-testid="report-not-scored"><span className="sw-grade-letter">{"—"}</span><span className="sw-grade-score">{notScoredText(summary)}</span></div>}
+      <div className="sw-grade-block">
+        {grade ? <div className={`sw-grade ${grade.tone}`} data-testid="report-grade"><span className="sw-grade-letter">{grade.grade}</span>
+          <span className="sw-grade-score">{grade.label}</span></div> : <div className="sw-grade muted"><span className="sw-grade-letter">{"—"}</span></div>}
+        <p className="sw-grade-caption" data-testid={grade ? "report-score-label" : "report-not-scored"}>{grade ? SCORE_LABEL : notScoredText(summary)}</p>
+      </div>
       <div className="sw-report-counts">
         <h3>Findings</h3>
         <HostingRisk summary={summary} />
         <ul>{severityRows(summary).map(row => <li key={row.level}><span className={`sw-sev sev-${row.level}`}>{row.label}</span> <b>{row.count}</b></li>)}
           <li><span className="sw-sev sev-info">Needs checking</span> <b>{summary?.needs_checking ?? 0}</b></li></ul>
-        {grade?.note && <p className="sw-note-line warn"><Info size={15} />{grade.note}</p>}
+        {grade?.note && <p className="sw-note-line warn sw-print-only"><Info size={15} />{grade.note}</p>}
         <ScoreDetails summary={summary} />
       </div>
       <div className="sw-report-meta"><h3>Certificate</h3><p className={`tone-${cert.tone}`}>{cert.text}</p></div>
     </div>
 
-    {(result.notes || []).map((note, i) => <p key={i} className={`sw-note-line ${note.tone || "info"}`}><Info size={15} />{note.text}</p>)}
+    {/* On screen these warnings are already at the top of the website page, so here they are for the PDF only. */}
+    {uniqueNotes(result.notes).map((note, i) => <p key={i} className={`sw-note-line sw-print-only ${note.tone || "info"}`}><Info size={15} />{note.text}</p>)}
     {data.coverage ? <CoverageBox coverage={data.coverage} print /> : unfinished.length > 0 && <div className="sw-cnc"><h4><AlertTriangle size={14} /> Could not check</h4>
       <ul>{unfinished.map(p => <li key={p.key}><b>{p.label}:</b> {p.text}</li>)}</ul></div>}
 
@@ -127,8 +132,12 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
 
     <h3 className="sw-report-h">Needs checking ({needsChecking.length})</h3>
     <p className="sw-note">We could not be sure these apply to your server, for example because your system may have fixed them without changing the version number. They are not counted in the score. Each one says how to check.</p>
-    {needsChecking.slice(0, 20).map(f => <FindingBlock branded={Boolean(brand)} key={f.fingerprint} finding={f} possible />)}
-    {needsChecking.length > 20 && <p className="sw-note">{needsChecking.length - 20} more lower-scored items are listed on the Vulnerabilities tab.</p>}
+    <div className="sw-noprint">{productGroups(needsChecking).map(row => row.finding
+      ? <FindingBlock branded={Boolean(brand)} key={row.key} finding={row.finding} possible />
+      : <details key={row.key} className="sw-product-group" data-testid="report-product-group"><summary><span>{productGroupTitle(row)}</span></summary>
+        {row.items.map(f => <FindingBlock branded={Boolean(brand)} key={f.fingerprint} finding={f} possible />)}</details>)}</div>
+    <div className="sw-print-only">{needsChecking.slice(0, 20).map(f => <FindingBlock branded={Boolean(brand)} key={f.fingerprint} finding={f} possible />)}
+      {needsChecking.length > 20 && <p className="sw-note">{needsChecking.length - 20} more lower-scored items are listed on the Vulnerabilities tab.</p>}</div>
 
     <ResolvedByDistro items={data.resolved_by_distro || []} print />
     <WpAttribution findings={data.findings || []} print />

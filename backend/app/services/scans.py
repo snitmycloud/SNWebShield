@@ -489,9 +489,14 @@ def _timing(state) -> dict:
     return {"timings": scan_pace.report(state.timings, state.steps), **({"pace": state.pace} if state.pace else {})}
 
 
+def _count(n: int, one: str, many: str | None = None) -> str:
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
 def _conclude(db, scan_id, token, website_id, state, guard, meta) -> str:
+    from app.services import finding_states
     from app.services.detect_runner import OPTIONAL_STEPS, STEP_NAMES
-    extra = {"steps": state.steps, "ports": state.ports.summary(), "counts": state.counts(), "cdn": state.cdn, "hosting": state.hosting, "score_model": scoring.MODEL, "notes": state.notes, **_timing(state), **meta}
+    extra = {"steps": state.steps, "ports": state.ports.summary(), "counts": state.counts(), "cdn": state.cdn, "hosting": state.hosting, "score_model": scoring.MODEL, "rules_version": finding_states.RULES_VERSION, "notes": state.notes, **_timing(state), **meta}
     stop = guard.stop
     if stop is not None:
         engine.event(db, "scan_worker_stopped", resource_id=website_id, detail={
@@ -514,10 +519,9 @@ def _conclude(db, scan_id, token, website_id, state, guard, meta) -> str:
     counts = state.counts()
     found = counts["findings"]
     _finish(db, scan_id, token, "completed", "detect_completed",
-            message=(f"Scan finished: {counts['open_ports']} open port(s), {counts['technologies']} "
-                     f"technolog{'y' if counts['technologies'] == 1 else 'ies'}, {counts['exposed_files']} exposed file(s) "
-                     f"or page(s) found. Findings: {found['critical']} critical, {found['high']} high, {found['medium']} medium, "
-                     f"{found['low']} low; {found['needs_checking']} item(s) need your check. "
+            message=(f"Scan finished: {_count(counts['open_ports'], 'open port')}, {_count(counts['technologies'], 'technology', 'technologies')} "
+                     f"and {_count(counts['exposed_files'], 'exposed file')} found. Findings: {found['critical']} critical, {found['high']} high, "
+                     f"{found['medium']} medium, {found['low']} low. {_count(found['needs_checking'], 'item needs', 'items need')} your check. "
                      "This lists what we found; it is not a security verdict."
                      + "".join(f" {note}" for note in state.optional_notes())),
             **{**extra, "optional_unavailable": [n for n, st in state.steps.items()
