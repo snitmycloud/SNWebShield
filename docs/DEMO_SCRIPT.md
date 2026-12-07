@@ -1,4 +1,4 @@
-# SNwebshield demo: technical audience (15-20 minutes)
+# SNwebshield 1.0 demo: technical audience (15-20 minutes)
 
 For a demo to a security engineer. Background to hand over: `docs/METHODOLOGY.md` and `docs/ACCURACY_EVIDENCE.md`.
 
@@ -7,7 +7,8 @@ For a demo to a security engineer. Background to hand over: `docs/METHODOLOGY.md
 **The app already runs** from `C:\SNWebShield-Run` under the scheduled task "SNWebShield-Supervisor". Do **not** run `start-demo.ps1` as well.
 
 The day before:
-1. Update: `powershell -ExecutionPolicy Bypass -File C:\SNWebShield-Run\scripts\update-run.ps1` (never while a scan is running). Do not update on the demo day.
+1. Update: `powershell -ExecutionPolicy Bypass -File C:\SNWebShield-Run\scripts\update-run.ps1` (never while a scan is running; it needs 2 GB free on C:). Do not update on the demo day.
+   The demo account must hold only **scanme.nmap.org** with a finished scan. Remove any other website from it (website page > Remove) so no real customer site is shown.
 
 On the day (15 minutes before):
 2. Open http://127.0.0.1:5173/app/ and sign in as `demo-admin@example.com`. Password: `%USERPROFILE%\SNWebShield-Private\demo-accounts.json` (never show this file while sharing the screen). Staff accounts also ask for a code from the authenticator app: set that up for `demo-admin` the day before, and keep the phone with you.
@@ -50,6 +51,11 @@ Afterwards **Remove** the website you added.
 ### Score and report (2 min)
 **Click:** score details, then Report > Download PDF.
 **Say** (use the numbers on screen; on 3 December it was 64 C): "3 High, 1 Medium, 3 Low costs 29.5 points, and three Highs cap the score at 64. Needs-checking items never count."
+
+### Account and settings (2 min, optional)
+**Click:** Settings.
+**Show:** Two-factor sign-in, Active sessions, Alerts ("Send me a test alert" and the bell), Webhooks and Report branding (Business plan), Download my data, and the **Delete my account** screen (read it out; do not press it).
+**Say:** "Sensitive changes ask for the password or a code again. Deleting an account waits 7 days, stops all scanning at once, and keeps only invoices and a limited audit record."
 
 ### Safety design and evidence (3 min)
 **Say:** "Private and metadata addresses refused; DNS pinned; the one external binary is hash-pinned, has no shell, and can only talk through a proxy limited to this host and IP."

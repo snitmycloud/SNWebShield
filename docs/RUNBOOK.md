@@ -1,3 +1,15 @@
+# SNwebshield 1.0 runbook
+
+The app runs from `C:\SNWebShield-Run` under the scheduled task "SNWebShield-Supervisor". Commands below run in PowerShell from `C:\SNWebShield-Run\backend` unless stated.
+
+# Runbook: updating and backups
+
+- After a merge to `main`: `C:\SNWebShield-Run\scripts\update-run.ps1`. It stops the app, makes a checked database backup in `%USERPROFILE%\SNWebShield-Backups`, updates, rebuilds, migrates, starts and checks health. If anything fails it restores the backup and starts the previous version.
+- It refuses to start with less than 2 GB free on C:. Free space first (old files in the backup folder are one place to look).
+- After a successful update it keeps the newest 10 of its own backups (`snwebshield-before-update-*`, `snwebshield-before-copy-*`) and deletes any older than 30 days. Other files there are left alone.
+- To restore by hand: stop the task (`Stop-ScheduledTask SNWebShield-Supervisor`), copy the backup over `snwebshield_dev.db`, check out the code that matches it, start the task. Deleted accounts are then deleted again automatically (see "deleted accounts" below).
+- Stop or start everything: `Stop-ScheduledTask SNWebShield-Supervisor` / `Start-ScheduledTask SNWebShield-Supervisor`. Health: Admin > Workers. Logs: `%USERPROFILE%\SNWebShield-Private\logs`.
+
 # Runbook: two-factor sign-in
 
 All commands are PowerShell, run in the `backend` folder of the copy that serves the app (normally `C:\SNWebShield-Run\backend`). Never paste the key, `.env` contents or backup codes into chat, tickets, commits or logs.
