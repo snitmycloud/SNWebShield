@@ -1,4 +1,5 @@
-# SNWebShield Engineering & Security Rules
+# Cyberssn Engineering & Security Rules
+**Product:** Cyberssn (cyberssn.com, by SNIT). Folders, repository, database and other internal names still say SNWebShield on purpose: `docs/INTERNAL_NAMES.md`.
 **Product Motto:** MONITORS. DETECTS. VALIDATES. PROTECTS.
 **Local Repo:** `C:\SNWebShield-Local` (Windows / PowerShell) | **GitHub:** `https://github.com/snitmycloud/SNWebShield`
 **Product spec:** `docs/SNWEBSHIELD_SPEC.md` — its section 1 rules apply to every task; work one phase at a time.

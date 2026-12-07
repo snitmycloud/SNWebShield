@@ -6,7 +6,7 @@ Cyberssn is a self-service website security scanner for website owners. A user s
 
 > Safety principle: domain ownership verification is the only approval step, and nothing is scanned without it. Ownership is re-checked before every scan, only the single public IP resolved at the start of a scan is contacted, private and cloud-internal addresses are refused (a NAT64 address that only wraps the website's own public IPv4 answer is ignored, never contacted), and a check that cannot finish is reported as "incomplete", never as "safe".
 
-## Version 1.0 (release candidate 1)
+## Version 1.0 (release candidate 2)
 
 What 1.0 contains, how to check each feature in the browser and what is paused or left for later: [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md). In short:
 
@@ -14,7 +14,7 @@ What 1.0 contains, how to check each feature in the browser and what is paused o
 - **Websites:** ownership by DNS TXT, file or meta tag; automatic first scan; scheduled scans; uptime and certificate monitoring.
 - **Results:** detection, vulnerabilities (NVD, OSV, end-of-life, Ubuntu data, Wordfence, pinned Nuclei templates), findings lifecycle, score and trend, PDF report (white-label on Business), alerts by email, bell and webhooks (Slack, generic).
 - **Plans:** Free, Pro, Business limits from `plans.json`. Payments are built for Razorpay but switched off (`BILLING_ENABLED=false`) until the live check.
-- **Paused / later:** ZAP (paused, off by default), team members: owner, member, viewer (later, v1.1), Razorpay live (later).
+- **Paused / later:** ZAP (off in 1.0; active checks planned for 1.1), team members: owner, member, viewer (later, v1.1), Razorpay live (later).
 - **Runs on:** this Windows computer, from `C:\SNWebShield-Run` (see "Run folder" below). Operations: [docs/RUNBOOK.md](docs/RUNBOOK.md). Demo: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ### Phase 1 (self-service accounts and ownership): what changed
@@ -331,9 +331,12 @@ Step `zap` ("Page-by-page web checks"), an optional engine for every plan that r
 - Folders, database, scheduled task and other internal names are unchanged: [docs/INTERNAL_NAMES.md](docs/INTERNAL_NAMES.md).
 
 ## ZAP accuracy study (feat/zap-study)
-- Results and decision: `docs/accuracy/ZAP_STUDY.md`. **ZAP stays off for v1.0**; a real website has not been studied yet.
+- Results and decision: `docs/accuracy/ZAP_STUDY.md`. **ZAP stays off for v1.0**; the live-website study was skipped, and active checks are planned for v1.1.
 - `python -m app.cli.zap_study` (development only) runs the baseline on a local OWASP Juice Shop at 127.0.0.1:3000 and nowhere else; it refuses in production and writes audit events.
 - ZAP's CORS and mixed-content alerts now merge with our own findings; ZAP alone no longer confirms HSTS, Permissions-Policy, CORS or mixed content.
+
+### Correcting old "fixed" records
+`python -m app.cli.reopen_unproven_fixed` counts the full-scan "fixed" records that today's proof rule does not support; `--apply` backs the database up first, sets them back to Open and writes audit entries. Run it in the `backend` folder whose database should be corrected. It was applied once, on 7 December 2026 (91 records).
 
 ## Sign-in sessions (cookies and CSRF)
 - Signing in sets one cookie, `snws_session` (`__Host-snws_session` in production): HttpOnly, SameSite=Lax, Path=/, Secure in production. It holds a random value; the server keeps only its SHA-256 (`account_sessions`). The page never sees a credential and nothing is kept in browser storage.

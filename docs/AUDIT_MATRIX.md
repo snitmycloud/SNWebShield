@@ -1159,3 +1159,10 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - `backend/tools/juice_loopback.cjs` keeps the deliberately vulnerable test app on 127.0.0.1.
 - Rule map: duplicates and ratings fixed (see `docs/accuracy/ZAP_STUDY.md`). `ZAP_ENABLED` stays false.
 - Tests: `test_zap_study.py`. No migration, no new package in the product.
+
+## Correction of old "fixed" records (applied 7 December 2026, owner's instruction)
+- Tool `app.cli.reopen_unproven_fixed`: dry run by default; `--apply` refuses while a scan is queued or running, makes a verified backup, then corrects. Re-check results are left alone.
+- Run folder database, before: 91 fixed, 226 open. After: 0 fixed, 317 open. scanme.nmap.org: 33 no longer listed. www.snitsolutions.in: 54 no longer listed, 4 could not confirm.
+- Audit: 91 `finding_fixed_withdrawn` entries and 1 `fixed_records_corrected` entry; the earlier `finding_fixed` entries are kept.
+- Backup: `%USERPROFILE%\SNWebShield-Backups\snwebshield-before-fixed-correction-20261207T105139792498Z.db` (not removed by the update script's clean-up).
+- Tests: `test_reopen_unproven.py`.

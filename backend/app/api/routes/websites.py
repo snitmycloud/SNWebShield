@@ -423,7 +423,7 @@ def website_scans(website_id: int, limit: int = Query(default=20, ge=1, le=100),
 
 AUDIT_ACTIONS = ("website_added", "ownership_check", "ownership_verified", "manual_verification", "verification_reset", "website_removed",
                  "scan_requested", "manual_scan_requested", "recheck_requested", "risk_accepted", "risk_unaccepted", "risk_acceptance_expired",
-                 "finding_fixed", "finding_reopened", "alert_sent")
+                 "finding_fixed", "finding_reopened", "finding_fixed_withdrawn", "alert_sent")
 AUDIT_KEYS = {"domain", "method", "state", "reason", "owner_name", "consent_method", "granted_at", "expires_at", "scan_id", "trigger", "scan_type",
               "check_id", "days", "until", "how", "why", "alert_type", "previous", "test_target", "reset_by"}
 

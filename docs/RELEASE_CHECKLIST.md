@@ -1,4 +1,4 @@
-# Cyberssn 1.0 release checklist (release candidate 1)
+# Cyberssn 1.0 release checklist (release candidate 2)
 
 How to use it: open the app at `http://127.0.0.1:5173/app/` (after `C:\SNWebShield-Run\scripts\update-run.ps1`), work down the list, and tick each line you checked. Use a customer account for customer features and `demo-admin@example.com` for admin features. Emails go to `%USERPROFILE%\SNWebShield-Private\outbox` until SMTP is set up.
 
@@ -90,7 +90,7 @@ Never test ZAP or active checks on snitsolutions.in or sncyberacademy.com. Scan 
 | ☐ | Update and backups | `update-run.ps1` backs up, updates, checks health; refuses with under 2 GB free; keeps the newest 10 backups. | done |
 | ☐ | Development unlimited scans | `DEV_UNLIMITED_SCANS=true` shows a yellow banner; ignored in production. | done (development only) |
 
-## Before tagging v1.0.0-rc1
+## Before tagging v1.0.0-rc2
 
 - [ ] `scripts\test-full.ps1` passes three times in a row and `scripts\fresh-clone-check.ps1` passes.
 - [ ] `update-run.ps1` ran on the run folder (migration 0037) and the health check passed.

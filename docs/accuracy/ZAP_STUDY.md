@@ -4,7 +4,7 @@ Date: 2026-12-07. Engine: ZAP 2.17.1, spider plus passive rules. Raw data: `2026
 
 ## Decision
 
-**ZAP stays OFF for v1.0 (`ZAP_ENABLED` false).** The rule was: ON only if no false finding is shown as Confirmed, the scan stays within its time limit, and only GET/HEAD reach the site. All three held on the local Juice Shop, but no real HTTPS website has been scanned in this study yet. The decision can be revisited after the run on www.snitsolutions.in.
+**ZAP stays OFF for v1.0 (`ZAP_ENABLED` false).** The rule was: ON only if no false finding is shown as Confirmed, the scan stays within its time limit, and only GET/HEAD reach the site. All three held on the local Juice Shop, but no real HTTPS website has been scanned in this study yet. The owner confirmed on 7 December 2026: ZAP is off for v1.0, the live-website study is skipped for v1.0, and active checks (stages Z2 to Z4) are planned for v1.1.
 
 Also weigh before turning it on: on Juice Shop, ZAP found **nothing** that our own checks had not already found.
 
@@ -13,7 +13,7 @@ Also weigh before turning it on: on Juice Shop, ZAP found **nothing** that our o
 | Target | Run |
 | --- | --- |
 | OWASP Juice Shop 20.5.0, local, loopback only | Done |
-| www.snitsolutions.in | **Not run.** Waits for the owner to say it is verified; ownership is checked again before any scan. |
+| www.snitsolutions.in | **Not run.** Skipped for v1.0 (owner's decision). |
 
 ## Results on Juice Shop
 
@@ -65,7 +65,7 @@ Juice Shop builds its pages in the browser. ZAP's traditional spider does not ru
 
 Tests: `backend/tests/test_zap_study.py`.
 
-The review items were not observed on Juice Shop, so the run on a real site should check them.
+The review items were not observed on Juice Shop, so a later run on a real site should check them.
 
 ## What this study does not show
 

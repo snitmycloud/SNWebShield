@@ -32,6 +32,7 @@ export function auditLine(event) {
     case "risk_acceptance_expired": return { title: "Accepted risk ended", lines: [] };
     case "finding_fixed": return { title: `Finding fixed (${d.how === "recheck" ? "re-check" : "full scan"})`, lines: [] };
     case "finding_reopened": return { title: "A fixed finding came back", lines: [] };
+    case "finding_fixed_withdrawn": return { title: "A \"fixed\" mark was withdrawn", lines: ["It had been marked fixed without proof that the website changed."] };
     case "alert_sent": return { title: "Alert email sent", lines: [d.alert_type ? `Type: ${d.alert_type}` : ""].filter(Boolean) };
     default: return { title: String(event?.action || "Event").replace(/_/g, " "), lines: [] };
   }

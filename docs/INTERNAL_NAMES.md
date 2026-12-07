@@ -27,4 +27,4 @@ The name itself lives in one file, `backend/app/brand.json` (`BRAND_NAME`, `BRAN
 - Authenticator apps keep the label they saved when 2FA was set up; codes work as before. Set 2FA up again to get the new label.
 - Scripts and developer messages mention folder, task and rule names as above.
 - The contact email and GitHub account are unchanged.
-- Historical documents are records and were not rewritten: `SNWEBSHIELD_SPEC.md`, `AUDIT_MATRIX.md`, earlier benchmark and proof files, git history and tags. `CLAUDE.md` (the working rules) was not edited.
+- Historical documents are records and were not rewritten: `SNWEBSHIELD_SPEC.md`, `AUDIT_MATRIX.md`, earlier benchmark and proof files, git history and tags.
