@@ -320,3 +320,5 @@ Step `zap` ("Page-by-page web checks"), an optional engine for every plan that r
 - A session ends after 30 minutes without using the app (automatic refreshes do not count), after 12 hours, at sign-out, and when the password is changed or reset or the account is disabled.
 - Open the app as `http://127.0.0.1:5173/app/` or `http://localhost:5173/app/`: the app talks to the API under the same name so the cookie is sent.
 - **Settings > Active sessions** lists where the account is signed in (browser and system from a fixed word list, address, when it started and was last used). Any one can be signed out, or all at once with "Sign out everywhere" (this device too). Ending a session, signing out everywhere, password changes and resets (with how many sessions ended) are in the sign-in audit log.
+
+- **Delete my account** (Settings): confirmation, 7-day grace with everything stopped, then the data is deleted. Retention: invoices 8 years [confirm with CA], audit records 1 year then anonymised. See `docs/RUNBOOK.md` for restores.

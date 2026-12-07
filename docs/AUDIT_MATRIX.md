@@ -1124,3 +1124,12 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Refuses to start, before stopping the app, with less than 2 GB free on the system drive.
 - After a successful update only: of `snwebshield-before-update-*.db` and `snwebshield-before-copy-*.db`, keeps the newest 10 and deletes any older than 30 days. Never the backup just made, never other files.
 - Tests: `test_update_run.py`.
+
+
+## Delete my account (feat/delete-account, application track batch 2 step 7; migration 0037; migration and audit exception approved by the owner, 7 Dec 2026)
+- Customers only. With two-factor: password and code. Without: password and an emailed link. Cancels a subscription at period end, no refund.
+- 7-day grace: no scans, monitoring or alerts; sessions end; signing in allows only keeping the account or signing out.
+- Then data is deleted; account and website rows stay as empty shells for the audit records. Invoices kept 8 years [RETENTION - confirm with CA], then the buyer is removed.
+- **Security rule change:** `auth_events` stays append-only except one update: emptying address, email digest and detail of an account deleted over 365 days ago.
+- Sign-in attempts recorded before any account existed for an address are not linked to an account and are not anonymised.
+- Tests: `test_account_deletion.py`, `delete-account.test.js`.

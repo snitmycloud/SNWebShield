@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { LoaderCircle, ShieldCheck } from "lucide-react";
 import LoginPage from "./LoginPage.jsx";
+import DeletionPending from "./DeletionPending.jsx";
 import { RequiredSetup } from "./TwoFactor.jsx";
 import { ShieldMark } from "./Logo.jsx";
 import Console from "./Console.jsx";
@@ -11,7 +12,7 @@ function App() {
   const [account, setAccount] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [authNotice, setAuthNotice] = useState("");
-  // Links from emails: /verify-email, /reset-password and /confirm-email-change, each with ?token=...
+  // Links from emails: /verify-email, /reset-password, /confirm-email-change and /confirm-delete-account, each with ?token=...
   const [link, setLink] = useState(() => authRoute(window.location.pathname, window.location.search));
 
   const leaveLink = () => {
@@ -82,6 +83,9 @@ function App() {
   if (!account) {
     return <LoginPage onLogin={handleLogin} onCode={handleCode} notice={authNotice}
       initialMode={link.mode || (window.location.hash === "#/signup" ? "signup" : "login")} token={link.token} onLeaveLink={leaveLink} />;
+  }
+  if (account.delete_after) {
+    return <DeletionPending account={account} onSignOut={handleLogout} onKept={() => setAccount(a => ({ ...a, delete_after: null }))} />;
   }
   if (account.mfa_setup_required) {
     return <RequiredSetup account={account} onSignOut={handleLogout} onDone={() => setAccount(a => ({ ...a, mfa_setup_required: false }))} />;

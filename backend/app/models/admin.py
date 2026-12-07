@@ -35,6 +35,10 @@ class Admin(Base):
     plan_choice_deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Access tokens issued before this moment are refused (set on password change or reset).
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Delete my account (0037): asked for, when it will happen, and when it happened (the row then holds no personal data).
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delete_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -43,6 +47,11 @@ class Admin(Base):
     authorization_events: Mapped[list["AuthorizationAuditEvent"]] = relationship(
         back_populates="admin"
     )
+
+    @property
+    def running(self) -> bool:
+        """Scans, monitoring and alerts run for this account: it is enabled and not waiting to be deleted."""
+        return bool(self.is_active) and self.deletion_requested_at is None
 
     @property
     def is_staff(self) -> bool:

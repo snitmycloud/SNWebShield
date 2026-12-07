@@ -88,7 +88,7 @@ def run_due(db, now: datetime | None = None, limit: int | None = None) -> dict:
             owner = db.get(Admin, website.owner_id)
             if not settings.monitor_may_touch(website.domain):
                 continue
-            if owner is None or not owner.is_active or not ownership.has_valid_verification(db, website, now) or not is_due(db, website, owner, now):
+            if owner is None or not owner.running or not ownership.has_valid_verification(db, website, now) or not is_due(db, website, owner, now):
                 continue
             if scans.active_scan(db, website.id) is not None:
                 continue

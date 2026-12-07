@@ -290,7 +290,7 @@ def tick(db, now=None, send=None) -> dict:
         hook = db.get(AlertWebhook, row.webhook_id)
         owner = db.get(Admin, hook.account_id) if hook else None
         website = db.get(Website, row.website_id) if row.website_id else None
-        if hook is None or owner is None or not owner.is_active or not included(owner) or website is None or website.removed_at is not None or website.owner_id != owner.id:
+        if hook is None or owner is None or not owner.running or not included(owner) or website is None or website.removed_at is not None or website.owner_id != owner.id:
             row.status, row.error, row.finished_at, row.next_attempt_at = "failed", "no_longer_wanted", now, None
             result["dropped"] += 1
         else:

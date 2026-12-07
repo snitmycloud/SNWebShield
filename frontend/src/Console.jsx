@@ -20,6 +20,7 @@ import Webhooks from "./Webhooks.jsx";
 import ReportBranding from "./ReportBranding.jsx";
 import ChangeEmail from "./ChangeEmail.jsx";
 import DownloadData from "./DownloadData.jsx";
+import DeleteAccount from "./DeleteAccount.jsx";
 import { readWizard, saveWizard, startWizard } from "./lib/wizard.js";
 import { limitText } from "./lib/limits.js";
 import ScoreDetails from "./ScoreDetails.jsx";
@@ -474,6 +475,7 @@ function SettingsView({ account, plan, alertFocus, onBillingChanged, onSignedOut
       <DownloadData />
       <TwoFactorSettings onChanged={() => setSessionsKey(k => k + 1)} />
       <ActiveSessions key={sessionsKey} onSignedOut={onSignedOut} />
+      <DeleteAccount onSignedOut={onSignedOut} />
     </div>
   </>;
 }

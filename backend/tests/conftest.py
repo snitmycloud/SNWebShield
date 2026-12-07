@@ -13,6 +13,7 @@ TEST_DIRECTORY = TemporaryDirectory(prefix="snwebshield-pytest-")
 TEST_DB = Path(TEST_DIRECTORY.name) / "test_snwebshield.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
 os.environ["EVIDENCE_ROOT"] = str(Path(TEST_DIRECTORY.name) / "evidence")
+os.environ["DELETION_LEDGER_FILE"] = str(Path(TEST_DIRECTORY.name) / "deleted-accounts.jsonl")   # never the developer's real one
 os.environ["MAIL_OUTBOX_DIR"] = str(Path(TEST_DIRECTORY.name) / "outbox")
 os.environ["SMTP_HOST"] = ""
 os.environ["SMTP_SENDER"] = ""

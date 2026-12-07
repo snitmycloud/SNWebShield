@@ -1,3 +1,4 @@
+import { dayText } from "./DeleteAccount.jsx";
 import Logo from "./Logo.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 import React, { useEffect, useRef, useState } from "react";
@@ -109,6 +110,13 @@ export default function LoginPage({ onLogin, onCode, notice = "", initialMode = 
     const failed = await attempt(() => api.resetPassword(token, password));
     if (!failed) { go("login"); setInfo("Your password has been changed. Sign in with your new password."); }
   };
+  const confirmDelete = async () => {
+    setBusy(true); setError("");
+    try {
+      const result = await api.confirmDeletion(token);
+      setInfo(`Your account will be deleted on ${dayText(result.scheduled_for)}. Sign in before then if you want to keep it.`);
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
+  };
   const answerEmailChange = action => attempt(async () => setInfo((await action(token)).message));
   const resend = () => attempt(async () => {
     await api.resendVerification(email.trim());
@@ -124,6 +132,7 @@ export default function LoginPage({ onLogin, onCode, notice = "", initialMode = 
     "reset-password": ["Choose a new password", "Use at least 12 characters, mixing letters, numbers and symbols."],
     "verify-email": ["Confirming your email", "One moment…"],
     "confirm-email": ["Change of email address", "Confirm only if you asked for this change."],
+    "confirm-delete": ["Delete your account", "Confirm only if you asked for this."],
   }[mode];
 
   return (
@@ -202,6 +211,12 @@ export default function LoginPage({ onLogin, onCode, notice = "", initialMode = 
             {/* Nothing happens until a button is pressed: mail scanners open links by themselves. */}
             {!info && !error && <><button type="button" className="auth-submit" disabled={busy || !token} onClick={() => answerEmailChange(api.confirmEmailChange)}>Confirm the change</button>
               <button type="button" className="auth-link" disabled={busy || !token} onClick={() => answerEmailChange(api.stopEmailChange)}>Stop this change</button></>}
+            {(info || error) && <button type="button" className="auth-submit" onClick={() => go("login")}>Go to sign in <ArrowRight size={17} /></button>}
+          </div>}
+
+          {mode === "confirm-delete" && <div className="auth-form">
+            {/* Nothing happens until the button is pressed. */}
+            {!info && !error && <button type="button" className="auth-submit" disabled={busy || !token} onClick={confirmDelete}>Delete my account</button>}
             {(info || error) && <button type="button" className="auth-submit" onClick={() => go("login")}>Go to sign in <ArrowRight size={17} /></button>}
           </div>}
 

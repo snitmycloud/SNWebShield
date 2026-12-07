@@ -7,6 +7,7 @@ export function authRoute(pathname = "", search = "") {
   if (path.endsWith("/verify-email")) return { mode: "verify-email", token };
   if (path.endsWith("/reset-password")) return { mode: "reset-password", token };
   if (path.endsWith("/confirm-email-change")) return { mode: "confirm-email", token };
+  if (path.endsWith("/confirm-delete-account")) return { mode: "confirm-delete", token };
   return { mode: null, token: "" };
 }
 

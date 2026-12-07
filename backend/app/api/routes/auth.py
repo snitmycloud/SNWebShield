@@ -23,7 +23,7 @@ from app.db.session import get_db
 from app.models.admin import Admin
 from app.models.session import AccountSession
 from app.schemas.auth import AdminLogin, AdminRead, ChangePassword, CodeLogin, EmailChangeRequest, EmailOnly, MfaCode, MfaPassword, Reconfirm, ResetPassword, SessionRead, SignUp, TokenOnly
-from app.services import accounts, auth_audit, data_export, email_change, limits, mfa, plans, reconfirm, sessions
+from app.services import account_deletion, accounts, auth_audit, data_export, email_change, limits, mfa, plans, reconfirm, sessions
 from app.services import job_engine as engine
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -359,6 +359,40 @@ def export_data(payload: MfaPassword, request: Request, session: tuple = Depends
     name = f"snwebshield-data-{utc_now().date().isoformat()}.zip"
     return StreamingResponse(chunks(), media_type="application/zip",
                              headers={"Content-Disposition": f"attachment; filename={name}", "Cache-Control": "private, no-store"})
+
+
+@router.get("/deletion")
+def my_deletion(account: Admin = Depends(get_current_account)):
+    return account_deletion.view(account)
+
+
+@router.post("/deletion")
+def ask_deletion(payload: MfaPassword, request: Request, session: tuple = Depends(get_current_session), db: Session = Depends(get_db)):
+    """Password and code: scheduled at once, signed out. Without two-factor: password, then an emailed link."""
+    admin, _ = session
+    account_deletion.allowed(admin)
+    with_code = mfa.enabled(db, admin.id)
+    _confirm(db, admin, request, payload, code_needed=with_code)
+    ip = auth_audit.client_ip(request)
+    if not with_code:
+        if auth_audit.recent_count(db, ("deletion_requested",), email=admin.email, minutes=24 * 60) >= 3:
+            raise HTTPException(429, {"code": "deletion_limit", "message": "You can ask for this link 3 times a day. Try again tomorrow."})
+        account_deletion.send_link(db, admin, ip)
+        return {"status": "check_email"}
+    account_deletion.schedule(db, admin, ip)
+    response = JSONResponse({"status": "scheduled", **account_deletion.view(admin)})
+    sessions.clear_cookie(response)
+    return response
+
+
+@router.post("/deletion/confirm")
+def confirm_deletion(payload: TokenOnly, request: Request, db: Session = Depends(get_db)):
+    return account_deletion.confirm_link(db, payload.token, auth_audit.client_ip(request))
+
+
+@router.post("/deletion/cancel")
+def cancel_deletion(request: Request, account: Admin = Depends(get_current_account), db: Session = Depends(get_db)):
+    return account_deletion.cancel(db, account, auth_audit.client_ip(request))
 
 
 @router.post("/change-password", response_model=SessionRead)

@@ -16,6 +16,8 @@ from app.services import mfa, sessions
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 # the ONLY signed-in addresses open to a staff account that has not set up two-factor sign-in yet
 OPEN_BEFORE_MFA = frozenset(f"/api/v1/auth/{path}" for path in ("session", "me", "logout", "mfa", "mfa/setup", "mfa/enable"))
+# the ONLY signed-in addresses open to an account waiting to be deleted
+OPEN_WHILE_DELETING = frozenset(f"/api/v1/auth/{path}" for path in ("session", "me", "logout", "deletion", "deletion/cancel"))
 password_hasher = PasswordHasher()
 # A dummy Argon2 hash helps make unknown-email and wrong-password failures less distinguishable.
 _DUMMY_PASSWORD_HASH = password_hasher.hash("SNWebShield-dummy-login-check-" + secrets.token_urlsafe(24))
@@ -103,6 +105,8 @@ def authenticate(request: Request, db: Session) -> tuple[Admin, AccountSession]:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         if not ok:
             raise HTTPException(status_code=403, detail={"code": "csrf", "message": "This request could not be confirmed as yours. Reload the page and try again."})
+    if admin.deletion_requested_at is not None and request.url.path not in OPEN_WHILE_DELETING:
+        raise HTTPException(status_code=403, detail={"code": "deletion_pending", "message": "This account is waiting to be deleted. Keep the account to use it again."})
     # Staff must set up two-factor sign-in: until then they can only do that, or sign out.
     if request.url.path not in OPEN_BEFORE_MFA and mfa.setup_required(db, admin):
         raise HTTPException(status_code=403, detail={"code": "mfa_setup_required",

@@ -65,6 +65,8 @@ def set_active(user_id: int, action: str, request: Request, admin: Admin = Depen
     account = _target(db, user_id)
     if action == "disable" and account.id == admin.id:
         raise HTTPException(409, "You cannot disable your own account.")
+    if account.deleted_at is not None:
+        raise HTTPException(409, "This account was deleted and cannot be changed.")
     account.is_active = action == "enable"
     ended = 0
     if action == "disable":
