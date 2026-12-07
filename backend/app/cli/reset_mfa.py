@@ -13,12 +13,13 @@ import sys
 
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core import environment
 from app.db.session import SessionLocal
 from app.models.admin import Admin
 from app.services import auth_audit, mailer, mfa, sessions
 
-SUBJECT = "[SNwebshield] Two-factor sign-in was reset for an account"
+SUBJECT = f"[{settings.brand_short}] Two-factor sign-in was reset for an account"
 
 
 def reset(db, account: Admin, operator: str) -> int:
@@ -35,7 +36,7 @@ def tell_admins(db, account: Admin, operator: str) -> tuple[int, int]:
     body = ("Hello,\n\n"
             f"Two-factor sign-in was removed from the account {account.email} using the server's command line "
             f"(operating-system user: {operator}).\n\n"
-            "What to do: if you did not expect this, check who has access to the server, and change that account's password.\n\nSNwebshield")
+            f"What to do: if you did not expect this, check who has access to the server, and change that account's password.\n\n{settings.brand_name}")
     sent = failed = 0
     for admin in db.scalars(select(Admin).where(Admin.role == "admin", Admin.is_active.is_(True))):
         try:

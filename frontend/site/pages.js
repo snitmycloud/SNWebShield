@@ -2,6 +2,7 @@
 // No JavaScript framework and no extra requests: CSS is inlined, the only script is a few lines for the theme and the price switch.
 // Pure functions (unit-tested in tests/site.test.js). vite.config.js writes the result into dist/.
 import { legalPages, DRAFT_NOTICE } from "./legal.js";
+import brandFile from "../../backend/app/brand.json" with { type: "json" };
 
 export const APP_PATH = "/app/";
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -63,14 +64,14 @@ export function pricesMarker(plansData) {
 const pricesMeta = plansData => `<meta name="snwebshield-prices" content="${esc(JSON.stringify(pricesMarker(plansData)))}">`;
 
 // ---- shared page parts ----
-function head({ title, description, canonical, siteUrl, ogImage, extra = "", noindex = false }) {
+function head({ title, description, canonical, siteUrl, ogImage, extra = "", noindex = false, siteName = brandFile.name }) {
   return `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${esc(canonical)}">
 ${noindex ? '<meta name="robots" content="noindex">' : ""}<meta name="theme-color" content="#0f766e">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<meta property="og:type" content="website"><meta property="og:site_name" content="SNwebshield">
+<meta property="og:type" content="website"><meta property="og:site_name" content="${esc(siteName)}">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${esc(canonical)}"><meta property="og:image" content="${esc(ogImage)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}">
@@ -182,14 +183,14 @@ export function publicScannerIps(text) {
   return out;
 }
 
-export const scannerUserAgent = (domain, version) => `SNwebshield-Scanner/${version} (+https://${domain}/scanner)`;
+export const scannerUserAgent = (domain, version, short = brandFile.short) => `${short}-Scanner/${version} (+https://${domain}/scanner)`;
 
 function scannerBody(c, domain, version, ips) {
   const list = ips.length ? `<ul>${ips.map(ip => `<li><code>${esc(ip)}</code></li>`).join("")}</ul>`
     : "<p>Our scanner addresses are not published yet. Allow the User-Agent above, or ask us for the addresses by email.</p>";
   return `${header(c)}<main id="main"><div class="wrap legal"><h1>Our website scanner</h1>
 <p>If you see requests from this scanner in your logs, someone proved that they control your website and asked ${esc(c.product)} to check it. We only scan websites whose owner verified them, and we check that again before every scan.</p>
-<h2>User-Agent</h2><p><code>${esc(scannerUserAgent(domain, version))}</code></p>
+<h2>User-Agent</h2><p><code>${esc(scannerUserAgent(domain, version, c.short))}</code></p>
 <h2>Scanner addresses</h2>${list}
 <h2>What we do</h2><ul>
 <li>Check which common network ports answer, at a limited rate.</li>
@@ -203,13 +204,15 @@ function scannerBody(c, domain, version, ips) {
 }
 
 // ---- everything ----
-export function buildSite({ config, domain, plans, css, gstMode = "none", gstPercent = 18, scheme = "https", scannerIps = "", appVersion = "0.1.0" }) {
+export function buildSite({ config: given, domain, plans, css, gstMode = "none", gstPercent = 18, scheme = "https", scannerIps = "", appVersion = "0.1.0" }) {
+  const config = { product: brandFile.name, short: brandFile.short, ...given };
   const base = `${scheme}://${domain}`;
   const og = `${base}/og-image.png`;
   const view = pricingView(plans, gstMode, gstPercent);
   const finish = html => html.replace("@@CSS@@", () => css);
   const files = {};
   files["index.html"] = finish(page(head({
+    siteName: config.product,
     title: `${config.product} | Website security you can understand`,
     description: `${config.product} monitors your website, detects what is exposed, finds real weaknesses and gives you a clear report. We only scan websites you own. Free plan available.`,
     canonical: base + "/", siteUrl: base, ogImage: og, extra: jsonLd(config, base, view) + pricesMeta(plans),
@@ -217,10 +220,12 @@ export function buildSite({ config, domain, plans, css, gstMode = "none", gstPer
   const legal = legalPages(config, domain);
   for (const doc of Object.values(legal)) {
     files[`${doc.path}/index.html`] = finish(page(head({
+    siteName: config.product,
       title: `${doc.title} (draft) | ${config.product}`, description: doc.description, canonical: `${base}/${doc.path}/`, siteUrl: base, ogImage: og,
     }), legalBody(config, domain, doc)));
   }
   files["scanner/index.html"] = finish(page(head({
+    siteName: config.product,
     title: `Our website scanner | ${config.product}`, description: `Who the ${config.product} scanner is, what it does and how to allow it.`, canonical: `${base}/scanner/`, siteUrl: base, ogImage: og,
   }), scannerBody(config, domain, appVersion, publicScannerIps(scannerIps))));
   files["robots.txt"] = `User-agent: *\nAllow: /\nDisallow: ${APP_PATH}\nDisallow: /api/\n\nSitemap: ${base}/sitemap.xml\n`;

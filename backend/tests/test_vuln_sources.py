@@ -90,7 +90,7 @@ def test_a_normal_answer_is_returned_and_only_the_fixed_host_is_asked_for(connec
     assert asked == ["services.nvd.nist.gov"]
     request = fake.requests[0]
     assert request["headers"]["Host"] == "services.nvd.nist.gov" and "cpeName=cpe%3A2.3" in request["path"]
-    assert "SNWebShield" in request["headers"]["User-Agent"]
+    assert "Cyberssn" in request["headers"]["User-Agent"]
 
 
 def test_osv_is_a_post_with_a_json_body_to_its_own_host(connect_to):

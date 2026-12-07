@@ -1,4 +1,5 @@
 
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -26,9 +27,17 @@ TEST_TARGET_SCANS_PER_DAY = 10   # the default; each target's own limit is in TE
 TEST_TARGET_RECHECKS_PER_DAY = 20   # re-scans of single findings on a test target, separate from its scans
 
 
+# The product name and domain live in ONE file, app/brand.json, which the website build reads too. BRAND_NAME, BRAND_SHORT and SITE_DOMAIN
+# override it. The verification prefix is separate on purpose: owners have it on their websites, so old ones are accepted for ever.
+BRAND_FILE = json.loads((Path(__file__).resolve().parent.parent / "brand.json").read_text(encoding="utf-8"))
+VERIFY_PREFIXES = (BRAND_FILE["verifyPrefix"], *BRAND_FILE["oldVerifyPrefixes"])     # the first one is what we ask new owners for
+
+
 class Settings(BaseSettings):
     environment: Literal["development", "production"] = "development"   # ENVIRONMENT; anything else stops the start-up (app/core/environment.py)
-    app_name: str = "SNWebShield API"
+    brand_name: str = BRAND_FILE["name"]      # BRAND_NAME: the product name in text, emails and reports
+    brand_short: str = BRAND_FILE["short"]    # BRAND_SHORT: one word, for User-Agents, email subject tags and file names
+    app_name: str = f"{BRAND_FILE['name']} API"
     app_version: str = "0.1.0"
 
     database_url: str = "sqlite:///./snwebshield_dev.db"
@@ -130,7 +139,7 @@ class Settings(BaseSettings):
     scheduled_scans_per_tick: int = Field(default=5, ge=1, le=100)
     certificate_alert_days: int = Field(default=14, ge=1, le=90)
     alert_repeat_hours: int = Field(default=24, ge=1, le=720)
-    site_domain: str = "snwebshield.com"   # placeholder until the domain is bought; the landing page build reads the same SITE_DOMAIN
+    site_domain: str = BRAND_FILE["domain"]   # SITE_DOMAIN; the landing page build reads the same one
     public_app_url: str = "http://127.0.0.1:5173/app/"   # used in the links inside alert emails
     # --- Phase 7 (payments, Razorpay). Keys come ONLY from backend/.env; they are never logged, returned or stored in the database. ---
     razorpay_key_id: str = ""                          # RAZORPAY_KEY_ID      rzp_test_...
@@ -214,6 +223,15 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("brand_name", "brand_short")
+    @classmethod
+    def safe_brand(cls, value, info):
+        """The name goes into email and HTTP headers and into pages, so only plain characters are allowed."""
+        pattern = r"[A-Za-z0-9][A-Za-z0-9 .-]{0,39}" if info.field_name == "brand_name" else r"[A-Za-z0-9][A-Za-z0-9-]{0,23}"
+        if not re.fullmatch(pattern, value):
+            raise ValueError(f"{info.field_name.upper()} may use only letters, digits, hyphens" + (", spaces and dots" if info.field_name == "brand_name" else ""))
+        return value
 
     @field_validator("environment", mode="before")
     @classmethod

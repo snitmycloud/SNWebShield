@@ -84,7 +84,7 @@ def test_only_the_fixed_list_of_paths_is_requested():
     _, server = run(EXPOSED_SITE)
     paths = {r.split(b" ", 2)[1].decode() for r in server.requests}
     unknown = {p for p in paths if p not in ALLOWED}
-    assert len(unknown) == 1 and next(iter(unknown)).startswith("/snwebshield-nf-")  # only the not-found baseline
+    assert len(unknown) == 1 and next(iter(unknown)).startswith("/cyberssn-nf-")  # only the not-found baseline
     assert all(r.startswith(b"GET ") for r in server.requests)
 
 

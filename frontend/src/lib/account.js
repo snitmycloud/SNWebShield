@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "./brand.js";
 // Plain-language helpers for the self-service screens. No network access here, so they are unit-tested.
 
 // Links in emails open /verify-email, /reset-password or /confirm-email-change, each with ?token=...
@@ -75,7 +76,7 @@ export function verificationView(website, now = Date.now()) {
       text: `An administrator verified this website by hand${left ? ` (${left})` : ""}. This lasts 24 hours; after that, verify with DNS, a file or a meta tag to keep scanning.` };
   }
   if (status === "verified" && website.verification_method === "test_target") {
-    return { label: "Test target", tone: "info", text: "An approved SNWebShield test target. Only admin accounts can scan it, at most 10 scans per day." };
+    return { label: "Test target", tone: "info", text: `An approved ${BRAND_NAME} test target. Only admin accounts can scan it, at most 10 scans per day.` };
   }
   if (status === "verified") {
     const how = website.verification_method === "parent"

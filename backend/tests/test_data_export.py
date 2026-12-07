@@ -43,7 +43,7 @@ def test_it_holds_the_accounts_own_records_and_no_secrets(client):
     client.put("/api/v1/branding", headers=headers, json={"company_name": "Acme Security"})
     got = download(client, headers)
     assert got.status_code == 200 and got.headers["content-type"] == "application/zip"
-    assert got.headers["content-disposition"].startswith("attachment; filename=snwebshield-data-") and "no-store" in got.headers["cache-control"]
+    assert got.headers["content-disposition"].startswith("attachment; filename=cyberssn-data-") and "no-store" in got.headers["cache-control"]
     files = unzip(got)
     assert json.loads(files["account.json"])["email"] == email
     assert [w["domain"] for w in json.loads(files["websites.json"])] == [domain]

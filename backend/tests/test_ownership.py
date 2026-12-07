@@ -15,24 +15,24 @@ TOKEN = "0123456789abcdef0123456789abcdef"
 # --- DNS -----------------------------------------------------------------------------------------
 
 def test_dns_match():
-    result = check_dns("example.com", TOKEN, lookup=lambda d: ["v=spf1 -all", f"snwebshield-verify={TOKEN}"])
+    result = check_dns("example.com", TOKEN, lookup=lambda d: ["v=spf1 -all", f"cyberssn-verify={TOKEN}"])
     assert result.ok and result.method == "dns"
 
 
 def test_dns_missing_shows_what_was_found_and_expected():
     result = check_dns("example.com", TOKEN, lookup=lambda d: ["v=spf1 include:_spf.google.com ~all"])
     assert not result.ok and result.state == "not_found"
-    assert result.expected == f"snwebshield-verify={TOKEN}" and result.found == ["v=spf1 include:_spf.google.com ~all"]
+    assert result.expected == f"cyberssn-verify={TOKEN}" and result.found == ["v=spf1 include:_spf.google.com ~all"]
 
 
 def test_dns_wrong_code_is_called_out():
-    result = check_dns("example.com", TOKEN, lookup=lambda d: ["snwebshield-verify=somebody-elses-code"])
+    result = check_dns("example.com", TOKEN, lookup=lambda d: ["cyberssn-verify=somebody-elses-code"])
     assert not result.ok and "does not match" in result.message
 
 
 def test_dns_partial_or_padded_value_is_not_accepted():
-    assert not check_dns("example.com", TOKEN, lookup=lambda d: [f"snwebshield-verify={TOKEN[:-1]}"]).ok
-    assert not check_dns("example.com", TOKEN, lookup=lambda d: [f"xsnwebshield-verify={TOKEN}"]).ok
+    assert not check_dns("example.com", TOKEN, lookup=lambda d: [f"cyberssn-verify={TOKEN[:-1]}"]).ok
+    assert not check_dns("example.com", TOKEN, lookup=lambda d: [f"xcyberssn-verify={TOKEN}"]).ok
 
 
 def test_dns_failure_is_could_not_check_never_verified():
@@ -55,7 +55,7 @@ def test_file_match_and_path():
         seen.append((host, path))
         return Fetched(200, TOKEN + "\n", f"https://{host}{path}")
     assert check_file("example.com", TOKEN, fetch=fetch).ok
-    assert seen == [("example.com", f"/.well-known/snwebshield-{TOKEN}.txt")]
+    assert seen == [("example.com", f"/.well-known/cyberssn-{TOKEN}.txt")]
 
 
 @pytest.mark.parametrize("status, body", [
@@ -96,16 +96,16 @@ def test_meta_match_in_any_attribute_order_and_case():
 
 def test_meta_missing_or_wrong():
     missing = check_meta("example.com", TOKEN, fetch=lambda h, p: Fetched(200, "<html><head></head></html>", ""))
-    assert not missing.ok and missing.expected == f'<meta name="snwebshield-verify" content="{TOKEN}">'
+    assert not missing.ok and missing.expected == f'<meta name="cyberssn-verify" content="{TOKEN}">'
     wrong = check_meta("example.com", TOKEN, fetch=lambda h, p: Fetched(
-        200, '<meta name="snwebshield-verify" content="other">', ""))
+        200, '<meta name="cyberssn-verify" content="other">', ""))
     assert not wrong.ok and "does not match" in wrong.message
     in_text = check_meta("example.com", TOKEN, fetch=lambda h, p: Fetched(200, f"<p>{TOKEN}</p>", ""))
     assert not in_text.ok
 
 
 def test_meta_on_error_page_is_not_accepted():
-    page = f'<meta name="snwebshield-verify" content="{TOKEN}">'
+    page = f'<meta name="cyberssn-verify" content="{TOKEN}">'
     assert not check_meta("example.com", TOKEN, fetch=lambda h, p: Fetched(404, page, "")).ok
 
 

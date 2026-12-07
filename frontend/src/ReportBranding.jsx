@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Image, ShieldAlert } from "lucide-react";
 import { api } from "./lib/api.js";
 import { logoProblem } from "./lib/branding.js";
+import { BRAND_NAME } from "./lib/brand.js";
 
 // Settings > Report branding (Business plan). The preview shows the report heading and foot as they will print.
 export default function ReportBranding() {
@@ -36,10 +37,10 @@ export default function ReportBranding() {
         <label className="form-field"><span>Company name</span><input value={name} onChange={e => setName(e.target.value)} minLength={2} maxLength={80} required /></label>
         <label className="form-field"><span>Logo (PNG or JPEG, up to 200 KB)</span><input type="file" accept="image/png,image/jpeg" onChange={choose} /></label>
         {shown && <button type="button" className="secondary-button" onClick={() => { setLogo(null); setRemoveLogo(true); }}>Remove logo</button>}
-        <label><input type="checkbox" checked={powered} onChange={e => setPowered(e.target.checked)} /> Show a small "Powered by SNwebshield" line</label>
+        <label><input type="checkbox" checked={powered} onChange={e => setPowered(e.target.checked)} /> Show a small "Powered by {BRAND_NAME}" line</label>
         <div className="sw-brand-preview" data-testid="branding-preview" aria-label="Preview">
           <div className="sw-report-brand">{shown && <img className="sw-brand-logo" src={shown} alt="" />} <span>{name || "Your company"} · website security report</span></div>
-          {powered && <p className="sw-powered">Powered by SNwebshield</p>}
+          {powered && <p className="sw-powered">Powered by {BRAND_NAME}</p>}
         </div>
         <p className="sw-note">When you save as PDF, switch off "Headers and footers" in the print window to leave out the page address.</p>
         <button className="primary-button" disabled={busy}>Save</button>

@@ -1,6 +1,6 @@
 # Accuracy lab (step 1: public test targets only)
 
-Goal: measure how many real weaknesses SNwebshield finds (detected), misses (false negatives) and reports wrongly (false positives), by comparing its findings with a saved "ground truth" made by other scanners (Nessus Essentials, OpenVAS).
+Goal: measure how many real weaknesses Cyberssn finds (detected), misses (false negatives) and reports wrongly (false positives), by comparing its findings with a saved "ground truth" made by other scanners (Nessus Essentials, OpenVAS).
 
 **No private IPs, no lab mode, no VM yet.** Those come later (VirtualBox lab). The `CLAUDE.md` rule against contacting private addresses is unchanged.
 

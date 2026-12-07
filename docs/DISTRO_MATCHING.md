@@ -24,7 +24,7 @@ Linux distributions fix security problems **without changing the upstream versio
 | Affected, no fix (needed, deferred, ignored: release ended) | **Confirmed** | **Confirmed** (affected whatever the version) |
 | No data, ambiguous, cannot compare | stays Needs checking | stays Needs checking |
 - Never "probably fixed". "Fixed" always means **"fixed according to the version your server reports"**.
-- **Resolved or not applicable (N)**: resolved CVEs are not findings and not counted, but are listed (collapsed) in the Findings tab and in the report with the installed version, the status and the source of each one: "Fixed by Ubuntu", "Not affected (Ubuntu)", "Condition not met (NVD)" or "Not applicable (SNwebshield reviewed rule)". A **CISA-listed** one leaves "Fix first" but stays there with its badge and the reason, so nobody thinks it was missed.
+- **Resolved or not applicable (N)**: resolved CVEs are not findings and not counted, but are listed (collapsed) in the Findings tab and in the report with the installed version, the status and the source of each one: "Fixed by Ubuntu", "Not affected (Ubuntu)", "Condition not met (NVD)" or "Not applicable (Cyberssn reviewed rule)". A **CISA-listed** one leaves "Fix first" but stays there with its badge and the reason, so nobody thinks it was missed.
 - **Confirmed** by Ubuntu's data counts in the score like any confirmed finding. End-of-life releases say so ("Ubuntu 14.04 stopped receiving free security updates in April 2019. Fixes after that exist only with Ubuntu Pro (ESM)").
 - A server behind a proxy/CDN, a disputed CVE or an unscored one is never confirmed by this.
 

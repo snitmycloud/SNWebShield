@@ -16,7 +16,7 @@ from app.services import engines, netio, probe_tls, sensitive_panels
 from app.services.detect_versions import USER_AGENT, kept_headers, parse_http_response
 from app.services.finding import Finding
 
-CORS_TEST_ORIGIN = "https://snwebshield-cors-test.invalid"
+CORS_TEST_ORIGIN = f"https://{settings.brand_short.lower()}-cors-test.invalid"
 MAX_TLS_PORTS = 6
 _MIXED = re.compile(r"<(?:script|img|iframe|source|video|audio|embed)\b[^>]*?\bsrc\s*=\s*[\"']http://|"
                     r"<link\b[^>]*?\bhref\s*=\s*[\"']http://[^>]*?stylesheet|<link\b[^>]*?stylesheet[^>]*?\bhref\s*=\s*[\"']http://", re.I)

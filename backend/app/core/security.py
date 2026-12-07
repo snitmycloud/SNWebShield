@@ -36,7 +36,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 COMMON_PASSWORDS = frozenset({
     "password1234", "passwordpassword", "123456789012", "qwertyuiop12", "letmein12345", "administrator",
-    "welcome12345", "changeme1234", "iloveyou1234", "snwebshield", "snwebshield123",
+    "welcome12345", "changeme1234", "iloveyou1234", "snwebshield", "snwebshield123", "cyberssn1234", "cyberssn@123",
 })
 
 
@@ -124,7 +124,7 @@ def get_current_admin(request: Request, db: Session = Depends(get_db)) -> Admin:
     """Staff only. Customer (`user`) accounts are refused, so internal routes stay closed to them."""
     account = authenticate(request, db)[0]
     if account.role not in ADMIN_ROLES:
-        raise HTTPException(status_code=403, detail="This page is for SNWebShield staff only")
+        raise HTTPException(status_code=403, detail=f"This page is for {settings.brand_name} staff only")
     return account
 
 

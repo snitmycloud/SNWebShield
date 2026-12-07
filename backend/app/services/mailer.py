@@ -68,18 +68,18 @@ def render_html(subject: str, body: str) -> str:
     return (f'<!doctype html><html><body style="margin:0;background:#f3f6fa;font-family:Segoe UI,Arial,sans-serif">'
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f6fa"><tr><td align="center" style="padding:24px 12px">'
             f'<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #dde4ee">'
-            f'<tr><td style="background:{ACCENT};padding:16px 22px;color:#ffffff;font-size:20px;font-weight:700">{SHIELD_SVG} <span style="vertical-align:middle">SNwebshield</span></td></tr>'
+            f'<tr><td style="background:{ACCENT};padding:16px 22px;color:#ffffff;font-size:20px;font-weight:700">{SHIELD_SVG} <span style="vertical-align:middle">{settings.brand_name}</span></td></tr>'
             f'<tr><td style="padding:22px">{"".join(parts)}</td></tr>'
-            f'<tr><td style="padding:14px 22px;background:#f7f9fc;color:#4d5b72;font-size:13px">SNwebshield &middot; monitors, detects, identifies and reports the security of your websites.</td></tr>'
+            f'<tr><td style="padding:14px 22px;background:#f7f9fc;color:#4d5b72;font-size:13px">{settings.brand_name} &middot; monitors, detects, identifies and reports the security of your websites.</td></tr>'
             f'</table></td></tr></table></body></html>')
 
 
 def _message(to: str, subject: str, body: str) -> EmailMessage:
     message = EmailMessage()
-    message["From"] = settings.smtp_sender or "SNwebshield <no-reply@snwebshield.local>"
+    message["From"] = settings.smtp_sender or f"{settings.brand_name} <no-reply@{settings.site_domain}>"
     message["To"] = to
     message["Subject"] = subject
-    message["Message-ID"] = f"<{uuid4()}@snwebshield.local>"
+    message["Message-ID"] = f"<{uuid4()}@{settings.site_domain}>"
     message.set_content(body)
     message.add_alternative(render_html(subject, body), subtype="html")
     return message

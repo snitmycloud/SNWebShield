@@ -56,15 +56,15 @@ MESSAGES = {
     "plan_feature": "Your plan does not include this kind of scan, so it was not run.",
     "dns_lookup_failed": "We could not find this domain's address in DNS, so the scan could not run.",
     "private_or_reserved_address": "This domain points to a private or reserved network address. "
-                                   "SNWebShield only scans public addresses.",
+                                   f"{settings.brand_name} only scans public addresses.",
     "recheck_fixed": "We re-checked this finding and it is no longer found. It is now marked as fixed.",
     "recheck_still_open": "We re-checked this finding and it is still there.",
     "recheck_access_blocked": "Access now blocked – likely fixed. The address now refuses us; a firewall could also cause this, so check from another network.",
     "recheck_unconfirmed": "We could not finish the re-check, so we cannot tell whether this is fixed. That is not the same as fixed. Please try again.",
-    "ipv6_only": "This website only has an IPv6 address, which SNWebShield does not support yet, so it was not scanned. "
+    "ipv6_only": f"This website only has an IPv6 address, which {settings.brand_name} does not support yet, so it was not scanned. "
                  "It is not a problem with your website's security.",
-    "cloud_metadata_address": "This domain points to a cloud internal address. SNWebShield will not scan it.",
-    "server_own_address": "This domain points to SNWebShield's own server, which is never scanned.",
+    "cloud_metadata_address": f"This domain points to a cloud internal address. {settings.brand_name} will not scan it.",
+    "server_own_address": f"This domain points to {settings.brand_name}'s own server, which is never scanned.",
     "time_limit": "The scan reached its time limit before finishing. Results found so far are kept and are incomplete.",
     "worker_stopped": "The scan stopped unexpectedly before finishing. Results are incomplete.",
     "internal_error": "Something went wrong while scanning. Results are incomplete; please try again.",
@@ -447,7 +447,7 @@ def _address_detail(domain: str, blocked: ip_policy.Blocked) -> dict:
     if not blocked.address:
         return {}
     cause = ip_policy.likely_cause(blocked.address)
-    what = {"cloud_metadata_address": "a cloud internal address", "server_own_address": "SNWebShield's own server"}.get(
+    what = {"cloud_metadata_address": "a cloud internal address", "server_own_address": f"{settings.brand_name}'s own server"}.get(
         blocked.code, "a private or reserved network address")
     message = f"{domain} resolved to {blocked.address}, which is {what}, so it was not scanned."
     if blocked.code == "private_or_reserved_address":

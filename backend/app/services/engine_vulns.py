@@ -377,7 +377,7 @@ def not_applicable_record(item: identify_items.Item, advisory: dict, decision, d
     severity, score = _severity(advisory)
     return {"cve": advisory["id"], "title": f"{item.display} {item.version} ({advisory['id']})", "severity": severity, "cvss_score": score, "status": "not_applicable",
             "installed": getattr(dv, "installed", None), "fixed_in": None, "release": getattr(dv, "release", None), "package": getattr(dv, "package", None),
-            "source": "SNWebShield reviewed rule (cve_components.json)", "reason": decision.reason[:300], "pro_only": False}
+            "source": f"{settings.brand_name} reviewed rule (cve_components.json)", "reason": decision.reason[:300], "pro_only": False}
 
 
 def hidden_version_finding(item: identify_items.Item) -> Finding:

@@ -63,7 +63,7 @@ def send_link(db, account: Admin, ip: str) -> None:
     token = accounts.issue_token(db, account, "delete_account")
     auth_audit.record(db, "deletion_requested", account.email, ip, admin_id=account.id, reason="link_sent")
     db.flush()
-    accounts._deliver(account.email, "Confirm that you want to delete your SNwebshield account",
+    accounts._deliver(account.email, f"Confirm that you want to delete your {settings.brand_name} account",
                       "Someone signed in to your account asked to delete it.\n\n"
                       f"To go on, open this link and press the button:\n\n{accounts._link('confirm-delete-account', token)}\n\n"
                       "The link works once, for 24 hours. If this was not you, do not open it, and change your password now.\n")
@@ -98,7 +98,7 @@ def schedule(db, account: Admin, ip: str) -> dict:
     auth_audit.record(db, "deletion_requested", account.email, ip, admin_id=account.id, reason="scheduled", detail={"sessions_ended": ended})
     db.commit()
     day = as_utc(account.delete_after).strftime("%d %B %Y, %H:%M UTC")
-    _tell(account.email, "Your SNwebshield account will be deleted",
+    _tell(account.email, f"Your {settings.brand_name} account will be deleted",
           f"Your account and its data will be deleted on {day}.\n\nScans, monitoring and alerts have stopped. A paid plan will not renew and is not refunded.\n\n"
           "To keep your account, sign in before then and press Keep my account. If you did not ask for this, do that now and change your password.\n")
     return view(account)
@@ -109,7 +109,7 @@ def cancel(db, account: Admin, ip: str) -> dict:
         account.deletion_requested_at = account.delete_after = None
         auth_audit.record(db, "deletion_cancelled", account.email, ip, admin_id=account.id)
         db.commit()
-        _tell(account.email, "Your SNwebshield account will not be deleted",
+        _tell(account.email, f"Your {settings.brand_name} account will not be deleted",
               "The deletion was cancelled. Scans, monitoring and alerts run again.\n\n"
               "A paid plan that was cancelled with the request stays cancelled: it ends with the period you paid for. You can subscribe again in Billing.\n")
     return view(account)
@@ -173,7 +173,7 @@ def erase(db, account: Admin) -> bool:
     account.deletion_requested_at, account.delete_after, account.deleted_at = account.deletion_requested_at or now, None, now
     engine.event(db, "account_deleted", actor_id=me)
     db.commit()
-    _tell(address, "Your SNwebshield account has been deleted",
+    _tell(address, f"Your {settings.brand_name} account has been deleted",
           "Your account and its data are deleted. Invoices and a limited audit record are kept for the periods in the Privacy Policy.\n")
     return True
 

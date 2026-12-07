@@ -6,7 +6,7 @@ import ipaddress
 
 from app.core.config import settings
 
-USER_AGENT = f"SNwebshield-Scanner/{settings.app_version} (+https://{settings.site_domain}/scanner)"
+USER_AGENT = f"{settings.brand_short}-Scanner/{settings.app_version} (+https://{settings.site_domain}/scanner)"
 PAGE_URL = f"https://{settings.site_domain}/scanner"
 
 

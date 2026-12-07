@@ -1,9 +1,10 @@
 """Domain ownership verification: the only approval step.
 
 Three methods, the owner picks one:
-* DNS TXT  - `snwebshield-verify=<token>` on the domain (looked up through this machine's DNS resolver).
-* File     - https://<domain>/.well-known/snwebshield-<token>.txt containing the token.
-* Meta tag - <meta name="snwebshield-verify" content="<token>"> on https://<domain>/.
+* DNS TXT  - `<prefix>-verify=<token>` on the domain (looked up through this machine's DNS resolver).
+* File     - https://<domain>/.well-known/<prefix>-<token>.txt containing the token.
+* Meta tag - <meta name="<prefix>-verify" content="<token>"> on https://<domain>/.
+  <prefix> is the current brand's; the prefixes of earlier names are accepted too (config.VERIFY_PREFIXES).
 
 Web checks are hardened: the host is resolved once and every answer must be a public address (no private,
 metadata or own-server addresses), the connection is pinned to that address, HTTPS certificates are verified
@@ -22,7 +23,7 @@ from urllib.parse import urljoin, urlsplit
 from sqlalchemy import select
 
 from app.core import environment
-from app.core.config import settings
+from app.core.config import VERIFY_PREFIXES, settings
 from app.core.time import as_utc, utc_now
 from app.models.admin import Admin
 from app.models.website import Website
@@ -30,7 +31,9 @@ from app.services import domains, ip_policy
 
 MAX_BODY = 256 * 1024
 MAX_REDIRECTS = 3
-META_NAME = "snwebshield-verify"
+PREFIX = VERIFY_PREFIXES[0]
+META_NAME = f"{PREFIX}-verify"
+META_NAMES = tuple(f"{prefix}-verify" for prefix in VERIFY_PREFIXES)
 DNS_HINT_NO_HTTPS = ("Your website does not have working HTTPS, so the file and meta-tag methods cannot be used. "
                      "Use the DNS TXT method instead.")
 
@@ -57,12 +60,12 @@ def _clean(text: str, limit: int = 200) -> str:
     return text[:limit] + ("…" if len(text) > limit else "")
 
 
-def txt_value(token: str) -> str:
-    return f"snwebshield-verify={token}"
+def txt_value(token: str, prefix: str = PREFIX) -> str:
+    return f"{prefix}-verify={token}"
 
 
-def file_path(token: str) -> str:
-    return f"/.well-known/snwebshield-{token}.txt"
+def file_path(token: str, prefix: str = PREFIX) -> str:
+    return f"/.well-known/{prefix}-{token}.txt"
 
 
 def meta_tag(token: str) -> str:
@@ -81,7 +84,7 @@ def instructions(website: Website) -> dict:
     return {
         "dns": {"record_type": "TXT", "host": domain, "value": txt_value(token),
                 "note": "Add this TXT record at your DNS provider. Changes can take a few minutes to appear."},
-        "file": {"url": f"https://{domain}{file_path(token)}", "content": token, "file_name": f"snwebshield-{token}.txt",
+        "file": {"url": f"https://{domain}{file_path(token)}", "content": token, "file_name": f"{PREFIX}-{token}.txt",
                  "folder": "/.well-known/",
                  "note": "Upload a plain text file at exactly this address containing only the code. Needs working HTTPS."},
         "meta": {"page": f"https://{domain}/", "tag": meta_tag(token),
@@ -113,12 +116,13 @@ def check_dns(domain: str, token: str, lookup=_dns_txt) -> CheckResult:
         return CheckResult("dns", "could_not_check", expected, [],
                            "We could not look up your DNS records right now.", "Wait a minute and click Verify again.")
     found = [_clean(r) for r in records[:10]]
-    if any(r.strip() == expected for r in records):
+    accepted = {txt_value(token, prefix) for prefix in VERIFY_PREFIXES}
+    if any(r.strip() in accepted for r in records):
         return CheckResult("dns", "verified", expected, found, "DNS TXT record found. Ownership confirmed.")
-    ours = [r for r in found if r.startswith("snwebshield-verify=")]
+    ours = [r for r in found if r.startswith(tuple(f"{name}=" for name in META_NAMES))]
     if ours:
         return CheckResult("dns", "not_found", expected, found,
-                           "We found a SNWebShield TXT record, but its code does not match this website.",
+                           f"We found a {settings.brand_name} TXT record, but its code does not match this website.",
                            "Replace it with the exact value shown, including the code.")
     return CheckResult("dns", "not_found", expected, found,
                        "No matching TXT record was found on " + domain + ".",
@@ -158,7 +162,7 @@ def fetch_https(host: str, path: str) -> Fetched:
         ip = ip_policy.resolve_public(host)[0]
         connection = _PinnedHTTPS(host, ip, settings.ownership_http_timeout_seconds)
         try:
-            connection.request("GET", path, headers={"Host": host, "User-Agent": "SNWebShield-Verify/1.0",
+            connection.request("GET", path, headers={"Host": host, "User-Agent": f"{settings.brand_short}-Verify/1.0",
                                                      "Accept": "text/html,text/plain;q=0.9,*/*;q=0.1"})
             response = connection.getresponse()
             body = response.read(MAX_BODY + 1)[:MAX_BODY]
@@ -192,7 +196,7 @@ def _web_failure(method: str, expected: str, error: Exception) -> CheckResult:
             return CheckResult(method, "could_not_check", expected, [], "We could not find this domain in DNS.",
                                "Check the spelling, or wait if the domain is new.")
         return CheckResult(method, "could_not_check", expected, [],
-                           "This domain points to a private or reserved network address, which SNWebShield will not contact.",
+                           "This domain points to a private or reserved network address, which we will not contact.",
                            "Make sure the domain points to your public website.")
     if isinstance(error, NoHttps):
         reason = {"certificate": "its HTTPS certificate is not valid for this name",
@@ -256,9 +260,23 @@ def check_meta(domain: str, token: str, fetch=fetch_https) -> CheckResult:
 
 
 def _check_file_at(domain: str, token: str, fetch=fetch_https) -> CheckResult:
+    """The file under the current name, then under earlier names. When none verifies, a place we COULD NOT check is reported as that,
+    never as "not found": an owner who still has the old file must not lose verification because one request failed."""
+    results = []
+    for prefix in VERIFY_PREFIXES:
+        result = _check_one_file(domain, token, file_path(token, prefix), fetch)
+        if result.ok:
+            return result
+        results.append(result)
+        if result.state not in ("not_found", "redirected"):     # the site itself could not be reached: another name changes nothing
+            break
+    return next((r for r in results if r.state != "not_found"), results[0])
+
+
+def _check_one_file(domain: str, token: str, path: str, fetch) -> CheckResult:
     expected = token
     try:
-        fetched = fetch(domain, file_path(token))
+        fetched = fetch(domain, path)
     except Exception as error:
         return _no_address_hint(_web_failure("file", expected, error), domain, error)
     if fetched.redirected_to:
@@ -274,7 +292,7 @@ def _check_file_at(domain: str, token: str, fetch=fetch_https) -> CheckResult:
     else:
         message = f"The server answered HTTP {fetched.status} instead of the file."
     return CheckResult("file", "not_found", expected, found, message,
-                       f"Create the file at https://{domain}{file_path(token)} containing only the code.")
+                       f"Create the file at https://{domain}{path} containing only the code.")
 
 
 class _MetaFinder(HTMLParser):
@@ -285,7 +303,7 @@ class _MetaFinder(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag == "meta":
             values = {k.lower(): (v or "") for k, v in attrs}
-            if values.get("name", "").strip().lower() == META_NAME:
+            if values.get("name", "").strip().lower() in META_NAMES:
                 self.values.append(values.get("content", ""))
 
 
@@ -311,9 +329,9 @@ def _check_meta_at(domain: str, token: str, fetch=fetch_https) -> CheckResult:
         return CheckResult("meta", "verified", expected, found, "Meta tag found. Ownership confirmed.")
     if found:
         return CheckResult("meta", "not_found", expected, found,
-                           "We found a SNWebShield meta tag, but its code does not match this website.",
+                           f"We found a {settings.brand_name} meta tag, but its code does not match this website.",
                            "Replace it with the exact tag shown.")
-    return CheckResult("meta", "not_found", expected, ["No snwebshield-verify meta tag on the homepage"],
+    return CheckResult("meta", "not_found", expected, [f"No {META_NAME} meta tag on the homepage"],
                        "The verification meta tag was not found on your homepage.",
                        "Add the tag inside <head>. If your site caches pages, clear the cache, then try again.")
 

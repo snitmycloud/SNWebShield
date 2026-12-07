@@ -40,7 +40,7 @@ async def _request(ip: str, port: int, tls: bool, domain: str, timeout: float) -
             parsed = x509_lite.parse_certificate(der) if der else None
             if parsed and parsed.get("not_after"):
                 cert = {"not_after": parsed["not_after"], "subject_cn": parsed.get("subject_cn")}
-        writer.write(f"GET / HTTP/1.1\r\nHost: {domain}\r\nUser-Agent: SNWebShield-Uptime\r\nAccept: */*\r\nConnection: close\r\n\r\n".encode("ascii", "ignore"))
+        writer.write(f"GET / HTTP/1.1\r\nHost: {domain}\r\nUser-Agent: {settings.brand_short}-Uptime\r\nAccept: */*\r\nConnection: close\r\n\r\n".encode("ascii", "ignore"))
         await asyncio.wait_for(writer.drain(), timeout)
         head = await netio.read_some(reader, MAX_HEAD, timeout)
         line = head.split(b"\r\n", 1)[0].decode("latin-1", "replace")

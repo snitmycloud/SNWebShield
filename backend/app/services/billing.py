@@ -121,9 +121,9 @@ def flag_for_refund_review(db, sub: Subscription, payment: Payment) -> None:
     body = ("Hello,\n\nA charge arrived for a subscription that had already ended because its payment was not approved or made in time.\n\n"
             f"Account number: {sub.account_id}\nAmount: {_money(payment.amount_paise)}\nRazorpay payment: {payment.razorpay_payment_id}\n\n"
             "Nothing was refunded automatically and the plan was not switched back on. What to do: open Admin > Subscriptions, decide about a refund "
-            "in the Razorpay Dashboard, then mark it reviewed.\n\nSNwebshield")
+            f"in the Razorpay Dashboard, then mark it reviewed.\n\n{settings.brand_name}")
     for admin in db.scalars(select(Admin).where(Admin.role == "admin", Admin.is_active.is_(True))):
-        _mail(db, admin, "[SNwebshield] A late charge needs a refund review", body, "refund_review")
+        _mail(db, admin, f"[{settings.brand_short}] A late charge needs a refund review", body, "refund_review")
 
 
 def refund_reviews(db) -> list[dict]:
@@ -238,7 +238,7 @@ def ensure_billing_plan(db, client: razorpay_client.Client, plan: str, interval:
     row = db.scalar(select(BillingPlan).where(BillingPlan.plan == plan, BillingPlan.interval == interval, BillingPlan.amount_paise == amount))
     if row:
         return row.razorpay_plan_id
-    made = client.create_plan(name=f"SNwebshield {_label(plan)} ({interval})", interval=interval, amount_paise=amount)
+    made = client.create_plan(name=f"{settings.brand_name} {_label(plan)} ({interval})", interval=interval, amount_paise=amount)
     db.add(BillingPlan(plan=plan, interval=interval, amount_paise=amount, razorpay_plan_id=made["id"], created_at=utc_now()))
     db.flush()
     return made["id"]
@@ -274,7 +274,7 @@ def start_checkout(db, account: Admin, plan: str, interval: str, client: razorpa
             old.created_at = now            # it is being tried again now
             engine.event(db, "checkout_resumed", actor_id=account.id, detail={"plan": plan, "interval": interval, "subscription": old.razorpay_subscription_id})
             return {"subscription_id": old.razorpay_subscription_id, "key_id": razorpay_client.public_key(), "amount_paise": amount, "plan": plan, "interval": interval,
-                    "name": "SNwebshield", "description": f"{_label(plan)} plan, {interval}", "email": account.email, "mode": razorpay_client.mode()}
+                    "name": f"{settings.brand_name}", "description": f"{_label(plan)} plan, {interval}", "email": account.email, "mode": razorpay_client.mode()}
         break
     try:
         plan_id = ensure_billing_plan(db, client, plan, interval)
@@ -290,7 +290,7 @@ def start_checkout(db, account: Admin, plan: str, interval: str, client: razorpa
     engine.event(db, "checkout_started", actor_id=account.id, detail={"plan": plan, "interval": interval, "amount_paise": amount, "subscription": made["id"]})
     db.flush()
     return {"subscription_id": made["id"], "key_id": razorpay_client.public_key(), "amount_paise": amount, "plan": plan, "interval": interval,
-            "name": "SNwebshield", "description": f"{_label(plan)} plan, {interval}", "email": account.email, "mode": razorpay_client.mode()}
+            "name": f"{settings.brand_name}", "description": f"{_label(plan)} plan, {interval}", "email": account.email, "mode": razorpay_client.mode()}
 
 
 def _amount_of(db, razorpay_plan_id: str | None) -> int | None:
@@ -353,10 +353,10 @@ def end_subscription(db, sub: Subscription, status: str, now: datetime | None = 
     engine.event(db, "subscription_ended", actor_id=sub.account_id, detail={"subscription": sub.razorpay_subscription_id, "status": status, "plan": sub.plan})
     if account is not None and other is None and account.plan == sub.plan:
         set_plan(db, account, plans.default_plan(), f"subscription {status}", now)
-        _mail(db, account, "[SNwebshield] Your plan has ended: you are on Free",
+        _mail(db, account, f"[{settings.brand_short}] Your plan has ended: you are on Free",
               f"Hello,\n\nYour {_label(sub.plan)} plan has ended and your account is now on the Free plan.\n\nNothing was deleted. Your scans and reports are kept. "
               f"If you have more websites than Free allows, you can choose which ones stay active (the others become read-only).\n\nWhat to do: open Billing to choose websites or upgrade again.\n\n"
-              f"Billing: {_link()}\n\nSNwebshield", "plan_ended")
+              f"Billing: {_link()}\n\n{settings.brand_name}", "plan_ended")
 
 
 def _replace_older(db, new: Subscription, client) -> None:
@@ -462,10 +462,10 @@ def make_invoice(db, account: Admin, sub: Subscription, payment: Payment, period
     engine.event(db, "invoice_issued", actor_id=account.id, detail={"number": number, "amount_paise": payment.amount_paise})
     gst = details["gst"]
     gst_line = f"\nOf which GST ({gst['percent']:g}%): {_money(gst['gst_paise'])}" if gst["gst_paise"] else ""
-    _mail(db, account, f"[SNwebshield] Receipt {number}: {_label(sub.plan)} plan",
+    _mail(db, account, f"[{settings.brand_short}] Receipt {number}: {_label(sub.plan)} plan",
           f"Hello,\n\nThank you. We received your payment.\n\nReceipt: {number}\nPlan: {_label(sub.plan)} ({sub.interval})\nAmount paid: {_money(payment.amount_paise)}{gst_line}\n"
           f"Paid by: {details['seller']['name']}, {details['seller']['address']}\n\nYour {_label(sub.plan)} plan is active now. You can open or print the invoice in Billing.\n\n"
-          f"Billing: {_link()}\n\nSNwebshield", "receipt")
+          f"Billing: {_link()}\n\n{settings.brand_name}", "receipt")
     return invoice
 
 
@@ -631,14 +631,14 @@ def tick(db, now: datetime | None = None, *, client: razorpay_client.Client | No
             left = max(0, (until - now).days + (1 if (until - now).seconds else 0))
             last = "Today is the last day." if day == REMINDER_DAYS[-1] else f"You have {left} day{'s' if left != 1 else ''} left."
             approval = _approval_plan(db, sub)
-            _mail(db, account, f"[SNwebshield] Approve your renewal: {_label(sub.plan)} plan" if approval else
-                  f"[SNwebshield] Payment failed: your {_label(sub.plan)} plan needs attention",
+            _mail(db, account, f"[{settings.brand_short}] Approve your renewal: {_label(sub.plan)} plan" if approval else
+                  f"[{settings.brand_short}] Payment failed: your {_label(sub.plan)} plan needs attention",
                   f"Hello,\n\nYour {_label(sub.plan)} plan renewal is waiting for your approval. Payments above Rs 15,000 are not taken automatically: your bank "
                   f"sends you a link to approve this one (the link works for a limited time, usually 72 hours). {last} Your plan stays active until then; after that "
                   f"your account goes back to the Free plan. Nothing is deleted.\n\nWhat to do: open the message from your bank and approve the payment. If you "
-                  f"cannot find it, open Billing.\n\nBilling: {_link()}\n\nSNwebshield" if approval else
+                  f"cannot find it, open Billing.\n\nBilling: {_link()}\n\n{settings.brand_name}" if approval else
                   f"Hello,\n\nWe could not take the payment for your {_label(sub.plan)} plan. {last} Your plan stays active until then; after that your account goes back "
-                  f"to the Free plan. Nothing is deleted.\n\nWhat to do: open Billing and update your payment method or pay again.\n\nBilling: {_link()}\n\nSNwebshield",
+                  f"to the Free plan. Nothing is deleted.\n\nWhat to do: open Billing and update your payment method or pay again.\n\nBilling: {_link()}\n\n{settings.brand_name}",
                   f"payment_failed_day_{day}")
             sent.append(day)
             result["reminders"] += 1

@@ -264,7 +264,7 @@ def file_page(body, status=200):
 def test_bare_redirecting_to_www_checks_both_and_accepts_the_code_found_at_www():
     fetch = fetcher({"example.com": redirect_to("www.example.com"), "www.example.com": file_page(TOKEN)})
     result = check_file("example.com", TOKEN, fetch)
-    assert result.ok and fetch.calls == ["example.com", "www.example.com"]
+    assert result.ok and list(dict.fromkeys(fetch.calls)) == ["example.com", "www.example.com"]
     assert "example.com redirects to www.example.com, and the code was found there" in result.message
 
 
@@ -276,7 +276,7 @@ def test_www_redirecting_to_bare_is_handled_the_same_way():
 def test_when_the_code_is_missing_on_the_other_version_the_result_says_both_were_checked():
     fetch = fetcher({"example.com": redirect_to("www.example.com"), "www.example.com": file_page("", 404)})
     result = check_file("example.com", TOKEN, fetch)
-    assert not result.ok and result.state == "not_found" and fetch.calls == ["example.com", "www.example.com"]
+    assert not result.ok and result.state == "not_found" and list(dict.fromkeys(fetch.calls)) == ["example.com", "www.example.com"]
     assert "We checked both addresses" in result.message and "https://www.example.com" in result.hint
 
 
@@ -290,17 +290,17 @@ def test_two_versions_that_redirect_to_each_other_are_explained():
 def test_a_redirect_anywhere_else_is_never_followed(target):
     fetch = fetcher({"example.com": redirect_to(target)})
     result = check_file("example.com", TOKEN, fetch)
-    assert not result.ok and result.state == "redirected" and fetch.calls == ["example.com"]
+    assert not result.ok and result.state == "redirected" and list(dict.fromkeys(fetch.calls)) == ["example.com"]
 
 
 def test_a_code_on_the_other_version_is_not_accepted_without_a_redirect():
     fetch = fetcher({"example.com": file_page("", 404), "www.example.com": file_page(TOKEN)})
     result = check_file("example.com", TOKEN, fetch)
-    assert not result.ok and fetch.calls == ["example.com"]      # no redirect: www is not the site that was added
+    assert not result.ok and list(dict.fromkeys(fetch.calls)) == ["example.com"]      # no redirect: www is not the site that was added
 
 
 def test_the_meta_method_follows_the_same_rule():
-    page = f'<html><head><meta name="snwebshield-verify" content="{TOKEN}"></head></html>'
+    page = f'<html><head><meta name="cyberssn-verify" content="{TOKEN}"></head></html>'
     fetch = fetcher({"example.com": redirect_to("www.example.com"), "www.example.com": file_page(page)})
     assert check_meta("example.com", TOKEN, fetch).ok
     fetch = fetcher({"example.com": redirect_to("www.example.com"), "www.example.com": file_page("<html></html>")})
@@ -311,8 +311,8 @@ def test_the_meta_method_follows_the_same_rule():
 def test_the_instructions_give_the_exact_file_name_and_folder_for_copy_buttons():
     site = type("S", (), {"verification_token": TOKEN, "domain": "example.com"})()
     info = ownership.instructions(site)
-    assert info["file"]["file_name"] == f"snwebshield-{TOKEN}.txt" and info["file"]["folder"] == "/.well-known/"
-    assert info["file"]["url"] == f"https://example.com/.well-known/snwebshield-{TOKEN}.txt" and info["file"]["content"] == TOKEN
+    assert info["file"]["file_name"] == f"cyberssn-{TOKEN}.txt" and info["file"]["folder"] == "/.well-known/"
+    assert info["file"]["url"] == f"https://example.com/.well-known/cyberssn-{TOKEN}.txt" and info["file"]["content"] == TOKEN
     assert ownership.counterpart("example.com") == "www.example.com" and ownership.counterpart("www.example.com") == "example.com"
 
 

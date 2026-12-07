@@ -1145,3 +1145,10 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - "Fixed" now needs proof of a change (full scan, comparison and recheck of software findings). Full scans call a port finding fixed only when the port actively refuses (a dropped port can still be confirmed with Re-scan to confirm fix).
 - Records marked fixed before this change are unchanged.
 - Tests: `test_false_fixed.py`. No migration.
+
+## Brand: Cyberssn (feat/rebrand-cyberssn)
+- Name and domain from one file; brand settings are limited to plain characters (they reach email and HTTP headers).
+- Ownership verification also accepts the new prefix; the old one stays valid. A file check that could not be completed is never reported as "not found".
+- A missing file costs one more GET to the same verified-owner domain (old name), through the same pinned, public-address-only fetcher.
+- Internal names unchanged (docs/INTERNAL_NAMES.md). No migration, no new package, no new outside service.
+- Tests: `test_rebrand.py`.

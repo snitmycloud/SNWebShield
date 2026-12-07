@@ -172,7 +172,7 @@ def test_cors_probe_sends_one_get_with_the_test_origin_only():
     with BackgroundServer(http_handler({"/": page})) as server:
         result = asyncio.run(ec.cors_probe(HOST, server.port, False, DOMAIN, 2.0))
     assert result == {"origin": ec.CORS_TEST_ORIGIN, "credentials": "true"}
-    assert len(server.requests) == 1 and b"Origin: https://snwebshield-cors-test.invalid" in server.requests[0]
+    assert len(server.requests) == 1 and b"Origin: https://cyberssn-cors-test.invalid" in server.requests[0]
     assert b"Cookie" not in server.requests[0] and b"Authorization" not in server.requests[0]
 
 

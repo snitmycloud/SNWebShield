@@ -97,10 +97,10 @@ test("a not-applicable resolved line says why, and a grouped finding lists its C
 test("each resolved item shows its own source in the agreed words and the summary counts each kind", async () => {
   const { sourceWords } = await import("../src/lib/distro.js");
   assert.deepEqual(["fixed", "not_affected", "condition_not_met", "not_applicable", "something-new"].map(sourceWords),
-    ["Fixed by Ubuntu", "Not affected (Ubuntu)", "Condition not met (NVD)", "Not applicable (SNwebshield reviewed rule)", "Resolved"]);
+    ["Fixed by Ubuntu", "Not affected (Ubuntu)", "Condition not met (NVD)", "Not applicable (Cyberssn reviewed rule)", "Resolved"]);
   const items = resolvedItems([{ cve: "CVE-2019-0001", status: "fixed" }, { cve: "CVE-2019-0002", status: "not_affected" }, { cve: "CVE-2026-123158", status: "condition_not_met", reason: "NVD says this applies only if the server runs Alpine Linux, which is not the case for this server." },
     { cve: "CVE-2026-59998", status: "not_applicable", reason: "Windows AD only" }]);
-  assert.deepEqual(Object.fromEntries(items.map(i => [i.cve, i.source])), { "CVE-2019-0001": "Fixed by Ubuntu", "CVE-2019-0002": "Not affected (Ubuntu)", "CVE-2026-123158": "Condition not met (NVD)", "CVE-2026-59998": "Not applicable (SNwebshield reviewed rule)" });
+  assert.deepEqual(Object.fromEntries(items.map(i => [i.cve, i.source])), { "CVE-2019-0001": "Fixed by Ubuntu", "CVE-2019-0002": "Not affected (Ubuntu)", "CVE-2026-123158": "Condition not met (NVD)", "CVE-2026-59998": "Not applicable (Cyberssn reviewed rule)" });
   assert.equal(items.find(i => i.cve === "CVE-2026-123158").status, "Its conditions are not met on this server");
   const summary = resolvedSummary(items);
   assert.match(summary, /1 fixed according to the version your server reports, 1 not affecting your release, 1 whose conditions are not met on this server, 1 not applicable \(reviewed rule\)/);

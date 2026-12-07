@@ -1,4 +1,5 @@
 import { limitText } from "./limits.js";
+import { BRAND_NAME } from "./brand.js";
 // The API normally runs on port 8000 of the same computer. If the page was opened as "localhost" but the API is configured as
 // "127.0.0.1" (or the other way round), use the page's name: the browser keeps the sign-in cookie per name, so they must match.
 function apiBase() {
@@ -122,7 +123,7 @@ async function request(path, options = {}) {
     });
   } catch {
     throw new Error(
-      `Cannot reach the SNWebShield API at ${API_BASE_URL}. Check that the FastAPI server is running.`
+      `Cannot reach the ${BRAND_NAME} API at ${API_BASE_URL}. Check that the FastAPI server is running.`
     );
   }
 

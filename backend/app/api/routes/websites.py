@@ -173,11 +173,11 @@ def create_website(payload: WebsiteCreate, account: Admin = Depends(get_current_
     except DomainError as error:
         raise HTTPException(422, str(error)) from error
     if settings.test_target_disabled(domain):
-        raise HTTPException(403, "That address is on SNwebshield's test list but is not enabled yet, because the owner's permission to scan it has not been confirmed.")
+        raise HTTPException(403, f"That address is on {settings.brand_name}'s test list but is not enabled yet, because the owner's permission to scan it has not been confirmed.")
     test_target = domain in settings.approved_test_targets
     if test_target and account.role != "admin":
         # Approved test targets are for SNWebShield's own testing; they are never available to customers or analysts.
-        raise HTTPException(403, "That address is reserved for SNwebshield's own testing and cannot be added.")
+        raise HTTPException(403, f"That address is reserved for {settings.brand_name}'s own testing and cannot be added.")
     plan = plans.get(account.plan)
     used = db.scalar(select(func.count()).select_from(Website).where(
         Website.owner_id == account.id, Website.removed_at.is_(None))) or 0
@@ -203,7 +203,7 @@ def create_website(payload: WebsiteCreate, account: Admin = Depends(get_current_
         website.verification_status, website.verification_method = "verified", "test_target"
         website.verified_at = website.verification_checked_at = now
         website.verification_result = {"ok": True, "method": "test_target", "state": "verified", "expected": "", "found": [],
-                                       "message": "Approved SNwebshield test target (admin accounts only).",
+                                       "message": f"Approved {settings.brand_name} test target (admin accounts only).",
                                        "checked_at": now.isoformat()}
         engine.event(db, "ownership_verified", resource_id=website.id, actor_id=account.id,
                      detail={"method": "test_target", "domain": domain})

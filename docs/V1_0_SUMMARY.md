@@ -1,4 +1,6 @@
-# SNwebshield 1.0 (release candidate 1)
+# Cyberssn 1.0 (release candidate 1)
+
+Cyberssn (cyberssn.com, by SNIT) was called SNwebshield until 7 December 2026.
 
 **Tag `v1.0.0-rc1`, 7 December 2026.** Self-service website security scanner: it monitors, detects, validates and protects websites that their owners have proved they control.
 

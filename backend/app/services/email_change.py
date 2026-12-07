@@ -10,6 +10,7 @@ from datetime import timedelta
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
 
+from app.core.config import settings
 from app.core.time import as_utc, utc_now
 from app.models.admin import AccountToken, Admin, EmailChange
 from app.services import accounts, auth_audit, sessions
@@ -55,20 +56,20 @@ def request(db, account: Admin, new_email: str, ip: str) -> None:
                       reason="address_in_use" if taken else "links_sent", detail={"new_sha256": auth_audit.email_digest(new_email)})
     db.flush()
     link = lambda token: accounts._link("confirm-email-change", token)
-    accounts._deliver(account.email, "Confirm the change of your SNwebshield email address",
+    accounts._deliver(account.email, f"Confirm the change of your {settings.brand_name} email address",
                       f"Someone signed in to your account asked to change its email address to {new_email}.\n\n"
                       f"To agree, or to stop it, open this link:\n\n{link(old_token)}\n\n"
                       f"Nothing changes unless this address AND the new one both confirm within {HOURS} hours.\n"
                       "If this was not you, open the link, choose Stop, and change your password now.\n")
     if new_token:
-        accounts._deliver(new_email, "Confirm your new SNwebshield email address",
-                          "A SNwebshield account asked to use this address for signing in.\n\n"
+        accounts._deliver(new_email, f"Confirm your new {settings.brand_name} email address",
+                          f"A {settings.brand_name} account asked to use this address for signing in.\n\n"
                           f"To agree, open this link:\n\n{link(new_token)}\n\n"
                           f"The current address of the account has to agree too, within {HOURS} hours.\n"
                           "If you did not expect this, ignore this email.\n")
     else:
-        accounts._deliver(new_email, "Someone tried to use your email address on SNwebshield",
-                          "Someone asked to move their SNwebshield account to this address, which already has an account.\n"
+        accounts._deliver(new_email, f"Someone tried to use your email address on {settings.brand_name}",
+                          f"Someone asked to move their {settings.brand_name} account to this address, which already has an account.\n"
                           "Nothing was changed and you do not need to do anything.\n")
     db.commit()
 
@@ -115,7 +116,7 @@ def confirm(db, token: str, ip: str) -> dict:
     db.commit()
     for address in (old_email, new_email):
         try:
-            accounts._deliver(address, "Your SNwebshield email address was changed",
+            accounts._deliver(address, f"Your {settings.brand_name} email address was changed",
                               f"The sign-in address of your account is now {new_email}. Every device was signed out.\n\n"
                               "If you did not do this, contact support at once.\n")
         except HTTPException:      # the change is done; a mail problem must not report it as failed

@@ -42,7 +42,7 @@ class Refused(Exception):
 def download(url: str, target: Path) -> None:
     if not url.startswith(ALLOWED_URL_PREFIXES):
         raise Refused("a download URL outside the pinned release locations")
-    request = urllib.request.Request(url, headers={"User-Agent": "SNWebShield-installer/1.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "Cyberssn-installer/1.0"})
     size = 0
     with urllib.request.urlopen(request, timeout=300) as response, open(target, "wb") as out:
         while True:

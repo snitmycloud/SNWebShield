@@ -1,0 +1,7 @@
+{
+  "name": "Cyberssn",
+  "short": "Cyberssn",
+  "domain": "cyberssn.com",
+  "verifyPrefix": "cyberssn",
+  "oldVerifyPrefixes": ["snwebshield"]
+}

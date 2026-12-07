@@ -1,4 +1,4 @@
-# SNWebShield security and safety guardrails
+# Cyberssn security and safety guardrails
 
 Mandatory design rules. The engineering version is in `CLAUDE.md`.
 

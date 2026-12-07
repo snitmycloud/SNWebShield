@@ -1,4 +1,4 @@
-# SNwebshield 1.0 demo: technical audience (15-20 minutes)
+# Cyberssn 1.0 demo: technical audience (15-20 minutes)
 
 For a demo to a security engineer. Background to hand over: `docs/METHODOLOGY.md` and `docs/ACCURACY_EVIDENCE.md`.
 
@@ -21,7 +21,7 @@ Show **scanme.nmap.org** (the Nmap project permits scanning it). Show another we
 ## 1. Flow
 
 ### Opening (1 min)
-> "SNwebshield is an outside-in scanner for site owners. No login, no exploits. Two things I care about: it never scans what you have not proved you own, and it never reports 'clean' for something it did not check. Please try to break both."
+> "Cyberssn is an outside-in scanner for site owners. No login, no exploits. Two things I care about: it never scans what you have not proved you own, and it never reports 'clean' for something it did not check. Please try to break both."
 
 ### Ownership first (3 min)
 **Click:** Websites > Add website > a domain you control (or `example.com`, and do not verify it) .
@@ -100,7 +100,7 @@ At most 300 connections per second in the port scan, read-only requests, backs o
 **Is it production-ready?**
 No. It runs on one Windows machine with SQLite, billing is off, email is not configured, and there is no independent security review. Say this plainly.
 
-**Who has tested SNwebshield's own security?**
+**Who has tested Cyberssn's own security?**
 Our automated tests (including SSRF and access-control cases). No external penetration test.
 
 **Was this built with AI?**

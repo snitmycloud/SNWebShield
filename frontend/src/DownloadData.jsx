@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Download, ShieldAlert } from "lucide-react";
 import { api } from "./lib/api.js";
+import { BRAND_SHORT } from "./lib/brand.js";
 
 // Settings > Download my data: a ZIP of JSON files. The file is handed straight to the browser; nothing is kept in the page.
 export default function DownloadData() {
@@ -13,7 +14,7 @@ export default function DownloadData() {
       const url = URL.createObjectURL(await api.exportData(password, code.trim()));
       const link = document.createElement("a");
       link.href = url;
-      link.download = `snwebshield-data-${new Date().toISOString().slice(0, 10)}.zip`;
+      link.download = `${BRAND_SHORT.toLowerCase()}-data-${new Date().toISOString().slice(0, 10)}.zip`;
       document.body.appendChild(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       setPassword(""); setCode(""); setDone("Your download has started.");

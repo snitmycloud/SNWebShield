@@ -32,7 +32,7 @@ def _fetch(domain: str) -> str:
     connection = _PinnedHTTPS("crt.sh", ip, settings.crtsh_timeout_seconds)
     try:
         connection.request("GET", f"/?q={quote('%.' + domain)}&output=json",
-                           headers={"Host": "crt.sh", "User-Agent": "SNWebShield/1.0", "Accept": "application/json"})
+                           headers={"Host": "crt.sh", "User-Agent": f"{settings.brand_short}/1.0", "Accept": "application/json"})
         response = connection.getresponse()
         if response.status != 200:
             raise http.client.HTTPException("status")

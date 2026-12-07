@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import get_current_account, get_current_session
 from app.core.time import utc_now
 from app.db.session import get_db
@@ -122,7 +123,7 @@ def test_webhook(webhook_id: int, account: Admin = Depends(get_current_account),
     if used >= TESTS_PER_DAY:
         raise limits.refused(429, "webhook_test_limit", limits.info(
             "webhook_tests", f"You've sent today's {TESTS_PER_DAY} webhook tests.", next="Next test", available_at=limits.next_utc_day()))
-    payload = {"event": "test", "website": "SNwebshield", "severity": "info", "title": "Test message: your webhook works", "link": webhooks.settings.public_app_url, "occurred_at": now.isoformat()}
+    payload = {"event": "test", "website": f"{settings.brand_name}", "severity": "info", "title": "Test message: your webhook works", "link": webhooks.settings.public_app_url, "occurred_at": now.isoformat()}
     row = AlertWebhookDelivery(webhook_id=hook.id, website_id=None, alert_type="test", payload=payload, status="failed", attempts=0, created_at=now)
     db.add(row)
     engine.event(db, "webhook_test_sent", actor_id=account.id, detail={"webhook": hook.id})

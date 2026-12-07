@@ -10,6 +10,7 @@ import re
 import secrets
 from dataclasses import dataclass, field
 
+from app.core.config import settings
 from app.services import netio, pacer as pacing
 from app.services.detect_versions import USER_AGENT, parse_http_response
 
@@ -148,7 +149,7 @@ def make_fetcher(ip: str, port: int, tls: bool, domain: str, *, timeout: float):
 async def check_exposed(fetch, *, guard=None, concurrency: int = 4, on_progress=None, only_paths=None) -> ExposedResult:
     """`only_paths`: check just these paths (a recheck of one finding); the soft-404 baseline is still learned first."""
     result = ExposedResult()
-    probe = await fetch(f"/snwebshield-nf-{secrets.token_hex(6)}")
+    probe = await fetch(f"/{settings.brand_short.lower()}-nf-{secrets.token_hex(6)}")
     baseline = None
     if probe is not None:
         result.everything_refused = pacing.classify(probe.status, probe.headers, probe.body) != pacing.OK

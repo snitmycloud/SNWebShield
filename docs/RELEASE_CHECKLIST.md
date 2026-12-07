@@ -1,10 +1,19 @@
-# SNwebshield 1.0 release checklist (release candidate 1)
+# Cyberssn 1.0 release checklist (release candidate 1)
 
 How to use it: open the app at `http://127.0.0.1:5173/app/` (after `C:\SNWebShield-Run\scripts\update-run.ps1`), work down the list, and tick each line you checked. Use a customer account for customer features and `demo-admin@example.com` for admin features. Emails go to `%USERPROFILE%\SNWebShield-Private\outbox` until SMTP is set up.
 
 Status: **done** (in 1.0), **paused** (built, switched off), **later** (not in 1.0).
 
 Never test ZAP or active checks on snitsolutions.in or sncyberacademy.com. Scan only `scanme.nmap.org` or a website you own.
+
+## Name: Cyberssn
+
+| ✓ | Feature | How to test in the browser | Status |
+|---|---|---|---|
+| ☐ | Name everywhere | Landing page, sign-in, sidebar, tab titles, a report and its PDF, and a new email in the outbox all say Cyberssn. | done |
+| ☐ | Old verification still works | A website verified before the rename stays verified and can be scanned. | done |
+| ☐ | New verification | A newly added website asks for `cyberssn-verify`. | done |
+| ☐ | Scanner page | `/scanner/` shows `Cyberssn-Scanner/... (+https://cyberssn.com/scanner)`. | done |
 
 ## Accounts and sign-in
 

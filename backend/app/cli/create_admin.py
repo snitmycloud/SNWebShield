@@ -4,6 +4,7 @@ from getpass import getpass
 from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import inspect, select
 
+from app.core.config import settings
 from app.core.security import hash_password, validate_password_policy
 from app.core.time import utc_now
 from app.db.session import SessionLocal, engine
@@ -12,7 +13,7 @@ from app.models import Admin, AuthorizationAuditEvent, Client, Website, WebsiteA
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Create an internal SNWebShield account")
+    parser = argparse.ArgumentParser(description=f"Create an internal {settings.brand_name} account")
     parser.add_argument("--role", choices=ADMIN_ROLES, default="admin",
                         help="admin (default, bootstrap), lead_analyst or analyst")
     role = parser.parse_args(argv).role
@@ -22,7 +23,7 @@ def main(argv=None) -> int:
     }:
         print("Run python -m alembic upgrade head from backend before provisioning an administrator.")
         return 1
-    print("SNWebShield — create an internal administrator")
+    print(f"{settings.brand_name} — create an internal administrator")
     print("This local command does not expose a public admin-registration API.\n")
 
     full_name = input("Administrator full name: ").strip()

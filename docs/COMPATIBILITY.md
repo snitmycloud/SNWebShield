@@ -1,4 +1,4 @@
-# Compatibility: how SNwebshield behaves on different kinds of website
+# Compatibility: how Cyberssn behaves on different kinds of website
 
 **Rule: never a false clean report.** A check that did not look is "could not check", never "no findings", and a finding is only called *fixed* when the scan looked where it was.
 
@@ -37,7 +37,7 @@ Only when its own step finished OK **and** the port check finished **and** (for 
 An exposed address that now answers **401 or 403**, in a scan that otherwise looked (page seen, file check not blocked), is neither open nor "fixed": it gets its own status, is **not counted** in the score, is listed apart with the note *"A firewall could also cause this; check from another network."* A later 404 makes it **fixed**; if it answers again it **reopens**. A blanket block, a 429, a challenge page or a 5xx concludes nothing.
 
 ## Our scanner
-User-Agent `SNwebshield-Scanner/<version> (+https://<SITE_DOMAIN>/scanner)` on every web request (Nuclei too). The public page `/scanner` explains what we do and lists `SERVER_PUBLIC_IPS` (public addresses only; read at build time). Block messages show both.
+User-Agent `Cyberssn-Scanner/<version> (+https://<SITE_DOMAIN>/scanner)` on every web request (Nuclei too). The public page `/scanner` explains what we do and lists `SERVER_PUBLIC_IPS` (public addresses only; read at build time). Block messages show both.
 
 ## Scan health (phase 4)
 Admin only (Admin page): scan outcomes for the last 7 days, median and longest duration, checks that did not finish with their reasons (checks switched off on purpose are left out), scans that did not complete, warnings for scans stuck in the queue or completed without a trend point, and the **top errors per operation** from the failure log.

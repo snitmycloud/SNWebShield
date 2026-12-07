@@ -257,7 +257,7 @@ def test_a_recheck_of_a_site_we_can_see_still_says_fixed_or_present(monkeypatch)
 # ---- identity --------------------------------------------------------------------------------------------------------------------------------
 
 def test_the_user_agent_and_the_allow_advice_name_the_scanner_and_only_configured_public_addresses(monkeypatch):
-    assert scanner_identity.USER_AGENT == f"SNwebshield-Scanner/{settings.app_version} (+https://{settings.site_domain}/scanner)"
+    assert scanner_identity.USER_AGENT == f"Cyberssn-Scanner/{settings.app_version} (+https://{settings.site_domain}/scanner)"
     monkeypatch.setattr(settings, "server_public_ips", "")
     assert "and the address" not in scanner_identity.allow_advice() and scanner_identity.USER_AGENT in scanner_identity.allow_advice()
     monkeypatch.setattr(settings, "server_public_ips", "93.184.216.34, 10.0.0.5, 127.0.0.1, not-an-ip, 93.184.216.34")

@@ -30,7 +30,7 @@ HOSTS = {"nvd": "services.nvd.nist.gov", "osv": "api.osv.dev",
          "ubuntu_meta": "security-metadata.canonical.com",   # Ubuntu's bulk security data (one public file; nothing is sent)
          "ubuntu_web": "ubuntu.com",                         # Ubuntu's per-CVE record: only a CVE id is sent
          "wordfence": "www.wordfence.com"}                   # Wordfence Intelligence: the whole public feed is downloaded; nothing about any website is sent
-USER_AGENT = "SNWebShield/1.0 (vulnerability look-up; software name and version, CVE ids and public lists only)"
+USER_AGENT = f"{settings.brand_short}/1.0 (vulnerability look-up; software name and version, CVE ids and public lists only)"
 MAX_RETRIES = 2
 RETRY_AFTER_CAP = 10.0
 BREAKER_FAILURES = 3

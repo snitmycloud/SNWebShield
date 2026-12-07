@@ -356,7 +356,7 @@ def export_data(payload: MfaPassword, request: Request, session: tuple = Depends
             while block := archive.read(64 * 1024):
                 yield block
 
-    name = f"snwebshield-data-{utc_now().date().isoformat()}.zip"
+    name = f"{settings.brand_short.lower()}-data-{utc_now().date().isoformat()}.zip"
     return StreamingResponse(chunks(), media_type="application/zip",
                              headers={"Content-Disposition": f"attachment; filename={name}", "Cache-Control": "private, no-store"})
 

@@ -763,10 +763,10 @@ def test_every_email_has_a_plain_text_part_and_a_branded_html_part(client):
     assert message.is_multipart() and [part.get_content_type() for part in message.iter_parts()] == ["text/plain", "text/html"]
     text = message.get_body(preferencelist=("plain",)).get_content()
     page = message.get_body(preferencelist=("html",)).get_content()
-    assert "What to do:" in text and "SNwebshield" in text                      # the text part is complete on its own
-    assert "SNwebshield" in page and "#0f766e" in page and "<svg" in page       # the shield, the name and the one accent colour
+    assert "What to do:" in text and "Cyberssn" in text                      # the text part is complete on its own
+    assert "Cyberssn" in page and "#0f766e" in page and "<svg" in page       # the shield, the name and the one accent colour
     assert f'href="http://127.0.0.1:5173/app/#/websites/{site}"' in page and "/#/settings/alerts/site_down_up" in page
-    assert message["From"].startswith("SNwebshield")
+    assert message["From"].startswith("Cyberssn")
 
 
 def test_the_html_part_escapes_everything_and_never_runs_markup():
@@ -784,5 +784,5 @@ def test_account_emails_are_branded_too(client):
         account = db.scalar(select(Admin).where(Admin.email == email))
         accounts.send_verification(account, "tok123")
     [message] = inbox(email)
-    assert message["Subject"] == "Confirm your SNwebshield email address"
-    assert "tok123" in message.get_body(preferencelist=("html",)).get_content() and "SNwebshield" in message.get_body(preferencelist=("plain",)).get_content()
+    assert message["Subject"] == "Confirm your Cyberssn email address"
+    assert "tok123" in message.get_body(preferencelist=("html",)).get_content() and "Cyberssn" in message.get_body(preferencelist=("plain",)).get_content()

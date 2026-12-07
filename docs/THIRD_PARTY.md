@@ -1,6 +1,6 @@
 # Third-party data, services and software
 
-What SNWebShield uses that it did not write, under which terms, and what is sent where. Updated for every phase that adds one. Nothing here is fetched by a scan except where it says "at scan time".
+What Cyberssn uses that it did not write, under which terms, and what is sent where. Updated for every phase that adds one. Nothing here is fetched by a scan except where it says "at scan time".
 
 ## Data and services used in Phase 3A
 

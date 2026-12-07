@@ -1,6 +1,6 @@
-# SNWebShield Frontend
+# Cyberssn Frontend
 
-React + Vite admin console for the local SNWebShield FastAPI backend.
+React + Vite admin console for the local Cyberssn FastAPI backend.
 
 ## Included pages
 
@@ -19,7 +19,7 @@ This is an internal local-development UI with bearer tokens stored in sessionSto
 
 - Node.js 20.19+ or 22.12+
 - npm
-- SNWebShield FastAPI backend running at `http://127.0.0.1:8000`
+- Cyberssn FastAPI backend running at `http://127.0.0.1:8000`
 
 ## Setup on Windows (UCRT64 / Git Bash)
 

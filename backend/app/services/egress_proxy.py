@@ -24,7 +24,7 @@ MAX_BYTES_PER_CONNECTION = 25 * 1024 * 1024
 MAX_CONNECTIONS = 3000
 IDLE_SECONDS = 30
 MAX_LOG_ENTRIES = 5000
-REFUSED = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 40\r\nConnection: close\r\n\r\nRefused by the SNWebShield egress policy."
+REFUSED = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 37\r\nConnection: close\r\n\r\nRefused by the scanner egress policy."
 
 
 def _normalise_host(host: str) -> str:

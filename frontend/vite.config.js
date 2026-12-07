@@ -21,12 +21,18 @@ function setting(name, fallback) {
   return fallback;
 }
 
+// The product name: backend/app/brand.json, which BRAND_NAME, BRAND_SHORT and SITE_DOMAIN override (the backend does the same).
+function brand() {
+  const file = JSON.parse(read("../backend/app/brand.json"));
+  return { ...file, name: setting("BRAND_NAME", file.name), short: setting("BRAND_SHORT", file.short), domain: setting("SITE_DOMAIN", file.domain) };
+}
+
 function pages() {
   const make = () => {
-    const domain = setting("SITE_DOMAIN", "snwebshield.com");
+    const { name, short, domain } = brand();
     const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(domain);
     return buildSite({
-      config: JSON.parse(read("site/site.config.json")), plans: JSON.parse(read("../backend/app/plans.json")),
+      config: { ...JSON.parse(read("site/site.config.json")), product: name, short }, plans: JSON.parse(read("../backend/app/plans.json")),
       domain, scheme: local ? "http" : "https", gstMode: setting("GST_MODE", "none"), gstPercent: Number(setting("GST_PERCENT", "18")) || 18,
       css: read("src/styles/tokens.css") + read("site/site.css"),
       scannerIps: setting("SERVER_PUBLIC_IPS", ""), appVersion: setting("APP_VERSION", "0.1.0"),
@@ -35,6 +41,7 @@ function pages() {
   const type = f => (f.endsWith(".xml") ? "application/xml" : f.endsWith(".txt") ? "text/plain" : "text/html");
   return {
     name: "snwebshield-public-pages",
+    transformIndexHtml: html => html.replaceAll("%BRAND_NAME%", brand().name),
     generateBundle() {
       for (const [fileName, source] of Object.entries(make())) this.emitFile({ type: "asset", fileName, source });
     },
@@ -53,5 +60,6 @@ function pages() {
 
 export default defineConfig({
   plugins: [react(), pages()],
+  define: { __BRAND__: JSON.stringify(brand()) },
   build: { rollupOptions: { input: { app: resolve(here, "app/index.html") } } },
 });

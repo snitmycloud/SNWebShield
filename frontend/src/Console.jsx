@@ -42,6 +42,7 @@ import { EmptyState, Skeleton } from "./Placeholders.jsx";
 import { parseHash, scheduleText, uptimeView } from "./lib/monitor.js";
 import { certificateView, gradeView, notScoredText, scanDuration, TABS } from "./lib/report.js";
 import { isFriendlyLimit, scanNowText } from "./lib/detect.js";
+import { BRAND_NAME } from "./lib/brand.js";
 
 const MAIN_NAV = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -566,7 +567,7 @@ export default function Console({ account, onLogout }) {
     <main className="main-panel">
       <header className="topbar">
         <button type="button" className="icon-button menu-button" aria-label="Open the menu" aria-expanded={menuOpen} aria-controls="sidebar" onClick={() => setMenuOpen(o => !o)}><Menu size={18} /></button>
-        <div className="breadcrumb"><span>SNwebshield</span><ChevronRight size={14} /><strong>{title}</strong></div>
+        <div className="breadcrumb"><span>{BRAND_NAME}</span><ChevronRight size={14} /><strong>{title}</strong></div>
         <div className="topbar-actions"><NotificationBell data={bell} onData={setBell} onOpen={openSite} /><ThemeToggle />
           <button className="icon-button" aria-label="Refresh" onClick={load}><RefreshCw size={17} /></button>
           <button type="button" className="logout-button" onClick={onLogout}><LogOut size={15} /><span>Sign out</span></button>
@@ -593,7 +594,7 @@ export default function Console({ account, onLogout }) {
         {page === "settings" && <SettingsView account={account} plan={plan} alertFocus={alertFocus} onBillingChanged={load} onSignedOut={onLogout} />}
         {page === "admin" && account.role === "admin" && <AdminView account={account} />}
         </ErrorBoundary>
-        <footer className="content-footer"><span>SNwebshield</span><span><Shield size={13} /> We only scan websites whose ownership you have verified.</span></footer>
+        <footer className="content-footer"><span>{BRAND_NAME}</span><span><Shield size={13} /> We only scan websites whose ownership you have verified.</span></footer>
       </div>
     </main>
   </div>;

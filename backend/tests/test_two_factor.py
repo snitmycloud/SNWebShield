@@ -87,7 +87,7 @@ def test_a_customer_turns_it_on_and_gets_ten_codes_once_and_other_sessions_end(c
     other = login(client, email)
     assert client.get(f"{A}/mfa", headers=headers).json() == {"enabled": False, "required": False, "backup_codes_left": 0, "available": True}
     shown = client.post(f"{A}/mfa/setup", headers=headers, json={"password": PASSWORD}).json()
-    assert shown["uri"].startswith("otpauth://totp/SNwebshield:") and shown["secret"] in shown["uri"] and shown["qr_svg"].startswith("<svg")
+    assert shown["uri"].startswith("otpauth://totp/Cyberssn:") and shown["secret"] in shown["uri"] and shown["qr_svg"].startswith("<svg")
     assert client.get(f"{A}/mfa", headers=headers).json()["enabled"] is False              # nothing yet
     secret, codes = shown["secret"], None
     done = client.post(f"{A}/mfa/enable", headers=headers, json={"code": mfa.code_at(secret, mfa.current_step())})

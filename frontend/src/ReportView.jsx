@@ -16,6 +16,7 @@ import { HOST_NOTE, hostHeading, SCORE_LABEL } from "./lib/report.js";
 import HostingRisk from "./HostingRisk.jsx";
 import ScoreDetails from "./ScoreDetails.jsx";
 import { REPORT_DISCLAIMER, certificateView, gradeView, notScoredText, informationHeading, pdfAllowed, problemsHeading, reportFields, reportGroups, scanDuration, severityRows } from "./lib/report.js";
+import { BRAND_NAME } from "./lib/brand.js";
 
 // The website report. Everything from a scan is untrusted text and is shown escaped (React escapes it).
 // A print stylesheet (styles/app.css) hides the app chrome, so "Download PDF" is the browser's own Save as PDF.
@@ -143,6 +144,6 @@ export default function ReportView({ site, data, plan, scan, autoPrint }) {
     <WpAttribution findings={data.findings || []} print />
 
     <p className="sw-report-foot">{REPORT_DISCLAIMER}</p>
-    {brand?.powered_by && <p className="sw-powered" data-testid="powered-by">Powered by SNwebshield</p>}
+    {brand?.powered_by && <p className="sw-powered" data-testid="powered-by">Powered by {BRAND_NAME}</p>}
   </section>;
 }

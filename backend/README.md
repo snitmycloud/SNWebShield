@@ -1,4 +1,4 @@
-# SNWebShield Backend
+# Cyberssn Backend
 
 Local development API for administrator authentication, client and website registration, and authorisation review with decision audit events.
 

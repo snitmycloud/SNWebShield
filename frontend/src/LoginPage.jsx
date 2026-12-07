@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { api } from "./lib/api.js";
 import { passwordHint } from "./lib/account.js";
+import { BRAND_NAME } from "./lib/brand.js";
 
 const PILLARS = [
   "Monitors your websites and alerts you to changes",
@@ -142,7 +143,7 @@ export default function LoginPage({ onLogin, onCode, notice = "", initialMode = 
         <div className="auth-visual-content">
           <div className="auth-chip"><span />MONITORS · DETECTS · VALIDATES · PROTECTS</div>
           <h1>Find the weak spots<br />in your website <span>before others do.</span></h1>
-          <p>Add your website, prove you own it in about a minute, and SNwebshield starts checking it automatically.</p>
+          <p>Add your website, prove you own it in about a minute, and {BRAND_NAME} starts checking it automatically.</p>
           <div className="auth-feature-list">
             {PILLARS.map(text => <div key={text}><CheckCircle2 size={17} /><span>{text}</span></div>)}
           </div>
@@ -225,7 +226,7 @@ export default function LoginPage({ onLogin, onCode, notice = "", initialMode = 
             {!busy && <button type="button" className="auth-submit" onClick={() => go("login")}>Go to sign in <ArrowRight size={17} /></button>}
           </div>}
 
-          <div className="auth-copyright">SNwebshield · MONITORS. DETECTS. VALIDATES. PROTECTS.</div>
+          <div className="auth-copyright">{BRAND_NAME} · MONITORS. DETECTS. VALIDATES. PROTECTS.</div>
         </div>
       </section>
     </main>

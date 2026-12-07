@@ -74,7 +74,7 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         version=settings.app_version,
         description=(
-            "SNWebShield API. Customers sign up, add websites and prove ownership (DNS TXT, file or meta tag); "
+            f"{settings.brand_name} API. Customers sign up, add websites and prove ownership (DNS TXT, file or meta tag); "
             "ownership verification is the only approval step and starts the first scan automatically."
         ),
         lifespan=lifespan,

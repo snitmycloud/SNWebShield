@@ -1,4 +1,4 @@
-# SNWebShield - Website VAPT Assessment Checklist
+# Cyberssn - Website VAPT Assessment Checklist
 
 **Document ID:** SNWS-ASM-CHK-001  
 **Version:** 1.0  

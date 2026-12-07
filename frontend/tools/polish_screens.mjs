@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 
 const OUT = process.argv[2] || "../docs/proof/polish";
 const BASE = "http://127.0.0.1:5192";
+const ONLY = (process.env.SHOTS || "").split(",").filter(Boolean);     // for example SHOTS=00-sign-in,06-report
 mkdirSync(OUT, { recursive: true });
 
 const at = "2026-12-07T06:43:17Z";
@@ -99,7 +100,7 @@ function answer(path, role) {
   if (/\/audit$/.test(path)) return { events };
   if (/\/trend$/.test(path)) return { points };
   if (path.startsWith("/websites/") && path.endsWith("/finding-reports")) return { reports: [] };
-  if (path === "/branding") return { allowed: false, branding: null };
+  if (path === "/branding") return process.env.BRANDED ? { allowed: true, active: true, branding: { company_name: "Acme Web Studio", logo: null, powered_by: true } } : { allowed: false, branding: null };
   if (path === "/notifications") return { unread: 0, items: [] };
   if (path === "/billing") return billing;
   if (path === "/billing/invoices") return { invoices: [] };
@@ -141,7 +142,7 @@ const browser = await chromium.launch();
 const problems = [];
 for (const theme of ["light", "dark"]) {
   for (const [size, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
-    for (const [name, hash, act, role = "user"] of [...PAGES, ["00-sign-in", "/", null, null]]) {
+    for (const [name, hash, act, role = "user"] of [...PAGES, ["00-sign-in", "/", null, null], ["10-landing", null, null, null]].filter(([n]) => !ONLY.length || ONLY.includes(n))) {
       const label = `${name}-${size}-${theme}`;
       const context = await browser.newContext({ viewport, colorScheme: theme });
       const page = await context.newPage();
@@ -154,7 +155,7 @@ for (const theme of ["light", "dark"]) {
         if (role === null && path === "/auth/session") return reply(401, { detail: "Not signed in" });
         return reply(200, answer(path, role || "user"));
       });
-      await page.goto(`${BASE}/app/#${hash}`, { waitUntil: "networkidle" });
+      await page.goto(hash === null ? `${BASE}/` : `${BASE}/app/#${hash}`, { waitUntil: "networkidle" });
       try { if (act) await act(page); } catch (e) { problems.push(`${label}: ${e.message.split("\n")[0]}`); }
       await page.waitForTimeout(500);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -167,6 +168,7 @@ for (const theme of ["light", "dark"]) {
       }).slice(0, 5).map(el => `${el.tagName.toLowerCase()}.${el.className} ${getComputedStyle(el).fontSize}`));
       if (small.length) problems.push(`${label}: small text ${small.join(", ")}`);
       await page.screenshot({ path: `${OUT}/${label}.png`, fullPage: true });
+      if (name === "06-report" && size === "desktop" && theme === "light") await page.pdf({ path: `${OUT}/report.pdf`, format: "A4", printBackground: true });
       await context.close();
     }
   }

@@ -28,7 +28,7 @@ MAX_ZIP_BYTES = 120 * 1024 * 1024
 def download(url: str, target: Path) -> None:
     if not url.startswith("https://github.com/projectdiscovery/nuclei/releases/download/"):
         raise SystemExit("Refusing a download URL outside the pinned Nuclei release location.")
-    request = urllib.request.Request(url, headers={"User-Agent": "SNWebShield-installer/1.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "Cyberssn-installer/1.0"})
     size = 0
     with urllib.request.urlopen(request, timeout=120) as response, open(target, "wb") as out:
         while True:

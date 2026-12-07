@@ -1,6 +1,6 @@
-# SNWebShield architecture
+# Cyberssn architecture
 
-SNWebShield is a self-service website security scanner. It runs entirely on one Windows computer (Linux later): a FastAPI backend, a React frontend and a SQLite database (PostgreSQL is supported by the same code). Nothing is deployed to Azure.
+Cyberssn is a self-service website security scanner. It runs entirely on one Windows computer (Linux later): a FastAPI backend, a React frontend and a SQLite database (PostgreSQL is supported by the same code). Nothing is deployed to Azure.
 
 ## Processes
 

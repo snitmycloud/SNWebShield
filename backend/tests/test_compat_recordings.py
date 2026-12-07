@@ -83,7 +83,7 @@ def test_recording(path, client, monkeypatch):
     kinds = {n["kind"] for n in result["notes"]}
     assert set(expect.get("notes", [])) <= kinds, (expect.get("notes"), result["notes"])
     if "code" in expect:
-        assert result["code"] == expect["code"] and "blocked by the site's firewall" in body["scan"]["message"] and "SNwebshield-Scanner/" in body["scan"]["message"]
+        assert result["code"] == expect["code"] and "blocked by the site's firewall" in body["scan"]["message"] and "Cyberssn-Scanner/" in body["scan"]["message"]
     if "redirects" in expect:
         assert len(steps["page"]["redirects"]) == expect["redirects"]
     if "page_host" in expect:
@@ -105,7 +105,7 @@ def test_recording(path, client, monkeypatch):
         assert summary["score"] is None and summary["grade"] is None and summary["not_scored"]      # no number that could read as a clean report
     else:
         assert isinstance(summary["score"], int) and "not_scored" not in summary
-    assert all(b"User-Agent: SNwebshield-Scanner/" in r for r in requests)
+    assert all(b"User-Agent: Cyberssn-Scanner/" in r for r in requests)
     assert all(r.split(b" ", 1)[0] in (b"GET", b"HEAD") for r in requests)
 
 

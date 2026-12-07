@@ -1,6 +1,7 @@
 // Distribution security data (Ubuntu): words for what it says about a finding, and the "Resolved by Ubuntu" list. Pure functions (unit-tested).
 // Wording rule: "fixed" always means "fixed according to the version your server reports". We never guess that something is fixed.
 import { KEV_LABEL, epssText } from "./intel.js";
+import { BRAND_NAME } from "./brand.js";
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
 
@@ -16,7 +17,7 @@ const STATUS_WORDS = {
 };
 
 // The source of each resolved line, in the words shown to the customer.
-const SOURCE_WORDS = { fixed: "Fixed by Ubuntu", not_affected: "Not affected (Ubuntu)", condition_not_met: "Condition not met (NVD)", not_applicable: "Not applicable (SNwebshield reviewed rule)" };
+const SOURCE_WORDS = { fixed: "Fixed by Ubuntu", not_affected: "Not affected (Ubuntu)", condition_not_met: "Condition not met (NVD)", not_applicable: `Not applicable (${BRAND_NAME} reviewed rule)` };
 export const sourceWords = status => SOURCE_WORDS[status] || "Resolved";
 
 export const statusWords = status => STATUS_WORDS[status] || "";

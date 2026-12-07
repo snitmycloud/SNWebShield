@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { LoaderCircle, LogOut, MonitorSmartphone, ShieldAlert } from "lucide-react";
 import { api } from "./lib/api.js";
 import { sessionLine } from "./lib/account.js";
+import { BRAND_NAME } from "./lib/brand.js";
 
 // Settings > Active sessions: where this account is signed in, ending one device, or signing out everywhere (this device too).
 export default function ActiveSessions({ onSignedOut }) {
@@ -18,7 +19,7 @@ export default function ActiveSessions({ onSignedOut }) {
   };
   return <section className="panel sw-box" aria-label="Active sessions" data-testid="active-sessions">
     <h2><MonitorSmartphone size={15} /> Active sessions</h2>
-    <p className="sw-note">You are signed out after {data?.idle_minutes ?? 30} minutes without using SNwebshield, and after {data?.max_hours ?? 12} hours in any case.</p>
+    <p className="sw-note">You are signed out after {data?.idle_minutes ?? 30} minutes without using {BRAND_NAME}, and after {data?.max_hours ?? 12} hours in any case.</p>
     {error && <div className="form-error" role="alert"><ShieldAlert size={15} />{error}</div>}
     {!data ? !error && <div className="loading-rows"><div /></div> : <ul className="sw-sessions">{data.sessions.map(s => { const line = sessionLine(s);
       return <li key={s.id} data-testid="session-row"><div><b>{line.title}</b><small>{line.detail}</small></div>

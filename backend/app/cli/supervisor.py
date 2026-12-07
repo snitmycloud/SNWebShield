@@ -15,6 +15,7 @@ not yet tested on Linux).
 * Only one supervisor runs at a time (a local socket is the lock).
 * It writes a heartbeat named `supervisor` every 10 seconds with each role's process id and restart count; the admin page shows it.
 """
+from app.core.config import settings
 import argparse
 from datetime import datetime, UTC
 import os
@@ -352,7 +353,7 @@ def acquire_lock():
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Start SNWebShield roles and keep them running.")
+    parser = argparse.ArgumentParser(description=f"Start {settings.brand_name} roles and keep them running.")
     parser.add_argument("--roles", default="api,web,scan-worker,monitor")
     args = parser.parse_args(argv)
     lock = acquire_lock()

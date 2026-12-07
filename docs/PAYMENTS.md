@@ -7,7 +7,7 @@
 - **Downgrade / switch interval**: scheduled for the end of the paid period (`schedule_change_at: cycle_end`). **Cancel**: `cancel_at_cycle_end`. You keep what you paid for.
 - **Failed payment**: the plan stays for a 7-day grace period (`BILLING_GRACE_DAYS`) with emails on day 1, 4 and 7, then the account goes back to Free.
 - **Websites above the Free limit** become **read-only** (history kept; no new scans, uptime checks, schedules or alerts), never deleted. The owner has 7 days (`PLAN_CHOICE_DAYS`) to choose which 5 stay active; otherwise the 5 oldest stay. Upgrading again switches them back on.
-- **Renewals above Rs 15,000** (RBI e-mandate rule; for example Business yearly): the bank does not debit them automatically; it sends the customer a link to approve each one (Razorpay's FAQ: valid 72 hours). RuPay cards cannot be used for them. Razorpay documents no status for the wait, so SNwebshield recognises it from an unpaid renewal invoice, or a paid period that ended 6 hours ago with no new charge. The app then shows "Approve your renewal", emails on day 1, 4 and 7, and treats it like the grace period until the payment arrives. **Razorpay's test mode cannot simulate this**, so it is proven by tests only until a live renewal.
+- **Renewals above Rs 15,000** (RBI e-mandate rule; for example Business yearly): the bank does not debit them automatically; it sends the customer a link to approve each one (Razorpay's FAQ: valid 72 hours). RuPay cards cannot be used for them. Razorpay documents no status for the wait, so Cyberssn recognises it from an unpaid renewal invoice, or a paid period that ended 6 hours ago with no new charge. The app then shows "Approve your renewal", emails on day 1, 4 and 7, and treats it like the grace period until the payment arrives. **Razorpay's test mode cannot simulate this**, so it is proven by tests only until a live renewal.
 - **When the 7 days run out** (failed payment or unapproved renewal): Razorpay is checked once more (if it cannot be reached, the plan is left as it is and tried again), the account goes to Free, and the subscription is cancelled at Razorpay, retried until confirmed. A charge that arrives later never restores the plan: it is recorded without an invoice, administrators are emailed, and it waits under Admin > Subscriptions for a refund decision (no automatic refunds). This also happens while `BILLING_ENABLED=false`.
 - **Unfinished checkouts** are shown as "being confirmed" for one hour only.
 - **Limits of Razorpay:** a subscription paid by UPI or e-mandate cannot change plan; a cancellation cannot be reversed.
@@ -29,7 +29,7 @@ GST_PERCENT=18
 BILLING_SELLER_NAME=SNIT
 BILLING_SELLER_ADDRESS=Dilsukhnagar, Hyderabad, Telangana, India
 BILLING_SELLER_GSTIN=                        # empty until GST-registered
-SITE_DOMAIN=snwebshield.com
+SITE_DOMAIN=cyberssn.com
 ```
 Then: `python -m app.cli.razorpay_check` (what is set, yes/no only) and `python -m app.cli.razorpay_check --create` (creates the four Razorpay plans and proves the key works). Restart the API (or the supervisor).
 

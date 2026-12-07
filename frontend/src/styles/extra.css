@@ -32,7 +32,7 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-2
 .panel { background: var(--surface); border-color: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
 button:disabled { opacity: 0.6; }
 
-/* Branding: the SNwebshield shield and name, one accent colour everywhere */
+/* Branding: the shield and product name, one accent colour everywhere */
 .sw-logo { display: inline-flex; align-items: center; gap: 10px; color: var(--text); }
 .sw-logo-mark { flex-shrink: 0; }
 .sw-logo-text { display: flex; flex-direction: column; line-height: 1.1; }

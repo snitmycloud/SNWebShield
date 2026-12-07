@@ -10,6 +10,7 @@ import zipfile
 
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.time import as_utc, utc_now
 from app.models.admin import Admin, EmailChange
 from app.models.billing import Invoice, Payment, Subscription
@@ -65,7 +66,7 @@ LEFT_OUT = {
     "mfa_backup_codes": "hashes of backup codes",
     "revoked_tokens": "ids of ended sign-ins from before cookie sessions",
 }
-README = """SNwebshield: your data
+README = f"""{settings.brand_name}: your data
 
 One JSON file per kind of record. Times are UTC. Scan details are under websites/<website id>/scans/.
 Not included, on purpose: passwords, sign-in and email-link tokens, two-factor secrets and backup codes, webhook addresses and signing

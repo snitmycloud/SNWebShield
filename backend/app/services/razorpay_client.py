@@ -80,7 +80,7 @@ def _http(method: str, path: str, body: dict | None) -> dict:
         raise RazorpayError("not_configured", "Payments are not set up on this server.")
     token = base64.b64encode(f"{settings.razorpay_key_id}:{settings.razorpay_key_secret.get_secret_value()}".encode()).decode()
     request = urllib.request.Request(API_BASE + path, method=method, data=None if body is None else json.dumps(body).encode("utf-8"),
-                                     headers={"Authorization": f"Basic {token}", "Content-Type": "application/json", "User-Agent": "SNwebshield"})
+                                     headers={"Authorization": f"Basic {token}", "Content-Type": "application/json", "User-Agent": f"{settings.brand_name}"})
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:   # noqa: S310 - fixed https host
             return json.loads(response.read().decode("utf-8"))

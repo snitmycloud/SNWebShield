@@ -64,9 +64,9 @@ def test_add_website_returns_verification_instructions(client):
     code = body["verification_code"]
     assert body["domain"] == "www.snitsolutions.in" and body["verification_status"] == "unverified"
     assert len(code) == 32 and body["latest_scan"] is None
-    assert body["instructions"]["dns"]["value"] == f"snwebshield-verify={code}"
-    assert body["instructions"]["file"]["url"] == f"https://www.snitsolutions.in/.well-known/snwebshield-{code}.txt"
-    assert body["instructions"]["meta"]["tag"] == f'<meta name="snwebshield-verify" content="{code}">'
+    assert body["instructions"]["dns"]["value"] == f"cyberssn-verify={code}"
+    assert body["instructions"]["file"]["url"] == f"https://www.snitsolutions.in/.well-known/cyberssn-{code}.txt"
+    assert body["instructions"]["meta"]["tag"] == f'<meta name="cyberssn-verify" content="{code}">'
     assert client.post(W, headers=headers, json={"domain": "www.snitsolutions.in"}).status_code == 409
     assert client.post(W, headers=headers, json={"domain": "127.0.0.1"}).status_code == 422
 
@@ -136,7 +136,7 @@ def test_staff_can_read_any_website_but_never_see_its_code_or_verify_it(client):
 
 def _fake(state, method="dns"):
     def check(domain, token):
-        expected = f"snwebshield-verify={token}"
+        expected = f"cyberssn-verify={token}"
         if state == "verified":
             return ownership.CheckResult(method, "verified", expected, [expected], "Ownership confirmed.")
         if state == "no_https":
@@ -153,7 +153,7 @@ def test_failed_verification_shows_found_and_expected_and_starts_nothing(client,
     assert response.status_code == 200
     check = response.json()["check"]
     assert check["ok"] is False and check["found"] == ["v=spf1 -all"]
-    assert check["expected"] == f"snwebshield-verify={site['verification_code']}"
+    assert check["expected"] == f"cyberssn-verify={site['verification_code']}"
     assert response.json()["scan"] is None and response.json()["website"]["verification_status"] == "unverified"
     with SessionLocal() as db:
         assert db.scalars(select(Scan)).all() == []

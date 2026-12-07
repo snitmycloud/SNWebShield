@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "./brand.js";
 // Plain-language presentation of scan findings. Pure functions (unit-tested). Nothing here ever says "safe" or "clean":
 // no findings means "No findings from these checks", and a check that did not finish is "Could not check".
 
@@ -10,7 +11,7 @@ export const CONDITIONAL_STEPS = { wordpress: "WordPress plugins and themes" }; 
 export const OPTIONAL_ENGINES = { nuclei: "Extra template checks (Nuclei)", zap: "Page-by-page web checks (ZAP)" };
 
 const SOURCES = { nvd: "NVD (US National Vulnerability Database)", osv: "OSV (Open Source Vulnerabilities)",
-  "endoflife.date": "endoflife.date", snwebshield: "SNWebShield checks", nuclei: "Nuclei", zap: "ZAP", wordfence: "Wordfence Intelligence (WordPress vulnerabilities)" };
+  "endoflife.date": "endoflife.date", snwebshield: `${BRAND_NAME} checks`, nuclei: "Nuclei", zap: "ZAP", wordfence: "Wordfence Intelligence (WordPress vulnerabilities)" };
 const REASONS = {
   timeout: "the database did not answer in time", connection: "the database could not be reached",
   http_429: "the database asked us to slow down", http_500: "the database had an error", http_502: "the database had an error",

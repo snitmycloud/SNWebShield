@@ -1,10 +1,10 @@
-# SNWebShield requirements
+# Cyberssn requirements
 
 The full product spec is [SNWEBSHIELD_SPEC.md](SNWEBSHIELD_SPEC.md); the rules for working on it are in `CLAUDE.md`. This page is the short version.
 
 ## The product
 
-A website owner signs up, adds a website, proves they own it (about a minute) and SNWebShield then **monitors, detects, identifies and reports** automatically.
+A website owner signs up, adds a website, proves they own it (about a minute) and Cyberssn then **monitors, detects, identifies and reports** automatically.
 
 ## Must always hold
 

@@ -176,7 +176,7 @@ def send_once(hook: AlertWebhook, delivery: AlertWebhookDelivery, now=None, send
         return False, None, "address_not_allowed"
     body = _body(hook, delivery.payload)
     timestamp = str(int(now.timestamp()))
-    headers = {"Content-Type": "application/json", "User-Agent": "SNwebshield-Webhook", "X-SNWS-Delivery": str(delivery.id), "X-SNWS-Timestamp": timestamp}
+    headers = {"Content-Type": "application/json", "User-Agent": f"{settings.brand_short}-Webhook", "X-SNWS-Delivery": str(delivery.id), "X-SNWS-Timestamp": timestamp}
     if secret:
         headers["X-SNWS-Signature"] = sign(secret, timestamp, body)
     try:

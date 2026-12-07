@@ -91,7 +91,7 @@ def test_a_cdn_note_says_ports_show_the_cdn():
 def test_a_site_that_blocks_us_gets_an_honest_note_never_a_pass():
     result, _ = notes([web(status=403, body="Access Denied")], steps=page_step(reason="blocked_by_firewall", status=403))
     [note] = [n for n in result if n["kind"] == "blocked"]
-    assert "HTTP 403" in note["text"] and "not the same as being secure" in note["text"] and "SNwebshield-Scanner/" in note["text"] and "/scanner" in note["text"]
+    assert "HTTP 403" in note["text"] and "not the same as being secure" in note["text"] and "Cyberssn-Scanner/" in note["text"] and "/scanner" in note["text"]
 
 
 def test_a_redirect_we_do_not_follow_is_explained_and_a_followed_one_says_so():

@@ -27,7 +27,7 @@ from app.core.time import as_utc, utc_now
 from app.models.admin import ADMIN_ROLES
 from app.models.mfa import AccountMfa, LoginChallenge, MfaBackupCode
 
-ISSUER = "SNwebshield"
+ISSUER = f"{settings.brand_name}"
 STEP_SECONDS = 30
 DIGITS = 6
 WINDOW = 1

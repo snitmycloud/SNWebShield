@@ -21,7 +21,7 @@ KEEP = ("cycle", "releaseDate", "eol", "extendedSupport", "support", "lts", "lat
 
 def fetch(slug: str):
     request = urllib.request.Request(f"https://endoflife.date/api/{slug}.json",
-                                     headers={"User-Agent": "SNWebShield-data-update/1.0 (developer tool)"})
+                                     headers={"User-Agent": "Cyberssn-data-update/1.0 (developer tool)"})
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.loads(response.read(2_000_000))
 

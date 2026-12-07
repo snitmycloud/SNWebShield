@@ -7,7 +7,7 @@ const read = p => readFileSync(new URL(p, import.meta.url), "utf-8");
 const config = JSON.parse(read("../site/site.config.json"));
 const plans = JSON.parse(read("../../backend/app/plans.json"));
 const css = read("../src/styles/tokens.css") + read("../site/site.css");
-const build = (extra = {}) => buildSite({ config, plans, css, domain: "snwebshield.com", ...extra });
+const build = (extra = {}) => buildSite({ config, plans, css, domain: "cyberssn.com", ...extra });
 const files = build();
 const DRAFT = "DRAFT – needs legal review";
 
@@ -15,7 +15,7 @@ test("landing page has the SEO basics and the sign-up / log-in buttons", () => {
   const html = files["index.html"];
   assert.match(html, /<title>[^<]{10,70}<\/title>/);
   assert.match(html, /<meta name="description" content="[^"]{50,200}"/);
-  assert.match(html, /<link rel="canonical" href="https:\/\/snwebshield\.com\/">/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/cyberssn\.com\/">/);
   for (const og of ["og:title", "og:description", "og:image", "og:url", "twitter:card"]) assert.ok(html.includes(og), og);
   assert.ok(html.includes('type="application/ld+json"'));
   assert.ok(html.includes(`href="${APP_PATH}#/signup"`) && html.includes(`href="${APP_PATH}"`));
@@ -70,9 +70,9 @@ test("the domain is one setting: canonical, sitemap and robots follow it", () =>
   const other = build({ domain: "example.test" });
   for (const f of ["index.html", "sitemap.xml", "robots.txt"]) {
     assert.ok(other[f].includes("example.test"), f);
-    assert.ok(!other[f].includes("snwebshield.com"), f);
+    assert.ok(!other[f].includes("cyberssn.com"), f);
   }
-  assert.match(files["sitemap.xml"], /<loc>https:\/\/snwebshield\.com\/terms\/<\/loc>/);
+  assert.match(files["sitemap.xml"], /<loc>https:\/\/cyberssn\.com\/terms\/<\/loc>/);
   assert.match(files["robots.txt"], /Disallow: \/app\//);
 });
 
@@ -98,7 +98,7 @@ test("fast: no framework or external requests, pages stay small", () => {
   for (const [name, html] of Object.entries(files).filter(([n]) => n.endsWith(".html"))) {
     assert.ok(!/<script[^>]+src=/.test(html), `${name}: no external script`);
     assert.ok(!/<link[^>]+rel="stylesheet"/.test(html), `${name}: CSS is inlined`);
-    assert.ok(!/https?:\/\/(?!snwebshield\.com|schema\.org|www\.w3\.org)/.test(html), `${name}: no third-party URL`);
+    assert.ok(!/https?:\/\/(?!cyberssn\.com|schema\.org|www\.w3\.org)/.test(html), `${name}: no third-party URL`);
     assert.ok(Buffer.byteLength(html) < 60 * 1024, `${name} under 60 KB`);
   }
 });
@@ -110,7 +110,7 @@ test("both themes use the shared tokens, with a theme switch and a skip link", (
 });
 
 test("text is escaped (a company name cannot inject markup)", () => {
-  const html = buildSite({ config: { ...config, company: "<img src=x onerror=alert(1)>" }, plans, css, domain: "snwebshield.com" })["index.html"];
+  const html = buildSite({ config: { ...config, company: "<img src=x onerror=alert(1)>" }, plans, css, domain: "cyberssn.com" })["index.html"];
   assert.ok(!html.includes("<img src=x"));
 });
 
@@ -127,7 +127,7 @@ test("the page carries the prices it was built with, in a tag the backend checks
 
 test("the /scanner page names the User-Agent, lists only public scanner addresses and says what we do and do not do", () => {
   const html = build({ scannerIps: "93.184.216.34, 10.0.0.1; 127.0.0.1, 192.168.1.4, 169.254.1.1, <script>, 93.184.216.34, 2606:4700::1111, fe80::1" })["scanner/index.html"];
-  assert.match(html, /SNwebshield-Scanner\/0\.1\.0 \(\+https:\/\/snwebshield\.com\/scanner\)/);
+  assert.match(html, /Cyberssn-Scanner\/0\.1\.0 \(\+https:\/\/cyberssn\.com\/scanner\)/);
   assert.deepEqual(publicScannerIps("93.184.216.34,10.0.0.1,172.20.0.1,100.64.0.1,0.0.0.0,224.0.0.1,::1,2606:4700::1111,junk"), ["93.184.216.34", "2606:4700::1111"]);
   for (const hidden of ["10.0.0.1", "127.0.0.1", "192.168.1.4", "169.254.1.1", "fe80::1"]) assert.ok(!html.includes(`<code>${hidden}</code>`), hidden);
   assert.ok(html.includes("<code>93.184.216.34</code>") && html.includes("<code>2606:4700::1111</code>"));
@@ -135,7 +135,7 @@ test("the /scanner page names the User-Agent, lists only public scanner addresse
   assert.match(build()["scanner/index.html"], /not published yet/);
   assert.match(build()["index.html"], /href="\/scanner\/"/);
   assert.match(build()["sitemap.xml"], /\/scanner\//);
-  assert.equal(scannerUserAgent("example.org", "9.9"), "SNwebshield-Scanner/9.9 (+https://example.org/scanner)");
+  assert.equal(scannerUserAgent("example.org", "9.9"), "Cyberssn-Scanner/9.9 (+https://example.org/scanner)");
   const config = readFileSync(new URL("../../backend/app/core/config.py", import.meta.url), "utf-8");
   assert.match(config, /app_version: str = "0\.1\.0"/);      // the page's default version is the backend's
 });

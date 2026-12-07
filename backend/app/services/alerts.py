@@ -89,9 +89,9 @@ def compose(website: Website, alert_type: str, headline: str, what: str, do: str
     subject = f"[{name}] {headline}"[:200]
     lines = [f"Hello,", "", f"About your website {name}:", "", what, ""]
     lines += list(extra or []) + ([""] if extra else [])
-    lines += [f"What to do: {do}", "", f"See it in SNwebshield: {link}", "",
+    lines += [f"What to do: {do}", "", f"See it in {settings.brand_name}: {link}", "",
               "You get this email because alerts are on for your account.",
-              f"Turn off this kind of alert: {settings_link(alert_type)}", "", "SNwebshield"]
+              f"Turn off this kind of alert: {settings_link(alert_type)}", "", f"{settings.brand_name}"]
     return subject, "\n".join(lines)
 
 
@@ -133,10 +133,10 @@ def raise_alert(db, website: Website, alert_type: str, key: str, *, headline: st
 
 def send_test(db, account: Admin) -> str:
     """A test email to the account's own address (Settings: 'Send me a test alert'). Goes to the outbox until SMTP is set up."""
-    subject = "[SNwebshield] Test alert"
-    body = ("Hello,\n\nThis is a test alert from SNwebshield. Real alerts look like this one: the website name in the subject, "
+    subject = f"[{settings.brand_short}] Test alert"
+    body = (f"Hello,\n\nThis is a test alert from {settings.brand_name}. Real alerts look like this one: the website name in the subject, "
             "what happened, one line saying what to do, and a link.\n\nWhat to do: nothing. This is only a test.\n\n"
-            f"See SNwebshield: {settings.public_app_url}\n\nChange which alerts you get: {settings.public_app_url.rstrip('/')}/#/settings\n\nSNwebshield")
+            f"See {settings.brand_name}: {settings.public_app_url}\n\nChange which alerts you get: {settings.public_app_url.rstrip('/')}/#/settings\n\n{settings.brand_name}")
     channel = mailer.send(account.email, subject, body)
     engine.event(db, "alert_test_sent", actor_id=account.id, detail={"channel": channel})
     return channel

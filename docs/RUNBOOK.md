@@ -1,4 +1,4 @@
-# SNwebshield 1.0 runbook
+# Cyberssn 1.0 runbook
 
 The app runs from `C:\SNWebShield-Run` under the scheduled task "SNWebShield-Supervisor". Commands below run in PowerShell from `C:\SNWebShield-Run\backend` unless stated.
 

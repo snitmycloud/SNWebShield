@@ -1,4 +1,4 @@
-# SNwebshield methodology
+# Cyberssn methodology
 
 An unauthenticated, outside-in scanner for websites whose ownership has been proved. It never logs in, submits forms, tries passwords or runs exploits. Principle: **a check that did not run is "could not check", never "clean".**
 
