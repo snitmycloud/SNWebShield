@@ -185,3 +185,10 @@ def test_nothing_is_removed_unless_the_update_succeeded(tmp_path, mode):
 def test_with_less_than_2_gb_free_it_does_not_even_stop_the_app(tmp_path):
     done, calls, said = run(tmp_path, "disk-full")
     assert done.returncode != 0 and calls == [] and "NOTHING was changed" in said and "2 GB" in said
+
+
+def test_the_fresh_clone_check_judges_tests_by_exit_code_not_by_stderr():
+    text = (SCRIPT.parent / "fresh-clone-check.ps1").read_text(encoding="ascii")
+    for step in ("6. Backend tests", "7a. Frontend: npm ci", "7b. Frontend: npm test", "7c. Frontend: npm run build"):
+        body = text.split(f'Step "{step}" {{', 1)[1][:200]
+        assert '$ErrorActionPreference = "Continue"' in body, step

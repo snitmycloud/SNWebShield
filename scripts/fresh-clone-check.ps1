@@ -108,7 +108,10 @@ print(f"Nuclei manifest OK: {len(manifest['templates'])} templates, all tracked,
   try { $check | & $python - } finally { Pop-Location }
 }
 
+# Test and build steps are judged by their exit code only. Windows PowerShell turns every line a program writes to stderr into an error
+# record when output is redirected (for example "*> log.txt"), and with "Stop" a harmless warning would fail a run whose tests all passed.
 Step "6. Backend tests" {
+  $ErrorActionPreference = "Continue"
   Push-Location (Join-Path $temp "backend")
   try {
     if ($Fast) { & $python -m pytest -q -p no:cacheprovider tests/test_nuclei_validator.py tests/test_nuclei_mapping.py tests/test_nuclei_quick.py tests/test_nuclei_runner_engine.py tests/test_migrations.py tests/test_ownership.py tests/test_manual_verification.py }
@@ -117,9 +120,9 @@ Step "6. Backend tests" {
 }
 
 if (-not $SkipFrontend) {
-  Step "7a. Frontend: npm ci" { Push-Location (Join-Path $temp "frontend"); try { npm ci --silent --no-audit --no-fund } finally { Pop-Location } }
-  Step "7b. Frontend: npm test" { Push-Location (Join-Path $temp "frontend"); try { npm test --silent } finally { Pop-Location } }
-  Step "7c. Frontend: npm run build" { Push-Location (Join-Path $temp "frontend"); try { npm run build --silent } finally { Pop-Location } }
+  Step "7a. Frontend: npm ci" { $ErrorActionPreference = "Continue"; Push-Location (Join-Path $temp "frontend"); try { npm ci --silent --no-audit --no-fund } finally { Pop-Location } }
+  Step "7b. Frontend: npm test" { $ErrorActionPreference = "Continue"; Push-Location (Join-Path $temp "frontend"); try { npm test --silent } finally { Pop-Location } }
+  Step "7c. Frontend: npm run build" { $ErrorActionPreference = "Continue"; Push-Location (Join-Path $temp "frontend"); try { npm run build --silent } finally { Pop-Location } }
 }
 
 Write-Host ""

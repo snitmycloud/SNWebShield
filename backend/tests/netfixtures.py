@@ -110,11 +110,24 @@ class BackgroundServer:
             for writer in self._writers:
                 with contextlib.suppress(Exception):
                     writer.close()
+            # Connection handlers still waiting must finish before the loop closes; a pending task left behind is reported at
+            # garbage collection as "Task was destroyed but it is pending!", which a PowerShell run with redirected output counted as a failure.
+            left = [task for task in asyncio.all_tasks(self._loop) if not task.done()]
+            for task in left:
+                task.cancel()
+            if left:
+                self._loop.run_until_complete(asyncio.gather(*left, return_exceptions=True))
+            self._loop.run_until_complete(self._loop.shutdown_asyncgens())
             self._loop.close()
 
     def __enter__(self):
+        self._handshake = None
         if self.tls:
             cert_paths()  # create (or skip) here, in the test thread, not inside the server thread
+            # conftest makes the TLS handshake limit 0.3 s so plain-HTTP fixtures are quick; a loaded machine can need more for a real handshake.
+            from app.core.config import settings
+            self._handshake = settings.scan_tls_handshake_timeout_seconds
+            settings.scan_tls_handshake_timeout_seconds = max(self._handshake, 2.0)
         self._thread.start()
         assert self._ready.wait(5), "test server did not start"
         return self
@@ -122,6 +135,9 @@ class BackgroundServer:
     def __exit__(self, *exc):
         self._loop.call_soon_threadsafe(self._task.cancel)
         self._thread.join(5)
+        if self._handshake is not None:
+            from app.core.config import settings
+            settings.scan_tls_handshake_timeout_seconds = self._handshake
 
 
 # --- handlers -----------------------------------------------------------------------------------------------
