@@ -354,10 +354,10 @@ function ScanPanel({ site, scans, onScanNow, busy, limitNote, onUpgrade, plan, i
       {view.active && <LoaderCircle className="spin" size={15} />}
       <span data-testid="scan-status">{view.active || !["completed", "incomplete", "refused"].includes(latest?.status) ? view.text : ""}</span></div>
     {latest && <ScanTabs site={site} scan={latest} plan={plan} initialTab={initialTab} autoPrint={autoPrint} />}
-    {scans.length > 1 && <ul className="sw-history">{scans.slice(1).map(scan => {
+    {scans.length > 1 && <div className="sw-history"><h3>Earlier scans</h3><ul>{scans.slice(1).map(scan => {
       const v = scanView(scan);
       return <li key={scan.id}><Badge tone={v.tone}>{v.label}</Badge><span>{when(scan.ended_at || scan.requested_at)}</span></li>;
-    })}</ul>}
+    })}</ul></div>}
   </section>;
 }
 

@@ -333,3 +333,9 @@ Step `zap` ("Page-by-page web checks"), an optional engine for every plan that r
 - **Settings > Active sessions** lists where the account is signed in (browser and system from a fixed word list, address, when it started and was last used). Any one can be signed out, or all at once with "Sign out everywhere" (this device too). Ending a session, signing out everywhere, password changes and resets (with how many sessions ended) are in the sign-in audit log.
 
 - **Delete my account** (Settings): confirmation, 7-day grace with everything stopped, then the data is deleted. Retention: invoices 8 years [confirm with CA], audit records 1 year then anonymised. See `docs/RUNBOOK.md` for restores.
+
+## 1.0 polish (feat/v1-polish)
+- **Changes since last scan** counts "new" only when the website may have changed. Findings the last scan could not look at (for example a port that did not answer) are "checked for the first time"; findings that come from updated vulnerability data or new checks of ours are "from updated rules or data".
+- When adding a check, raise `finding_states.RULES_VERSION` and list it in `CHECK_ADDED_IN`, so its first results are not reported as new.
+- A score area that does not apply, or could not be checked, has no grade.
+- Screenshots: `docs/proof/polish/` (made with `frontend/tools/polish_screens.mjs` against a mocked API, with invented data).

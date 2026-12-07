@@ -40,8 +40,9 @@ export function describePort(item) {
   if (["smtp", "pop3", "imap", "ftp", "ssh", "telnet"].includes(service)) {
     return { label: service.toUpperCase(), sentence: `A ${service.toUpperCase()} service is open to the internet on port ${port}.`, group: "service" };
   }
-  const guess = item.service ? ` (probably ${item.service}, guessed from the port number)` : "";
-  return { label: item.service ? item.service : "Unknown service", sentence: `Port ${port} is open${guess}.`, group: "other" };
+  const named = item.service && item.service.toLowerCase() !== "unknown";
+  const guess = named ? ` (probably ${item.service}, guessed from the port number)` : "";
+  return { label: named ? item.service : "Unknown service", sentence: `Port ${port} is open${guess}.`, group: "other" };
 }
 
 export function softwareText(item) {

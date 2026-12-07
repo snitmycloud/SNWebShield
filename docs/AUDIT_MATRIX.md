@@ -1133,3 +1133,9 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - **Security rule change:** `auth_events` stays append-only except one update: emptying address, email digest and detail of an account deleted over 365 days ago.
 - Sign-in attempts recorded before any account existed for an address are not linked to an account and are not anonymised.
 - Tests: `test_account_deletion.py`, `delete-account.test.js`.
+
+## 1.0 polish (feat/v1-polish)
+- A silent port can no longer mark a TLS finding "fixed" (it could not be looked at), and its findings are not "new" when it answers again.
+- Alerts: a serious confirmed finding from updated rules or data is still emailed, worded as a change in our data, not on the website.
+- Score areas with nothing applicable or not looked at show no grade; the "limits off" banner cannot appear in production.
+- Tests: `test_polish.py`, `polish.test.js`. No migration, no new package, no new outside service.

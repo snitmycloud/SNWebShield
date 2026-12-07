@@ -203,7 +203,7 @@ td { font-size: var(--fs-small); color: var(--text-2); }
 
 /* Nothing meant to be read is smaller than 13 px (uppercase labels may be 12 px) */
 small, .sw-note, .sw-muted, .sw-fd-row, .sw-label, .nav-count, label, legend { font-size: var(--fs-small); }
-.nav-count { font-size: var(--fs-label); }
+.nav-count { font-size: var(--fs-small); }
 
 /* Admin: landing page price check */
 .sw-site-check { margin-bottom: var(--space-4); }
@@ -227,3 +227,31 @@ small, .sw-note, .sw-muted, .sw-fd-row, .sw-label, .nav-count, label, legend { f
 .sw-cnc > summary { cursor: pointer; font-weight: 700; font-size: var(--fs-base); }
 .sw-print-only { display: none; }
 @media print { .sw-print-only { display: block !important; } p.sw-print-only { display: flex !important; } }
+
+/* "details" inside the scan panel get a top margin of their own; rows and groups must not, or their padding is uneven */
+.sw-scan .sw-flist details, .sw-scan .sw-product-group details { margin-top: 0; }
+.sw-product-group { margin: 0; }
+.sw-monitor-grid .sw-grade-chip { align-self: flex-start; }
+.sw-score-cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-2); margin: var(--space-3) 0 var(--space-2); }
+.sw-score-cats li { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); font-size: var(--fs-small); }
+.sw-score-cats li > span { display: block; font-weight: 700; }
+.sw-history { display: block; }
+.sw-history h3 { margin: 0 0 var(--space-2); font-size: var(--fs-base); color: var(--text); }
+.sw-history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sw-detect > details, .sw-scan .sw-detect > details { margin-top: 0; }
+.sw-note-line svg { flex: none; margin-top: 2px; }
+.sw-report-head button { white-space: nowrap; flex: none; }
+.sw-report-counts, .sw-report-meta { min-width: 0; }
+/* on a wide screen the row buttons stay a table cell, so the line under each row is unbroken */
+@media (min-width: 861px) { td.sw-row-actions { display: table-cell; text-align: right; white-space: nowrap; } td.sw-row-actions > * { margin-left: 6px; } }
+@media (max-width: 860px) {
+  .sw-report-summary { justify-items: stretch; }
+  .sw-grade-block { justify-self: center; }
+  .sw-site-tabs { gap: 4px; }
+  .sw-site-tabs button { padding: 8px 9px; }
+}
+.sw-site-check, .sw-scan-health { padding: var(--space-4); margin-bottom: var(--space-3); }
+.sw-site-check h3, .sw-scan-health h3 { margin-top: 0; }
+.sw-report-counts ul.sw-score-cats { display: grid; width: 100%; }
+.sw-box button { white-space: nowrap; }
+.sw-subscriptions[data-testid="report-review"] > h3 { padding-left: 16px; }
