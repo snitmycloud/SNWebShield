@@ -330,6 +330,11 @@ Step `zap` ("Page-by-page web checks"), an optional engine for every plan that r
 - Ownership: new instructions use `cyberssn-verify` (TXT and meta tag) and `/.well-known/cyberssn-<code>.txt`. The `snwebshield` forms are still accepted.
 - Folders, database, scheduled task and other internal names are unchanged: [docs/INTERNAL_NAMES.md](docs/INTERNAL_NAMES.md).
 
+## ZAP accuracy study (feat/zap-study)
+- Results and decision: `docs/accuracy/ZAP_STUDY.md`. **ZAP stays off for v1.0**; a real website has not been studied yet.
+- `python -m app.cli.zap_study` (development only) runs the baseline on a local OWASP Juice Shop at 127.0.0.1:3000 and nowhere else; it refuses in production and writes audit events.
+- ZAP's CORS and mixed-content alerts now merge with our own findings; ZAP alone no longer confirms HSTS, Permissions-Policy, CORS or mixed content.
+
 ## Sign-in sessions (cookies and CSRF)
 - Signing in sets one cookie, `snws_session` (`__Host-snws_session` in production): HttpOnly, SameSite=Lax, Path=/, Secure in production. It holds a random value; the server keeps only its SHA-256 (`account_sessions`). The page never sees a credential and nothing is kept in browser storage.
 - Every change (POST/PUT) needs `X-CSRF-Token`, which the page gets from the sign-in answer or `GET /api/v1/auth/session` and keeps in memory. Changes whose `Origin` is not in `CORS_ORIGINS` (or that the browser marks cross-site) are refused; the Razorpay webhook is exempt (it is signed).

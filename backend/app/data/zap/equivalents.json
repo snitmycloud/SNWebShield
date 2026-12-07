@@ -1,5 +1,5 @@
 {
- "_help": "ZAP rules that report the SAME issue as one of our own checks, so it is shown once with both sources. 'equivalent' = that built-in check id. 'software' = a 'this version has known vulnerabilities' rule: it merges into our vulnerability findings for that product and version (zap_findings.reconcile).",
+ "_help": "ZAP rules that report the SAME issue as one of our own checks, so it is shown once with both sources. 'equivalent' = that built-in check id. 'confirm': false = ZAP alone never shows it as Confirmed (it can raise it on files that are not pages, or reads page content rather than a setting). 'software' = a 'this version has known vulnerabilities' rule: it merges into our vulnerability findings for that product and version (zap_findings.reconcile).",
  "rules": {
   "10038": {
    "equivalent": "header:csp-missing",
@@ -18,11 +18,13 @@
   },
   "10035": {
    "equivalent": "header:hsts-missing",
+   "confirm": false,
    "name_has": "Not Set",
    "snippet": false
   },
   "10063": {
    "equivalent": "header:permissions-policy-missing",
+   "confirm": false,
    "name_has": "Not Set",
    "snippet": false
   },
@@ -57,6 +59,18 @@
    "snippet": true,
    "header": "x-powered-by",
    "needs_version": true
+  },
+  "10098": {
+   "equivalent": "cors:wildcard",
+   "name_has": "Cross-Domain",
+   "snippet": false,
+   "confirm": false
+  },
+  "10040": {
+   "equivalent": "http:mixed-content",
+   "name_has": "Mixed Content",
+   "snippet": true,
+   "confirm": false
   },
   "20020": {
    "software": true

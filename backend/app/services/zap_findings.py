@@ -3,8 +3,8 @@
 * Wording and meaning come from our own app/data/zap/rules.json, never from ZAP's text. A rule we have not mapped is shown
   under "Needs checking" with a generic title and counted, so it can be added to the map.
 * One finding per rule per host and port (cookie rules: per cookie), not one per page.
-* "confirmed" only for header and cookie rules that have a built-in equivalent, with ZAP confidence Medium or higher and seen
-  on a page that answered normally (2xx). Everything else is "possible" (Needs checking).
+* "confirmed" only for header and cookie rules that have a built-in equivalent (and are not marked "confirm": false), with ZAP
+  confidence Medium or higher and seen on a page that answered normally (2xx). Everything else is "possible" (Needs checking).
 * A finding with a built-in equivalent carries that check's wording and severity, so merging never raises a rating.
 * Evidence is the request line (method, path, parameter, status) with values removed, plus a short matched snippet only for
   rules the map allows. Headers, cookie values and bodies are never stored.
@@ -168,10 +168,10 @@ def to_finding(key, alerts: list, domain: str, rules: dict, status) -> Finding |
 
     if equivalent:
         severity, title, why, fix, should = RULES[equivalent]
-        confirmed = zap_confidence.lower() in CONFIDENCE_OK and str(status).startswith("2")
+        confirmed = rule.get("confirm", True) and zap_confidence.lower() in CONFIDENCE_OK and str(status).startswith("2")
         details["equivalent_to"] = equivalent
     else:
-        severity = SEVERITY.get(str(first.get("risk", "")).lower(), "info")
+        severity = (rule or {}).get("severity") or SEVERITY.get(str(first.get("risk", "")).lower(), "info")
         should = None
         confirmed = False
         if rule and rule.get("title"):

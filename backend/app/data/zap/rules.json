@@ -1,5 +1,5 @@
 {
- "_help": "ZAP passive rule id -> our own plain wording. 'snippet' = a short matched text may be stored as evidence; without it only the request line is stored. 'ignore' = describes the site, is not a problem. Rules that duplicate our own checks are in equivalents.json. A rule listed in neither is shown under Needs checking with a generic title.",
+ "_help": "ZAP passive rule id -> our own plain wording. 'snippet' = a short matched text may be stored as evidence; without it only the request line is stored. 'ignore' = describes the site, is not a problem. 'severity' replaces ZAP's own rating where it would outrank a worse problem of ours. Rules that duplicate our own checks are in equivalents.json. A rule listed in neither is shown under Needs checking with a generic title.",
  "rules": {
   "10202": {
    "title": "A form may be missing protection against forged requests (CSRF)",
@@ -9,6 +9,7 @@
   },
   "90003": {
    "title": "A script or style from another site is loaded without an integrity check",
+   "severity": "low",
    "why": "If that other site is broken into, the changed file would run on your pages.",
    "fix": "Add the integrity and crossorigin attributes (Subresource Integrity), or host the file yourself.",
    "snippet": true
@@ -27,6 +28,7 @@
   },
   "10055": {
    "title": "Your Content Security Policy allows more than it should",
+   "severity": "low",
    "why": "A loose policy gives much less protection against injected scripts.",
    "fix": "Remove wildcards, 'unsafe-inline' and 'unsafe-eval' where you can, and set the directives that have no default.",
    "snippet": false

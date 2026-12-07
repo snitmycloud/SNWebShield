@@ -1,0 +1,427 @@
+{
+ "target": "OWASP Juice Shop (local)",
+ "study_id": "study-884091cea610",
+ "run_at": "2026-12-07T09:55:48+00:00",
+ "state": "ok",
+ "detail": {
+  "mode": "baseline",
+  "targets": [
+   "http://localhost"
+  ],
+  "selftest_at": 1796637327.7540874,
+  "zap_version": "2.17.1",
+  "requests_by_method": {
+   "GET": 35
+  },
+  "urls": 30,
+  "alerts": 27,
+  "findings": 2,
+  "dropped_results": 0,
+  "unmapped_rules": [],
+  "requests": 30,
+  "proxy": {
+   "allowed": 30,
+   "refused": 0,
+   "refused_reasons": {},
+   "ips_contacted": [
+    "127.0.0.1"
+   ],
+   "hosts_allowed": [
+    "localhost"
+   ],
+   "bytes": 2482790
+  },
+  "seconds": 21.2,
+  "pages": 5
+ },
+ "alerts": [
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/robots.txt",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10109",
+   "name": "Modern Web Application",
+   "risk": "Informational",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/",
+   "param": "",
+   "evidence": "<script>\n    window.addEventListener(\"load\", function(){\n      window.cookieconsent.initialise({\n        \"palette\": {\n          \"popup\": { \"background\": \"var(--theme-primary)\", \"text\": \"var(--theme-te"
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/sitemap.xml",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/ftp",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/sitemap.xml",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10109",
+   "name": "Modern Web Application",
+   "risk": "Informational",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/sitemap.xml",
+   "param": "",
+   "evidence": "<script>\n    window.addEventListener(\"load\", function(){\n      window.cookieconsent.initialise({\n        \"palette\": {\n          \"popup\": { \"background\": \"var(--theme-primary)\", \"text\": \"var(--theme-te"
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/assets/public/favicon_js.ico",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/rolldown-runtime-BoHGiXSq.js",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/chunk-DBPdFzgj.js",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/styles.css",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/chunk-ChpS9ZCw.js",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/chunk-DUxhVIAN.js",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/polyfills.js",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10098",
+   "name": "Cross-Domain Misconfiguration",
+   "risk": "Medium",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/scripts.js",
+   "param": "",
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp/quarantine",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp/coupons_2013.md.bak",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp/eastere.gg",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp/encrypt.pyc",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp/package-lock.json.bak",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp/package.json.bak",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp/suspicious_errors.yml",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp/.%5C..",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10038",
+   "name": "Content Security Policy (CSP) Header Not Set",
+   "risk": "Medium",
+   "confidence": "High",
+   "method": "GET",
+   "path": "/ftp/",
+   "param": "",
+   "evidence": ""
+  },
+  {
+   "rule": "10109",
+   "name": "Modern Web Application",
+   "risk": "Informational",
+   "confidence": "Medium",
+   "method": "GET",
+   "path": "/ftp/",
+   "param": "",
+   "evidence": "<a href=\"\">ftp</a>"
+  }
+ ],
+ "zap_findings": [
+  {
+   "check_id": "zap:10098",
+   "title": "Any website may read your public pages from a browser (CORS wildcard)",
+   "location": "localhost:80",
+   "severity": "low",
+   "confidence": "possible",
+   "sources": [
+    "zap"
+   ],
+   "evidence": "GET /robots.txt → HTTP 200"
+  },
+  {
+   "check_id": "zap:10038",
+   "title": "No Content Security Policy",
+   "location": "localhost:80",
+   "severity": "low",
+   "confidence": "confirmed",
+   "sources": [
+    "zap"
+   ],
+   "evidence": "GET / → HTTP 200"
+  }
+ ],
+ "builtin_findings": [
+  {
+   "check_id": "header:csp-missing",
+   "title": "No Content Security Policy",
+   "location": "localhost:80",
+   "severity": "low",
+   "confidence": "confirmed",
+   "sources": [
+    "snwebshield"
+   ],
+   "evidence": null
+  },
+  {
+   "check_id": "header:referrer-policy-missing",
+   "title": "No Referrer-Policy",
+   "location": "localhost:80",
+   "severity": "info",
+   "confidence": "confirmed",
+   "sources": [
+    "snwebshield"
+   ],
+   "evidence": null
+  },
+  {
+   "check_id": "http:no-https",
+   "title": "Your website does not offer a secure (HTTPS) connection",
+   "location": "localhost",
+   "severity": "high",
+   "confidence": "confirmed",
+   "sources": [
+    "snwebshield"
+   ],
+   "evidence": "Your website answers on port 80 without encryption and not at all on HTTPS."
+  },
+  {
+   "check_id": "cors:wildcard",
+   "title": "Any website may read your public pages from a browser (CORS wildcard)",
+   "location": "localhost:80",
+   "severity": "low",
+   "confidence": "confirmed",
+   "sources": [
+    "snwebshield"
+   ],
+   "evidence": "Access-Control-Allow-Origin: *"
+  }
+ ],
+ "shown_to_user": [
+  {
+   "check_id": "http:no-https",
+   "title": "Your website does not offer a secure (HTTPS) connection",
+   "location": "localhost",
+   "severity": "high",
+   "confidence": "confirmed",
+   "sources": [
+    "snwebshield"
+   ],
+   "evidence": "Your website answers on port 80 without encryption and not at all on HTTPS."
+  },
+  {
+   "check_id": "cors:wildcard",
+   "title": "Any website may read your public pages from a browser (CORS wildcard)",
+   "location": "localhost:80",
+   "severity": "low",
+   "confidence": "confirmed",
+   "sources": [
+    "snwebshield",
+    "zap"
+   ],
+   "evidence": "Access-Control-Allow-Origin: *"
+  },
+  {
+   "check_id": "header:csp-missing",
+   "title": "No Content Security Policy",
+   "location": "localhost:80",
+   "severity": "low",
+   "confidence": "confirmed",
+   "sources": [
+    "snwebshield",
+    "zap"
+   ],
+   "evidence": "GET / → HTTP 200"
+  },
+  {
+   "check_id": "header:referrer-policy-missing",
+   "title": "No Referrer-Policy",
+   "location": "localhost:80",
+   "severity": "info",
+   "confidence": "confirmed",
+   "sources": [
+    "snwebshield"
+   ],
+   "evidence": null
+  }
+ ]
+}

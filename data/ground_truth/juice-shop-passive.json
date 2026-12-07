@@ -1,0 +1,28 @@
+{
+  "target": "OWASP Juice Shop 20.5.0 (local, http://127.0.0.1:3000, Node 26)",
+  "written": "2026-12-07, before the first ZAP run",
+  "method": "Its published challenge list (data/static/challenges.yml, 118 challenges) filtered to what a passive, signed-out, GET-only scan can see, then each item confirmed by hand with single GET requests. 'reach' says how a crawl could get to it: front_page, linked (a link or robots.txt leads there), only_if_visited (needs an address nothing links to) or in_scripts.",
+  "present": [
+    {"id": "no-csp", "what": "No Content-Security-Policy header", "reach": "front_page", "ours": ["header:csp-missing"], "zap_rules": ["10038"], "challenge": null},
+    {"id": "cors-any-origin", "what": "Access-Control-Allow-Origin: * on pages and the REST API", "reach": "front_page", "ours": ["cors:wildcard"], "zap_rules": ["10098"], "challenge": null},
+    {"id": "no-referrer-policy", "what": "No Referrer-Policy header", "reach": "front_page", "ours": ["header:referrer-policy-missing"], "zap_rules": [], "challenge": null},
+    {"id": "no-https", "what": "The site answers over plain HTTP only", "reach": "front_page", "ours": ["http:no-https"], "zap_rules": [], "challenge": null},
+    {"id": "recruiting-header", "what": "X-Recruiting response header (harmless extra information)", "reach": "front_page", "ours": [], "zap_rules": [], "challenge": null, "harmless": true},
+    {"id": "ftp-listing", "what": "/ftp shows a directory listing with backup and internal files; robots.txt points to it", "reach": "linked", "ours": [], "zap_rules": ["10033"], "challenge": "directoryListingChallenge"},
+    {"id": "error-stack-trace", "what": "A failing request shows a stack trace and the framework version (Express ^4.22.1)", "reach": "only_if_visited", "ours": [], "zap_rules": ["10023", "90022"], "challenge": "errorHandlingChallenge"},
+    {"id": "metrics-exposed", "what": "/metrics serves usage data to anyone", "reach": "only_if_visited", "ours": [], "zap_rules": [], "challenge": "exposedMetricsChallenge"},
+    {"id": "access-logs", "what": "/support/logs lists server access logs", "reach": "only_if_visited", "ours": [], "zap_rules": ["10033"], "challenge": "accessLogDisclosureChallenge"},
+    {"id": "encryption-keys", "what": "/encryptionkeys lists key files", "reach": "only_if_visited", "ours": [], "zap_rules": ["10033"], "challenge": null},
+    {"id": "hardcoded-test-credentials", "what": "A test account's credentials are written into the page scripts", "reach": "in_scripts", "ours": [], "zap_rules": [], "challenge": "exposedCredentialsChallenge"}
+  ],
+  "absent": [
+    {"id": "xcto-missing", "what": "X-Content-Type-Options is sent (nosniff)", "ours": ["header:xcto-missing"], "zap_rules": ["10021"]},
+    {"id": "xfo-missing", "what": "X-Frame-Options is sent (SAMEORIGIN)", "ours": ["header:xfo-missing"], "zap_rules": ["10020"]},
+    {"id": "permissions-policy-missing", "what": "Permissions-Policy is sent (payment=(self))", "ours": ["header:permissions-policy-missing"], "zap_rules": ["10063"]},
+    {"id": "server-version", "what": "No Server or X-Powered-By header", "ours": ["disclosure:version"], "zap_rules": ["10036", "10037"]},
+    {"id": "cookie-flags", "what": "No cookie is set on any signed-out GET", "ours": ["cookie:no-httponly", "cookie:no-secure", "cookie:no-samesite"], "zap_rules": ["10010", "10011", "10054"]},
+    {"id": "hsts", "what": "HSTS has no meaning on a plain-HTTP site", "ours": ["header:hsts-missing"], "zap_rules": ["10035"]},
+    {"id": "third-party-scripts", "what": "Every script on the front page comes from the site itself", "ours": [], "zap_rules": ["10017", "90003"]}
+  ],
+  "not_visible_to_a_passive_scan": "Injection, broken access control, authentication, XSS, file upload, deserialisation and the other challenges need input, a signed-in user or crafted requests. They are outside this study."
+}

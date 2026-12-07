@@ -182,6 +182,9 @@ class ZapBaselineEngine(engines.Engine):
     title = "Page-by-page web checks (ZAP)"
     proxy_factory = staticmethod(egress_proxy.EgressProxy)      # tests replace this to reach a loopback fixture
 
+    async def collect(self, api, domain: str, rules: dict) -> dict:
+        return await collect(api, domain, rules)                # the dev-only study tool also keeps the raw alerts
+
     async def run(self, ctx, state, guard) -> engines.EngineResult:
         if not settings.zap_enabled:
             return engines.EngineResult("skipped", [], {"reason": "disabled"})
@@ -231,7 +234,7 @@ class ZapBaselineEngine(engines.Engine):
                     # ZAP's own limit is in whole minutes: rounded UP, so that our timer is the one that cuts and the cut is never missed
                     await configure(zap.api, ctx.domain, max(1, math.ceil(spider_seconds / 60)))
                     crawled = await crawl(zap.api, targets, guard, deadline, spider_seconds)
-                    found = await collect(zap.api, ctx.domain, zap_findings.load_rules())
+                    found = await self.collect(zap.api, ctx.domain, zap_findings.load_rules())
                     try:
                         methods = await request_methods(zap.api, guard, pages)
                     except zap_runner.ZapError as error:      # the findings are kept; the run is just not trusted as complete

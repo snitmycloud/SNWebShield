@@ -46,7 +46,7 @@ class EgressProxy:
         self.scan_id = scan_id
         self.log_path = Path(log_path) if log_path else None
         self.allow_ip = allow_ip or self._public_only
-        self.port_map = port_map or {}   # self-test only: policy port -> local canary port
+        self.port_map = port_map or {}   # self-test and dev study tool only: policy port -> local port
         self.entries: list[dict] = []
         self.connections = 0
         self.bytes_total = 0

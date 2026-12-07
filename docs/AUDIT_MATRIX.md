@@ -1152,3 +1152,10 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - A missing file costs one more GET to the same verified-owner domain (old name), through the same pinned, public-address-only fetcher.
 - Internal names unchanged (docs/INTERNAL_NAMES.md). No migration, no new package, no new outside service.
 - Tests: `test_rebrand.py`.
+
+## ZAP accuracy study (feat/zap-study)
+- New dev-only tool `app.cli.zap_study`: the one place that lets ZAP reach loopback. Target fixed in code (localhost -> 127.0.0.1:3000), no arguments, refused in production, refused unless Juice Shop answers, same pinned install, firewall rule and self-test as a scan, audit events `zap_study_started` / `zap_study_finished`.
+- Not reachable from the API or the scan worker; the product's egress proxy still refuses loopback (tested).
+- `backend/tools/juice_loopback.cjs` keeps the deliberately vulnerable test app on 127.0.0.1.
+- Rule map: duplicates and ratings fixed (see `docs/accuracy/ZAP_STUDY.md`). `ZAP_ENABLED` stays false.
+- Tests: `test_zap_study.py`. No migration, no new package in the product.
