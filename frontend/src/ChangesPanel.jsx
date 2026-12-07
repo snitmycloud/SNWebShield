@@ -4,7 +4,7 @@ import { api } from "./lib/api.js";
 import { changesText } from "./lib/findings.js";
 
 // "Changes since last scan": what is new, fixed and unchanged compared with the scan before. Titles come from our own rules and are
-// shown as escaped text. A finding is only called fixed if the check behind it finished; otherwise it is "could not be confirmed".
+// shown as escaped text. A finding is only called fixed if the check behind it finished and something on the website provably changed.
 
 export function useComparison(siteId, scan) {
   const [data, setData] = useState(null);
@@ -40,6 +40,7 @@ export default function ChangesPanel({ site, scan, data, compact = false }) {
       <List title="Fixed" items={comparison.fixed} />
       <List title="Access now blocked – likely fixed" items={comparison.access_blocked || []} />
       {(comparison.access_blocked || []).length > 0 && <p className="sw-note">{comparison.access_blocked_note}</p>}
+      <List title="No longer listed, not fixed: the same software is still there and our data or rules changed" items={comparison.no_longer_listed || []} />
       <List title="Could not be confirmed" items={comparison.could_not_confirm} />
       <List title="Unchanged" items={comparison.unchanged} />
     </>}

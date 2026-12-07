@@ -297,7 +297,7 @@ async def run(ctx: ScanContext, state: ScanState, guard) -> None:
             step = {"state": "could_not_check", "reason": pacing.BLOCKED_REASON}      # open a moment ago, silent now: "closed" counts cannot be trusted
         else:
             step = {"state": "ok"}
-        state.steps["ports"] = {**step, **found.summary()}
+        state.steps["ports"] = {**step, **found.summary(), "closed_ports": sorted(found.closed_ports)}
 
     await stage("ports", ports_step)
     ports_step_result = state.steps.get("ports", {})

@@ -339,3 +339,8 @@ Step `zap` ("Page-by-page web checks"), an optional engine for every plan that r
 - When adding a check, raise `finding_states.RULES_VERSION` and list it in `CHECK_ADDED_IN`, so its first results are not reported as new.
 - A score area that does not apply, or could not be checked, has no grade.
 - Screenshots: `docs/proof/polish/` (made with `frontend/tools/polish_screens.mjs` against a mocked API, with invented data).
+
+## When a finding is called "fixed"
+Only when the check behind it finished, did not find it, and something on the website provably changed (`app/services/fix_proof.py`):
+another version of the software, a newer fixed distribution package, or a port that now refuses connections. A hidden version, a silent or
+vanished port, a plugin no longer seen, or a change in our own data leaves it open ("no longer listed" or "could not be confirmed").

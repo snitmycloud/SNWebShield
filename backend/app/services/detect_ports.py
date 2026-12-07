@@ -24,6 +24,7 @@ class PortResults:
     done: int = 0
     open: list[int] = field(default_factory=list)
     closed: int = 0
+    closed_ports: list[int] = field(default_factory=list)     # actively refused: the only proof that a port was closed
     filtered: int = 0
     errors: int = 0
 
@@ -84,6 +85,7 @@ async def scan_ports(ip: str, ports, results: PortResults, *, guard=None, progre
                 results.open.append(port)
             elif state == "closed":
                 results.closed += 1
+                results.closed_ports.append(port)
             elif state == "filtered":
                 results.filtered += 1
             else:

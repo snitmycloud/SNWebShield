@@ -1139,3 +1139,9 @@ ZAP paused; live HTTPS proof and Z2–Z4 pending. `ZAP_ENABLED` is false by defa
 - Alerts: a serious confirmed finding from updated rules or data is still emailed, worded as a change in our data, not on the website.
 - Score areas with nothing applicable or not looked at show no grade; the "limits off" banner cannot appear in production.
 - Tests: `test_polish.py`, `polish.test.js`. No migration, no new package, no new outside service.
+
+## No false "fixed" (fix/false-fixed)
+- Cause found on scanme: five Apache findings listed in one degraded scan were marked fixed when our Ubuntu data again said "not affected"; Apache had not changed.
+- "Fixed" now needs proof of a change (full scan, comparison and recheck of software findings). Full scans call a port finding fixed only when the port actively refuses (a dropped port can still be confirmed with Re-scan to confirm fix).
+- Records marked fixed before this change are unchanged.
+- Tests: `test_false_fixed.py`. No migration.

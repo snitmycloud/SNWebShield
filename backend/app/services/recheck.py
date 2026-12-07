@@ -8,6 +8,7 @@ recheck replaces the website's latest full scan: it writes no ports, technologie
 A check that fails or times out is never "fixed".
 """
 import re
+from types import SimpleNamespace
 
 from sqlalchemy import select
 
@@ -15,7 +16,7 @@ from app.core.config import settings
 from app.models.scan import FindingRecheck, FindingState, Scan, ScanFinding, ScanPort
 from app.services import (cdn as cdn_module, detect_exposed, detect_ports, detect_tech, detect_versions, engine_config, engine_eol, engine_nuclei,
                           engine_vulns, engines, finding_states)
-from app.services import detect_runner
+from app.services import detect_runner, fix_proof
 from app.services.detect_runner import ScanState
 
 
@@ -50,7 +51,7 @@ def load_target(ctx) -> dict:
         state = db.scalar(select(FindingState).where(FindingState.website_id == recheck.website_id, FindingState.fingerprint == recheck.fingerprint))
         last = db.scalar(select(Scan).where(Scan.website_id == recheck.website_id, Scan.scan_type != "recheck", Scan.status.in_(("completed", "incomplete")))
                          .order_by(Scan.requested_at.desc()).limit(1))
-        ports, web_ports, finding_port = [], {}, None
+        ports, web_ports, finding_port, finding, old_seen = [], {}, None, None, (set(), {})
         if last is not None:
             for p in db.scalars(select(ScanPort).where(ScanPort.scan_id == last.id).order_by(ScanPort.port)):
                 ports.append(p.port)
@@ -59,8 +60,11 @@ def load_target(ctx) -> dict:
                     web_ports[p.port] = bool(http.get("over_tls"))
             row = db.scalar(select(ScanFinding).where(ScanFinding.scan_id == last.id, ScanFinding.fingerprint == recheck.fingerprint))
             finding_port = row.port if row is not None else None
+            if row is not None:
+                finding = SimpleNamespace(check_id=row.check_id, location=row.location, port=row.port, you_have=row.you_have, details=row.details, cve_id=row.cve_id)
+                old_seen = fix_proof.seen_in_scan(db, last.id, list(db.scalars(select(ScanFinding).where(ScanFinding.scan_id == last.id))))
         return {"fingerprint": recheck.fingerprint, "check_id": recheck.check_id, "location": state.location if state else "", "ports": ports,
-                "web_ports": web_ports, "finding_port": finding_port}
+                "web_ports": web_ports, "finding_port": finding_port, "finding": finding, "old_seen": old_seen}
 
 
 def _outcome(state, outcome: str, detail: str = "") -> None:
@@ -77,6 +81,23 @@ async def _reprobe(ctx, state, ports, guard) -> None:
         state.technologies = detect_tech.merge(*[detect_tech.detect(rules, page, port=page.port) for page in pages])
     state.cdn = cdn_module.detect(state.probes)
     await detect_runner.visit_site(ctx, state, guard)
+
+
+def _not_proven(state, target, result) -> str | None:
+    """For a finding about software: why "not listed now" does not show it was fixed, or None."""
+    if not target["check_id"].startswith(fix_proof.SOFTWARE + ("disclosure:version-hidden",)):
+        return None
+    if target["finding"] is None:
+        return "The last scan did not list this, so there is nothing to compare with. Run a full scan."
+    observed = [(p.port, p.product, p.version) for p in state.probes] + [(t.get("port"), t.get("name"), t.get("version")) for t in state.technologies]
+    answering = {p.port for p in state.probes if detect_versions.answered(p)}
+    verdict = fix_proof.judge(target["finding"], old_seen=target["old_seen"], new_seen=fix_proof.seen_software(observed),
+                              new_steps={"vulnerabilities": result.detail or {}}, open_ports=answering)
+    if verdict == fix_proof.WITHDRAWN:
+        return "The same software version is still there. We no longer list this because our data or rules changed, so it is not marked as fixed."
+    if verdict == fix_proof.UNSURE:
+        return "Your server did not show which version it runs now, so we cannot confirm this was fixed."
+    return None
 
 
 def _found(result, fingerprint) -> bool:
@@ -186,7 +207,7 @@ async def run(ctx, state, guard) -> None:
         _outcome(state, "present", "It is still found.")
     elif result.state == "ok":
         # "Not found" only means something when what carried the finding really answered.
-        why = _not_seen(state, target)
+        why = _not_seen(state, target) or _not_proven(state, target, result)
         if why:
             _outcome(state, "could_not_check", why)
         else:

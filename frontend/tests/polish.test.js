@@ -76,3 +76,8 @@ test("no '(s)' in anything the pages write", () => {
   for (const file of ["lib/health.js", "lib/monitor.js", "lib/report.js", "lib/findings.js", "Console.jsx", "ReportView.jsx", "FindingsPanel.jsx"])
     assert.ok(!/(scan|role|item|port|file|page|check)\(s\)/.test(read(file)), file);
 });
+
+test("a finding that is only no longer listed is never counted as fixed", () => {
+  assert.equal(changesText({ new: 0, fixed: 0, unchanged: 3, no_longer_listed: 5 }), "0 new, 0 fixed, 3 unchanged, 5 no longer listed (not confirmed fixed)");
+  assert.match(read("ChangesPanel.jsx"), /No longer listed, not fixed/);
+});

@@ -2,8 +2,9 @@
 
 Rules (owner-approved):
 * A finding is identified by its fingerprint (check id + location), so it is the same finding in every scan of a website.
-* **Fixed** only when a later scan, or a recheck, finished the check that produces it and did not find it. If that check could not
-  finish, the finding simply stays open ("could not confirm"): a failed or timed-out check never turns into "fixed". Fixed records
+* **Fixed** only when a later scan, or a recheck, finished the check that produces it, did not find it, AND there is proof that something on the website
+  changed (services/fix_proof.py). Otherwise the finding stays open: a failed or timed-out check, a hidden version, a silent port or a change in our own data
+  never turns into "fixed". Fixed records
   how it was confirmed: `recheck` or `full_scan`. If a later full scan finds it again it is reopened.
 * **Accepted risk**: only the website's owner, with a typed reason and a period of 30, 90 (default), 180 or 365 days. The finding
   stays listed but is not counted in the score. 7 days before the end it shows "Review soon". When the period ends it goes back to Open
@@ -15,6 +16,7 @@ from sqlalchemy import select
 
 from app.core.time import as_utc, utc_now
 from app.models.scan import FindingState, ScanFinding
+from app.services import fix_proof
 from app.services import job_engine as engine
 
 ACCEPT_DAYS = (30, 90, 180, 365)
@@ -177,6 +179,8 @@ def refresh_from_scan(db, scan, now=None) -> dict:
     states = states_for(db, scan.website_id)
     seen = set()
     changes = {"new": 0, "reopened": 0, "fixed": 0, "could_not_confirm": 0}
+    new_seen, open_ports = fix_proof.seen_in_scan(db, scan.id, rows), fix_proof.open_ports_of(db, scan.id)
+    evidence: dict[str, tuple] = {}      # the scan a finding was last listed in -> (its findings by fingerprint, what software it saw, its rules version)
     for row in rows:
         seen.add(row.fingerprint)
         state = states.get(row.fingerprint)
@@ -197,7 +201,10 @@ def refresh_from_scan(db, scan, now=None) -> dict:
         if merged_away(rows, state.check_id, state.location):
             db.delete(state)      # the same problem on another port, now counted once: the duplicate record goes, nothing is called fixed
             continue
+        verdict = None
         if step_finished_ok(steps, state.check_id, state.location):
+            verdict = _verdict(db, state, evidence, new_seen, steps, open_ports)
+        if verdict == fix_proof.FIXED:
             state.status, state.fixed_at, state.fixed_scan_id, state.fixed_how = "fixed", as_utc(scan.ended_at or now), scan.id, "full_scan"
             _clear_acceptance(state)
             changes["fixed"] += 1
@@ -207,11 +214,32 @@ def refresh_from_scan(db, scan, now=None) -> dict:
             if state.status != BLOCKED:
                 mark_blocked(db, state, scan, "full_scan", as_utc(scan.ended_at or now))
                 changes["access_blocked"] = changes.get("access_blocked", 0) + 1
+        elif verdict == fix_proof.WITHDRAWN:
+            changes["no_longer_listed"] = changes.get("no_longer_listed", 0) + 1
         else:
             changes["could_not_confirm"] += 1
     expire_due(db, website_id=scan.website_id, now=now)
     db.flush()
     return changes
+
+
+def _verdict(db, state, evidence: dict, new_seen, steps: dict, open_ports: set) -> str:
+    from app.models.scan import Scan
+    last = state.last_seen_scan_id
+    if last not in evidence:
+        rows = list(db.scalars(select(ScanFinding).where(ScanFinding.scan_id == last)))
+        scan = db.get(Scan, last) if last else None
+        evidence[last] = ({r.fingerprint: r for r in rows}, fix_proof.seen_in_scan(db, last, rows), ((scan.result if scan else None) or {}).get("rules_version") or 1)
+    rows, old_seen, rules_before = evidence[last]
+    if rules_changed(state.check_id, rules_before):
+        return fix_proof.WITHDRAWN
+    row = rows.get(state.fingerprint) or ScanFinding(check_id=state.check_id, location=state.location, you_have=None, details=None, port=None, cve_id=None)
+    return fix_proof.judge(row, old_seen=old_seen, new_seen=new_seen, new_steps=steps, open_ports=open_ports)
+
+
+def rules_changed(check_id: str, rules_before: int) -> bool:
+    """Was this check added or changed after the earlier scan ran?"""
+    return any(check_id.startswith(prefix) and added > rules_before for prefix, added in CHECK_ADDED_IN.items())
 
 
 def mark_fixed_by_recheck(db, state: FindingState, scan, now=None) -> None:

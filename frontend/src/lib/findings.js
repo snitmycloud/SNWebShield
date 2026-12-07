@@ -65,6 +65,7 @@ export function changesText(changes) {
   const parts = [`${changes.new || 0} new`, `${changes.fixed || 0} fixed`, `${changes.unchanged || 0} unchanged`];
   if (changes.access_blocked) parts.push(`${changes.access_blocked} access now blocked (likely fixed)`);
   if (changes.updated_rules) parts.push(`${changes.updated_rules} from updated rules or data`);
+  if (changes.no_longer_listed) parts.push(`${changes.no_longer_listed} no longer listed (not confirmed fixed)`);
   if (changes.first_checked) parts.push(`${changes.first_checked} checked for the first time`);
   if (changes.could_not_confirm) parts.push(`${changes.could_not_confirm} could not be confirmed`);
   return parts.join(", ");
